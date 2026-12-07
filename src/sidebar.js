@@ -91,7 +91,7 @@ class SidebarView {
         '" data-kind="' + node.kind + '" data-id="' + id + '" data-group="' + esc(group) +
         '" data-vscode-context="' + context + '" title="' + esc(item.tooltip || item.label) +
         '" aria-label="' + esc(item.accessibilityInformation?.label || item.label) + '"' +
-        (isGroup ? ' aria-expanded="true"' : item.contextValue !== 'archivedChat' ? ' draggable="true"' : '') +
+        (isGroup ? ' aria-expanded="true"' : item.contextValue !== 'archivedChat' ? ' data-movable="true"' : '') +
         '>' + icon + '<span class="label">' + esc(item.label) + '</span><span class="meta">' +
         esc(item.description) + '</span></div>';
       return isGroup ? row + '<div role="group">' + tree.getChildren(node).map((child) => render(child, node.id)).join('') + '</div>' : row;
