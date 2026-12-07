@@ -8,7 +8,7 @@ const readline = require('node:readline');
 const { pathKey, validId, workspaceChat } = require('./catalog');
 const { managedCatalog, writeSelection } = require('./modelCatalog');
 
-const methods = new Set(['initialize', 'thread/list', 'thread/turns/list', 'thread/archive',
+const methods = new Set(['initialize', 'thread/start', 'thread/list', 'thread/turns/list', 'thread/archive',
   'thread/unarchive', 'thread/name/set', 'thread/readState/update', 'account/rateLimits/read', 'account/read',
   'account/usage/read', 'account/rateLimitResetCredit/consume', 'model/list', 'config/read', 'config/batchWrite']);
 
@@ -175,6 +175,22 @@ class Codex extends EventEmitter {
   async rename(threadId, name) {
     await this.ready;
     return this.request('thread/name/set', { threadId, name });
+  }
+
+  static async createGroupDraft(extensionRoot, version, cwd) {
+    const client = new Codex(extensionRoot, version);
+    const stopped = new Promise((resolve) => client.child.once('close', resolve));
+    try {
+      await client.ready;
+      const { thread } = await client.request('thread/start', { cwd, ephemeral: false });
+      if (!validId(thread?.id) || pathKey(thread.cwd) !== pathKey(cwd)) throw new Error('Codex returned an unexpected chat.');
+      // Naming materializes the empty conversation so the official editor can resume it.
+      await client.rename(thread.id, 'New chat');
+      return thread.id;
+    } finally {
+      client.close();
+      await stopped;
+    }
   }
 
   async updateReadState(threadId, expectedRevision, type) {
