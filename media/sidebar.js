@@ -176,7 +176,21 @@ window.addEventListener('keydown', (event) => { if (event.key === 'Escape' && ge
 window.addEventListener('pointerup', endMove);
 window.addEventListener('pointercancel', endMove);
 tree.addEventListener('lostpointercapture', endMove);
+const dialog = document.getElementById('usage-dialog');
+document.getElementById('close-usage').onclick = () => dialog.close();
+document.getElementById('refresh-usage').onclick = () => api.postMessage({ type: 'refreshDetails' });
+dialog.addEventListener('close', () => api.postMessage({ type: 'closeDetails' }));
+dialog.addEventListener('click', (event) => {
+  if (event.target.id === 'redeem-reset') api.postMessage({ type: 'redeemReset' });
+});
 window.addEventListener('message', ({ data }) => {
+  if (data.type === 'details') {
+    if (!data.open) { if (dialog.open) dialog.close(); return; }
+    document.getElementById('usage-report').innerHTML = data.html;
+    document.getElementById('refresh-usage').disabled = data.busy;
+    if (!dialog.open) dialog.showModal();
+    return;
+  }
   if (data.type === 'chats') {
     const heldFocus = tree.contains(document.activeElement);
     const scroll = tree.childElementCount ? tree.scrollTop : saved.scroll || 0;

@@ -8,7 +8,8 @@ const readline = require('node:readline');
 const { pathKey, validId, workspaceChat } = require('./catalog');
 
 const methods = new Set(['initialize', 'thread/list', 'thread/turns/list', 'thread/archive',
-  'thread/unarchive', 'thread/name/set', 'thread/readState/update', 'account/rateLimits/read', 'account/read']);
+  'thread/unarchive', 'thread/name/set', 'thread/readState/update', 'account/rateLimits/read', 'account/read',
+  'account/usage/read', 'account/rateLimitResetCredit/consume']);
 
 function executableAt(extensionRoot) {
   const os = { win32: 'windows', linux: 'linux', darwin: 'macos' }[process.platform];
@@ -120,6 +121,13 @@ class Codex extends EventEmitter {
     await this.ready;
     const { account } = await this.request('account/read', { refreshToken: false });
     return account?.email;
+  }
+
+  async tokenUsage() { await this.ready; return this.request('account/usage/read', {}); }
+
+  async consumeReset(creditId, idempotencyKey) {
+    await this.ready;
+    return this.request('account/rateLimitResetCredit/consume', { creditId, idempotencyKey });
   }
 
   async usage() { await this.ready; return this.request('account/rateLimits/read', {}); }
