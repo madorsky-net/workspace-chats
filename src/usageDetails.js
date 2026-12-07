@@ -17,21 +17,49 @@ function availableReset(limits, now = Date.now()) {
     .sort((a, b) => (a.expiresAt ?? Infinity) - (b.expiresAt ?? Infinity))[0];
 }
 
-function activityHtml(activity) {
+const dayMs = 86400000;
+const dayLabel = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+// Convert the local calendar date to an ordinal. Advancing by one ordinal always
+// advances one displayed date, including when daylight saving changes overnight.
+function calendarDay(ms) {
+  const local = new Date(ms);
+  return Date.UTC(local.getFullYear(), local.getMonth(), local.getDate());
+}
+
+function activityHtml(activity, rows, now) {
   const total = activity?.summary?.lifetimeTokens;
   const peak = activity?.summary?.peakDailyTokens;
   const facts = [[total, 'Lifetime tokens'], [peak, 'Peak tokens in a day']].filter(([n]) => Number.isFinite(n));
-  const days = (activity?.dailyUsageBuckets || []).filter((d) => /^\d{4}-\d{2}-\d{2}/.test(d.startDate) && Number.isFinite(d.tokens))
-    .sort((a, b) => a.startDate.localeCompare(b.startDate)).slice(-7);
-  if (!days.length && !facts.length) return '<p>Token activity is unavailable for this account.</p>';
-  const peakShown = Math.max(1, ...days.map((d) => d.tokens));
-  const chart = days.map((d) => {
-    const day = d.startDate.slice(0, 10);
-    return '<div class="activity-day"><time datetime="' + esc(day) + '">' + esc(day.slice(5)) + '</time>' +
-      '<progress max="' + peakShown + '" value="' + d.tokens + '" aria-label="Tokens on ' + esc(day) + '"></progress>' +
-      '<span>' + number.format(d.tokens) + '</span></div>';
-  }).join('');
-  return (chart ? '<p>Tokens per reported day</p>' + chart : '') +
+  const buckets = activity?.dailyUsageBuckets;
+  if (!Array.isArray(buckets) && !facts.length) return '<p>Token activity is unavailable for this account.</p>';
+  const today = calendarDay(now);
+  let first = today - 6 * dayMs;
+  let heading = 'Daily tokens · last 7 days';
+  for (const [label, duration, description] of [['Weekly limit', 7 * dayMs, 'weekly cycle'], ['5-hour limit', 5 * 3600000, '5-hour cycle']]) {
+    const reset = rows.find((r) => r.label === label)?.resetAt;
+    if (reset > now && reset - duration <= now) {
+      first = Math.max(first, calendarDay(reset - duration));
+      heading = 'Daily tokens · current ' + description;
+      break;
+    }
+  }
+  const tokens = new Map();
+  for (const d of buckets || []) {
+    if (typeof d?.startDate === 'string' && Number.isFinite(d.tokens) && d.tokens >= 0) tokens.set(d.startDate.slice(0, 10), d.tokens);
+  }
+  const days = [];
+  for (let t = first; t <= today; t += dayMs) {
+    const key = new Date(t).toISOString().slice(0, 10);
+    days.push({ key, label: dayLabel.format(t), count: tokens.get(key) });
+  }
+  const max = Math.max(1, ...days.map((d) => d.count ?? 0));
+  const chart = Array.isArray(buckets) ? '<p>' + heading + '</p><div class="activity-days">' + days.map(({ key, label, count }) =>
+    '<div class="activity-day"><time datetime="' + key + '">' + esc(label) + '</time>' +
+    (count === undefined ? '<span class="empty-day" aria-hidden="true"></span><span aria-label="Unreported">—</span>' :
+      '<progress max="' + max + '" value="' + count + '" aria-label="Tokens on ' + key + '"></progress><span>' + number.format(count) + '</span>') +
+    '</div>').join('') + '</div>' + (days.some((d) => d.count === undefined) ? '<p>— No count reported</p>' : '') : '';
+  return chart +
     facts.map(([n, label]) => '<div class="usage-fact"><span>' + label + '</span><b>' + number.format(n) + '</b></div>').join('');
 }
 
@@ -59,7 +87,7 @@ function detailsHtml({ limits, activity, checked, loading, notice, busy }, now =
   const count = limits?.rateLimitResetCredits?.availableCount;
   const credit = availableReset(limits, now);
   return (windows || '<p>Codex did not report current limits. Check usage online or refresh.</p>') +
-    (tip ? '<aside>' + tip + '</aside>' : '') + '<h3>Account activity</h3>' + activityHtml(activity) +
+    (tip ? '<aside>' + tip + '</aside>' : '') + '<h3>Account activity</h3>' + activityHtml(activity, rows, now) +
     '<h3>Banked resets</h3><p>' + (Number.isSafeInteger(count) ? count + (count === 1 ? ' reset available.' : ' resets available.') :
       'Check available resets on the usage dashboard.') + (credit?.expiresAt ? ' Next credit expires ' + esc(date(credit.expiresAt * 1000)) + '.' : '') + '</p>' +
     (credit ? '<button id="redeem-reset"' + (busy ? ' disabled' : '') + '>Use one reset…</button>' : '') +
