@@ -8,6 +8,10 @@ Organize the Codex conversations for your current project in a VS Code sidebar. 
 
 ## Get started
 
+![The installed Codex Chats extension with its cyan hub and three white chat bubbles](docs/screenshots/v0.17.1/extension-icon.png)
+
+**Figure: The Ink Cyan icon identifies Codex Chats in the VS Code Extensions view.**
+
 1. Use desktop VS Code 1.149 or later with the official OpenAI Codex extension (`openai.chatgpt`) installed, enabled and signed in.
 2. From the root of this repository, build the extension with Python 3 and install the resulting VSIX. You can also select the file with **Extensions: Install from VSIX…** in the Command Palette.
 
@@ -16,7 +20,7 @@ Organize the Codex conversations for your current project in a VS Code sidebar. 
    code --install-extension codex-chats.vsix
    ```
 
-3. Open a trusted local folder and select **Codex Chats** (the overlapping speech bubbles) in the Activity Bar. Click **+** to start a new chat in its own editor tab, or select a saved chat to open it. Selecting the same chat again focuses its existing tab.
+3. Open a trusted local folder and select **Codex Chats** (the hub with three chat bubbles) in the Activity Bar. Click **+** to start a new chat in its own editor tab, or select a saved chat to open it. Selecting the same chat again focuses its existing tab.
 
 The list uses each thread’s recorded starting folder. Multi-root workspaces include each open root. A nested project opened separately, a neighboring project and a separate Git worktree each have their own history. The sidebar needs a local workspace and a local Codex runtime. Remote, WSL and untrusted workspaces are unsupported. A draft appears once Codex saves its thread and starting folder.
 
