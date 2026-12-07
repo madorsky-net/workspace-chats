@@ -9,7 +9,7 @@ const { pathKey, validId, workspaceChat } = require('./catalog');
 
 const methods = new Set(['initialize', 'thread/list', 'thread/turns/list', 'thread/archive',
   'thread/unarchive', 'thread/name/set', 'thread/readState/update', 'account/rateLimits/read', 'account/read',
-  'account/usage/read', 'account/rateLimitResetCredit/consume']);
+  'account/usage/read', 'account/rateLimitResetCredit/consume', 'model/list', 'config/read', 'config/batchWrite']);
 
 function executableAt(extensionRoot) {
   const os = { win32: 'windows', linux: 'linux', darwin: 'macos' }[process.platform];
@@ -124,6 +124,32 @@ class Codex extends EventEmitter {
   }
 
   async tokenUsage() { await this.ready; return this.request('account/usage/read', {}); }
+
+  async modelDefaults() {
+    await this.ready;
+    const { config, layers } = await this.request('config/read', { includeLayers: true });
+    const user = layers?.find((layer) => layer.name.type === 'user' && !layer.name.profile);
+    const models = [];
+    const seen = new Set();
+    let cursor = null;
+    do {
+      const page = await this.request('model/list', { cursor, includeHidden: false });
+      models.push(...page.data.filter((entry) => !entry.hidden));
+      cursor = page.nextCursor;
+      if (cursor && seen.has(cursor)) throw new Error('Codex returned a repeated model page.');
+      seen.add(cursor);
+    } while (cursor);
+    return { models, model: user?.config?.model ?? config.model, effort: user?.config?.model_reasoning_effort ?? config.model_reasoning_effort,
+      version: user?.version };
+  }
+
+  async saveModelDefaults(model, effort, expectedVersion) {
+    await this.ready;
+    return this.request('config/batchWrite', { expectedVersion, edits: [
+      { keyPath: 'model', value: model, mergeStrategy: 'upsert' },
+      { keyPath: 'model_reasoning_effort', value: effort, mergeStrategy: 'upsert' },
+    ] });
+  }
 
   async consumeReset(creditId, idempotencyKey) {
     await this.ready;

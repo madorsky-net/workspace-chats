@@ -406,6 +406,12 @@ class Sidebar {
     return openEditor(newUri());
   }
 
+  async chooseModelDefaults() {
+    if (!this.scope.folders.length) throw new Error(this.scope.message);
+    await vscode.commands.executeCommand('workspaceChats.sessions.focus');
+    this.sessions.openModelDefaults();
+  }
+
   async find() {
     await vscode.commands.executeCommand('workspaceChats.sessions.focus');
     this.sessions.focusSearch();
@@ -527,6 +533,7 @@ class Sidebar {
 function activate(context) {
   const sidebar = new Sidebar(context);
   const handlers = {
+    modelDefaults: () => sidebar.chooseModelDefaults(),
     new: () => sidebar.newChat(), open: (n) => sidebar.open(n), find: () => sidebar.find(), refresh: () => sidebar.refresh(true),
     usageDetails: () => sidebar.usageDetails(), statusKey: () => showStatusKey(sidebar.icons),
     newGroup: () => sidebar.groupName(), renameGroup: (n) => n?.id && sidebar.groupName(n.id), removeGroup: (n) => sidebar.removeGroup(n),
