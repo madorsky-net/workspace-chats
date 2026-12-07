@@ -136,6 +136,10 @@ class SidebarView {
     if (!this.searchPending) void this.view.webview.postMessage({ type: 'focusSearch' });
   }
 
+  beginRename(id) {
+    if (this.model.rows.get(id)?.archived === false) return this.view?.webview.postMessage({ type: 'beginRename', id });
+  }
+
   async handleAction(message) {
     if (message.type === 'loadModels' || message.type === 'saveModel') return this.handleModels(message);
     if (message.type === 'toolbar' && toolbarCommands.has(message.command)) {
@@ -144,7 +148,14 @@ class SidebarView {
     if (message.type === 'closeDetails') return this.model.closeDetails();
     if (message.type === 'refreshDetails' && this.model.details && !this.model.detailsBusy) return this.model.loadDetails();
     if (message.type === 'redeemReset') return this.model.redeemReset();
-    if ((message.type === 'rename' || message.type === 'archive') && this.model.rows.get(message.id)?.archived === false) {
+    if (message.type === 'saveRename') {
+      const web = this.view?.webview;
+      let error;
+      try { await this.model.rename(message.id, message.name); }
+      catch (cause) { error = cause.message; }
+      return web?.postMessage({ type: 'renameResult', id: message.id, error });
+    }
+    if (message.type === 'archive' && this.model.rows.get(message.id)?.archived === false) {
       await vscode.commands.executeCommand('workspaceChats.' + message.type, { id: message.id });
     } else if (message.type === 'open' && this.model.rows.has(message.id)) {
       await vscode.commands.executeCommand('workspaceChats.open', { id: message.id });

@@ -533,16 +533,15 @@ class Sidebar {
     }
   }
 
-  async rename(node) {
-    const previous = this.rows.get(node?.id);
-    if (!previous || previous.archived) return;
+  async rename(id, name) {
     const epoch = this.epoch;
-    const validate = (s) => !s.trim() || plain(s, 180) !== s.trim() ? 'Enter a single-line title of up to 180 characters.' : undefined;
-    const name = await vscode.window.showInputBox({ title: 'Rename chat', value: previous.title, validateInput: validate });
-    if (name === undefined || validate(name) || epoch !== this.epoch || !await this.member(node.id, false)) return;
-    await this.naming.get(node.id)?.catch(() => {});
-    if (epoch !== this.epoch) return;
-    await this.backend().rename(node.id, name.trim());
+    if (typeof name !== 'string' || !name.trim() || plain(name, 180) !== name.trim()) {
+      throw new Error('Enter a single-line title of up to 180 characters, with one space between words.');
+    }
+    if (!await this.member(id, false)) throw new Error('This chat is no longer available in this workspace.');
+    await this.naming.get(id)?.catch(() => {});
+    if (epoch !== this.epoch) throw new Error('The workspace changed. Reopen the chat list and try again.');
+    await this.backend().rename(id, name.trim());
     await this.reloadAfterChange();
   }
 
@@ -601,7 +600,7 @@ function activate(context) {
     newGroup: () => sidebar.groupName(), renameGroup: (n) => n?.id && sidebar.groupName(n.id), removeGroup: (n) => sidebar.removeGroup(n),
     markRead: (n) => sidebar.mark(n, 'read'), markUnread: (n) => sidebar.mark(n, 'unread'),
     copyId: (n) => sidebar.rows.has(n?.id) && vscode.env.clipboard.writeText(n.id),
-    reopen: (n) => sidebar.reopen(n), rename: (n) => sidebar.rename(n), move: (n) => sidebar.move(n), pin: (n) => sidebar.pin(n, true), unpin: (n) => sidebar.pin(n, false), sort: () => sidebar.sort(),
+    reopen: (n) => sidebar.reopen(n), rename: (n) => sidebar.sessions.beginRename(n?.id), move: (n) => sidebar.move(n), pin: (n) => sidebar.pin(n, true), unpin: (n) => sidebar.pin(n, false), sort: () => sidebar.sort(),
     showArchive: () => sidebar.showArchive(), archive: (n) => sidebar.archive(n, true), restore: (n) => sidebar.archive(n, false),
   };
   context.subscriptions.push(sidebar);

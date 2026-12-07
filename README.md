@@ -24,11 +24,21 @@ The list uses each thread’s recorded starting folder. Multi-root workspaces in
 
 When you restart VS Code or reload the window, Codex Chats reopens the last saved Codex chat you viewed in that workspace, even if you switched to a file afterward. It reuses the existing chat tab when available. Blank drafts need a saved session ID first. To use VS Code’s usual startup tab selection, turn off **Codex Chats › Restore Last Chat On Startup** in Settings.
 
-Switching editor tabs highlights the corresponding chat and expands its group. Opening a chat marks its visible result as read. Background tabs keep their unread indicators. A chat you mark unread stays marked until you revisit it. If the Codex editor displays “Codex could not start,” right-click its sidebar row and choose **Reopen Chat Editor**.
+Switching editor tabs highlights the corresponding chat and expands its group. Opening a chat marks its visible result as read. Background tabs keep their unread indicators. A chat you mark unread stays marked until you revisit it.
 
 ![Review sample toolbar selected in the sidebar after restarting VS Code](docs/screenshots/v0.14.0/restored-chat.png)
 
 **Figure: The sidebar highlights the last chat viewed in this workspace after VS Code reopens its editor.**
+
+### Reopen a chat editor
+
+If a tab shows **Codex could not start**, right-click that conversation in **Codex Chats** and choose **Reopen Chat Editor**. This recreates the editor for the same saved conversation. You can keep the standalone Codex app open. If it still holds the chat lock when the editor loads, you can read the conversation in VS Code and see the **This is open in another app** banner. To continue writing in VS Code, close the chat in the other app and select **Retry**.
+
+![The Codex editor reports that it could not start its user interface](docs/screenshots/v0.16.0/codex-startup-error.png)
+
+**Figure: Use Reopen Chat Editor when a chat tab displays this startup error.**
+
+### Organize and rename chats
 
 Open **…** to see the current order beside **Sort chats**. Check **Show archived chats** to include the **Archived** group. To return a conversation to the active list, right-click it in that group and choose **Restore Chat**. Archive and restore update Codex’s own archive. Groups, pins, sorting and archive visibility are saved per workspace.
 
@@ -47,6 +57,12 @@ Hover over a chat to rename or archive it, including in search results. With the
 ![Pencil and archive box beside a chat title with the Archive session tooltip visible](docs/screenshots/v0.10.0/hover-actions.png)
 
 **Figure: Hovering over a row reveals the rename and archive shortcuts.**
+
+Click the pencil or right-click the row and choose **Rename Chat** to edit the title in place. Press **Enter** to save the name to the Codex conversation or **Escape** to cancel. The field keeps your draft while the list refreshes.
+
+![A chat title being edited directly in its sidebar row](docs/screenshots/v0.16.0/inline-rename.png)
+
+**Figure: The title becomes an editable field in the same row.**
 
 ## Search and filter
 

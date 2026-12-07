@@ -169,7 +169,8 @@ exports.run = async function () {
     assert.equal(sidebar.rows.get(fixture.ids[0]).receipt.firstUnread.type, 'threadStart');
     await command('markRead', {id: fixture.ids[0]});
     assert.ok(!sidebar.rows.get(fixture.ids[0]).receipt.firstUnread);
-    await sidebar.backend().rename(fixture.ids[1], 'Renamed fixture chat');
+    await assert.rejects(sidebar.rename(fixture.ids[1], '  '), /single-line title/);
+    await sidebar.rename(fixture.ids[1], 'Renamed fixture chat');
     await sidebar.reloadAfterChange();
     assert.equal(sidebar.rows.get(fixture.ids[1]).title, 'Renamed fixture chat');
     await command('reopen', {id: fixture.ids[1]});
