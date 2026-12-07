@@ -37,7 +37,7 @@ const filters = [
   ['Tabs', [['open', 'Open'], ['closed', 'Closed']]],
 ];
 const filterFields = filters.map(([legend, choices]) => '<fieldset>' + (legend ? '<legend>' + legend + '</legend>' : '') +
-  choices.map(([key, label]) => '<label><input type="checkbox" value="' + key + '"><span>' + label +
+  choices.map(([key, label]) => '<label><input class="sidebar-checkbox" type="checkbox" value="' + key + '"><span>' + label +
     '</span><small>0</small></label>').join('') + '</fieldset>').join('');
 
 class SidebarView {
@@ -95,7 +95,7 @@ class SidebarView {
           ${toolsHtml}
           <details id="more-tools"><summary title="More actions" aria-label="More actions"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h1m4.5 0h1M13 8h1"/></svg></summary>
             <div class="tools-menu">${[...compactActions, ...moreActions].map(([id, label, path]) =>
-              `<button data-command="${id}"${id === 'showArchive' ? ' role="checkbox" aria-checked="false"' : ''}>${actionIcon(path)}<span>${label}</span></button>`).join('')}</div></details>
+              `<button data-command="${id}"${id === 'showArchive' ? ' role="checkbox" aria-checked="false"' : ''}>${actionIcon(path)}<span>${label}</span>${id === 'showArchive' ? '<span class="sidebar-checkbox" aria-hidden="true"></span>' : ''}</button>`).join('')}</div></details>
           <span class="tool-spacer"></span>
           <div id="search-box" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="m10 10 4 4"/></svg>
             <input id="query" type="text" autocomplete="off" spellcheck="false" aria-label="Search chats" placeholder="Search chats">
