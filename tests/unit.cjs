@@ -1,0 +1,281 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const Module = require('node:module');
+const { randomUUID } = require('node:crypto');
+const { DatabaseSync } = require('node:sqlite');
+const { Codex } = require('../src/rpc');
+const { Activity } = require('../src/activity');
+const { usageHtml } = require('../src/usage');
+const { pathKey, workspaceChat, validId, plain, displayState, sessionStatus, sortChats, usageRows } = require('../src/catalog');
+
+const project = path.resolve('project'), neighbor = project + '-old';
+const ids = [randomUUID(), randomUUID(), randomUUID()];
+const input = (id = ids[0], cwd = project) => ({ id, cwd, name: 'Session', updatedAt: 200, createdAt: 100,
+  status: { type: 'notLoaded' } });
+const root = new Set([pathKey(project)]);
+const row = () => workspaceChat(input(), { revision: '1', firstUnread: null }, root, false);
+const vs = { window: {}, workspace: {}, env: {} };
+const resolver = Module._load;
+let Sidebar, workspaceScope, treeNodes, openChatIds, markerImages;
+try {
+  Module._load = function (request, parent, ...rest) {
+    return request === 'vscode' ? vs : resolver.call(this, request, parent, ...rest);
+  };
+  ({ Sidebar, workspaceScope } = require('../src/extension'));
+  ({ treeNodes, openChatIds } = require('../src/views'));
+  ({ markerImages } = require('../src/markers'));
+} finally { Module._load = resolver; }
+
+test('exact normalized roots, Windows namespaced drive and UNC, POSIX case and neighboring folders', () => {
+  assert.equal(pathKey('\\\\?\\D:\\Case\\Dir\\', 'win32'), pathKey('d:/case/DIR', 'win32'));
+  assert.equal(pathKey('\\\\?\\UNC\\srv\\Share\\Proj', 'win32'), pathKey('\\\\srv\\share\\proj', 'win32'));
+  assert.notEqual(pathKey('/Case', 'linux'), pathKey('/case', 'linux'));
+  assert.equal(pathKey('relative', 'win32'), '');
+  for (const other of [neighbor, path.join(project, 'child'), path.dirname(project)]) assert.equal(workspaceChat(input(ids[0], other), null, root, false), undefined);
+  assert.equal(workspaceChat(input(), null, new Set(), false), undefined);
+  assert.equal(workspaceChat(input('../secret'), null, root, false), undefined);
+  assert.equal(workspaceChat(input(), null, root, false).id, ids[0]);
+  assert.equal(validId(undefined), false);
+  assert.equal(plain('  A\nB\u202eC '), 'A B C');
+});
+
+test('empty, remote, virtual, untrusted and WSL windows never query local history', () => {
+  vs.workspace.isTrusted = false; vs.workspace.workspaceFolders = [];
+  assert.deepEqual(workspaceScope().folders, []);
+  vs.workspace.isTrusted = true;
+  assert.deepEqual(workspaceScope().folders, []);
+  vs.workspace.workspaceFolders = [{ uri: { scheme: 'file', fsPath: project } }];
+  vs.workspace.getConfiguration = () => ({ get: () => false });
+  vs.env.remoteName = 'ssh-remote';
+  assert.deepEqual(workspaceScope().folders, []);
+  vs.env.remoteName = undefined;
+  vs.workspace.workspaceFolders.push({ uri: { scheme: 'memfs' } });
+  assert.deepEqual(workspaceScope().folders, []);
+  vs.workspace.workspaceFolders.pop();
+  assert.deepEqual(workspaceScope().folders, [project]);
+  if (process.platform === 'win32') {
+    vs.workspace.getConfiguration = () => ({ get: () => true });
+    assert.deepEqual(workspaceScope().folders, []);
+  }
+});
+
+test('every history page is scoped to the account and the roots, foreign rows are rejected independently', async () => {
+  let call = 0;
+  const client = Object.create(Codex.prototype);
+  client.request = async (method, p) => {
+    assert.equal(method, 'thread/list');
+    assert.deepEqual(p.cwd, [project]);
+    assert.equal(p.currentAccountOnly, true);
+    assert.equal(p.archived, false);
+    assert.equal(p.cursor, call ? 'next' : null);
+    call++;
+    return p.cursor ? { data: [input(ids[1])], nextCursor: null } :
+      { data: [input(ids[0]), input(ids[2], neighbor)], nextCursor: 'next', readStates: { [ids[0]]: { firstUnread: { type: 'turn' } } } };
+  };
+  const data = await client.list([project]);
+  assert.deepEqual(data.map((r) => r.id), ids.slice(0, 2));
+  assert.equal(data[0].receipt.firstUnread.type, 'turn');
+  assert.equal(call, 2);
+  assert.deepEqual(await client.list([]), []);
+  assert.deepEqual(await client.list([project], false, 'bad'), []);
+  client.request = async () => ({ data: [], nextCursor: 'same' });
+  await assert.rejects(client.list([project]), /repeated history page/);
+});
+
+test('latest-turn fallback loads no transcript items and treats cold unfinished turns as unconfirmed', async () => {
+  const client = Object.create(Codex.prototype);
+  client.request = async (method, p) => {
+    assert.equal(method, 'thread/turns/list'); assert.equal(p.itemsView, 'notLoaded'); assert.equal(p.limit, 1);
+    return { data: [{ id: ids[1], status: 'interrupted', completedAt: null }] };
+  };
+  assert.equal((await client.lastTurn(ids[0])).status, 'unconfirmed');
+  assert.throws(() => Codex.prototype.request.call({}, 'turn/start', {}), /Unsupported/);
+  assert.throws(() => Codex.prototype.request.call({}, 'thread/resume', {}), /Unsupported/);
+});
+
+test('busy, waiting, unseen, manually unread, done, failed and stopped have distinct truthful states', () => {
+  const chat = row();
+  const state = (props, turn, seen) => displayState({ ...chat, ...props }, turn, seen);
+  assert.equal(state({ status: 'active', flags: ['waitingOnApproval'] }), 'approval');
+  assert.equal(state({ status: 'active', flags: ['waitingOnUserInput'] }), 'waiting');
+  assert.equal(state({ status: 'active' }), 'running');
+  assert.equal(state({}, { status: 'inProgress', owner: 'present' }), 'running');
+  assert.equal(state({}, { status: 'inProgress', owner: 'unknown' }), 'recorded');
+  assert.equal(state({}, { status: 'inProgress', owner: 'gone' }), 'stopped');
+  assert.equal(state({}, { status: 'completed', pendingQuestion: true }), 'question');
+  assert.equal(state({}, { status: 'failed' }), 'failed');
+  assert.equal(state({}, { status: 'interrupted' }), 'stopped');
+  assert.equal(state({}, { status: 'unconfirmed' }), 'unknown');
+  assert.equal(state({ receipt: { firstUnread: { type: 'turn' } } }, { status: 'completed' }), 'unseen');
+  assert.equal(state({ receipt: { firstUnread: { type: 'threadStart' } } }), 'unread');
+  assert.equal(state({}, { status: 'completed', turnId: 'z' }), 'finished');
+  assert.equal(state({ receipt: null }, { status: 'completed', turnId: 'z' }), 'finished');
+  assert.equal(state({ receipt: null }, { status: 'completed', turnId: 'z' }, 'y'), 'unseen');
+  assert.equal(state({ archived: true, status: 'active' }), 'archived');
+});
+
+test('Claude session priority, gray open and empty closed markers, and tab membership across editor groups', () => {
+  const sample = (display, open = false, props = {}) => sessionStatus({ ...row(), display, ...props }, open);
+  for (const state of ['idle','finished','failed','stopped','unknown','recorded','archived']) {
+    assert.equal(sample(state, true).mark, 'open');
+    assert.equal(sample(state).mark, 'closed');
+  }
+  for (const state of ['unread','unseen']) for (const open of [false,true]) assert.equal(sample(state, open).mark, 'unread');
+  const receipt = { firstUnread: { type: 'turn' } };
+  assert.equal(sample('failed', false, { receipt }).mark, 'unread');
+  assert.equal(sample('running', true, { receipt }).mark, 'working');
+  assert.equal(sample('approval', true, { receipt }).mark, 'waiting');
+  assert.equal(sample('question', false, { receipt }).mark, 'waiting');
+  assert.equal(sample('running', false, { observation: { owner: 'present' } }).mark, 'workingElsewhere');
+  assert.equal(sample('waiting', false, { observation: { owner: 'present' } }).mark, 'waitingElsewhere');
+  const tab = (id, opts = {}) => ({ input: { viewType: 'chatgpt.conversationEditor', uri: { scheme: 'openai-codex', authority: 'route', path: '/local/' + id }, ...opts } });
+  const groups = [{ tabs: [tab(ids[0]), tab(ids[2], { viewType: 'something.else' })] }, { tabs: [tab(ids[1]), tab(ids[0]), tab('draft')] }];
+  assert.deepEqual([...openChatIds(groups)].sort(), ids.slice(0,2).sort());
+  groups[0].tabs = []; assert.ok(openChatIds(groups).has(ids[0]));
+  groups[1].tabs.pop(); groups[1].tabs.pop(); assert.ok(!openChatIds(groups).has(ids[0]));
+  const modern = markerImages(true, false, false), classic = markerImages(false, false, false);
+  assert.equal(modern.closed, '');
+  assert.equal((modern.working.match(/<circle/g) || []).length, 3);
+  assert.equal((classic.working.match(/<circle/g) || []).length, 1);
+  assert.match(modern.waiting, /#609dff/);
+  assert.match(modern.unread, /#d97757/);
+});
+
+test('usage renders only the account windows actually returned', () => {
+  const window = (m, pct) => ({ windowDurationMins: m, usedPercent: pct, resetsAt: 1890000000 });
+  const rows = usageRows({ rateLimitsByLimitId: { codex: { primary: window(10080, 37) } } });
+  assert.equal(rows.length, 1); assert.equal(rows[0].label, 'Weekly limit'); assert.equal(rows[0].resetAt, 1890000000000);
+  const html = usageHtml(rows, 'a<&b', true, rows[0].resetAt - (4 * 24 + 4) * 3600000);
+  assert.match(html, /<progress max="100" value="37"/);
+  assert.equal(html.split('37%').length, 2);
+  assert.match(html, /in 4d 4h/);
+  assert.match(html, /a&lt;&amp;b/);
+  assert.doesNotMatch(html, /<script|src=/);
+  const both = usageRows({ rateLimits: { primary: window(300, 0), secondary: window(10080, 100) } });
+  const two = usageHtml(both, '', true, rows[0].resetAt - 87 * 60000);
+  assert.equal((two.match(/<progress /g) || []).length, 2);
+  assert.match(two, /in 1h 27m/);
+  assert.doesNotMatch(usageHtml([{ label: 'Usage unavailable' }], '', false), /<progress |<footer>/);
+  assert.equal(usageRows({ rateLimits: { secondary: window(60, 12) } })[0].label, '1-hour limit');
+  assert.deepEqual(usageRows({}), []);
+});
+
+test('read-on-open persists the selected result, respects manual unread and protects background tabs', async () => {
+  const model = Object.create(Sidebar.prototype);
+  model.epoch = 1;
+  model.reading = new Map();
+  model.preferences = { seen: {} };
+  model.tree = { event: { fire() {} } };
+  const selected = (id) => {
+    vs.window.tabGroups = { activeTabGroup: { activeTab: { input: { viewType: 'chatgpt.conversationEditor',
+      uri: { scheme: 'openai-codex', authority: 'route', path: '/local/' + id } } } } };
+  };
+  vs.window.state = { focused: true };
+  const unread = (revision, type = 'turn') => ({ revision, firstUnread: { type, turnId: revision } });
+  const server = new Map(ids.slice(0, 2).map((id) => [id, unread('one')]));
+  model.rows = new Map([...server].map(([id, receipt]) => [id, { ...row(), id, receipt, observation: { status: 'completed', turnId: 'one' } }]));
+  model.member = async (id) => ({ ...model.rows.get(id), receipt: server.get(id) });
+  const writes = [];
+  model.backend = () => ({ updateReadState: async (id, revision, type) => {
+    assert.equal(server.get(id).revision, revision);
+    assert.equal(type, 'read');
+    writes.push(id);
+    const receipt = { revision: revision + '-read', firstUnread: null };
+    server.set(id, receipt);
+    return receipt;
+  } });
+  selected(ids[0]);
+  await model.recordActive();
+  assert.deepEqual(writes, [ids[0]]);
+  assert.equal(model.rows.get(ids[0]).display, 'finished');
+  assert.ok(server.get(ids[1]).firstUnread);
+  const manual = unread('manual', 'threadStart');
+  server.set(ids[0], manual); model.rows.get(ids[0]).receipt = manual;
+  await model.recordActive();
+  assert.ok(server.get(ids[0]).firstUnread);
+  await model.recordActive(model.rows.get(ids[0]));
+  assert.equal(server.get(ids[0]).firstUnread, null);
+  vs.window.state.focused = false;
+  selected(ids[1]); await model.recordActive();
+  assert.ok(server.get(ids[1]).firstUnread);
+  vs.window.state.focused = true;
+  const newer = unread('newer');
+  server.set(ids[1], newer);
+  await model.recordActive();
+  assert.equal(server.get(ids[1]), newer, 'A change since the displayed revision is never acknowledged blindly');
+  await model.recordActive();
+  assert.equal(server.get(ids[1]), newer, 'Polling must not retry a conflicting revision');
+  selected(ids[0]); await model.recordActive();
+  selected(ids[1]); await model.recordActive();
+  assert.equal(server.get(ids[1]).firstUnread, null);
+  server.set(ids[1], unread('two'));
+  Object.assign(model.rows.get(ids[1]), { receipt: server.get(ids[1]), observation: { status: 'completed', turnId: 'two' } });
+  await model.recordActive();
+  assert.equal(server.get(ids[1]).firstUnread, null, 'A new completion in the focused conversation is seen');
+});
+
+test('read-only activity lookup returns status and question presence only, scoped to supplied IDs', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'workspace-chats-test-'));
+  const file = path.join(dir, 'thread_history_1.sqlite');
+  const db = new DatabaseSync(file);
+  const history = new Activity(dir);
+  try {
+    db.exec('CREATE TABLE thread_turns(thread_id TEXT,turn_id TEXT,rollout_ordinal INTEGER,status TEXT); CREATE TABLE thread_items(thread_id TEXT,turn_id TEXT,item_type TEXT,rollout_ordinal INTEGER,item_json TEXT)');
+    const add = db.prepare('INSERT INTO thread_items VALUES (?,?,?,?,?)');
+    db.prepare('INSERT INTO thread_turns VALUES (?,?,?,?)').run(ids[0], ids[1], 1, 'completed');
+    add.run(ids[0], ids[1], 'agentMessage', 3, JSON.stringify({ text: 'private', questions: [{}] }));
+    const a = history.get([{ id: ids[0] }, { id: 'bad' }, { id: ids[2], archived: true }]);
+    assert.deepEqual([...a.keys()], [ids[0]]);
+    assert.deepEqual(a.get(ids[0]), { turnId: ids[1], status: 'completed', pendingQuestion: true, owner: undefined });
+    assert.throws(() => history.db.exec('CREATE TABLE forbidden (id INTEGER)'), /readonly|read.only/i);
+    add.run(ids[0], ids[1], 'userMessage', 4, '{}');
+    assert.equal(history.get([{ id: ids[0] }]).get(ids[0]).pendingQuestion, false);
+  } finally { history.close(); db.close(); fs.unlinkSync(file); fs.rmdirSync(dir); }
+});
+
+test('workspace groups survive storage, ignore cancelled input and keep chats after group removal', async () => {
+  const m = Object.create(Sidebar.prototype);
+  const p = m.preferences = { groups: [], assignments: {}, archived: false, pins: [], seen: {}, sort: 'updated' };
+  m.epoch = 1; m.sessions = {}; m.tree = { event: { fire() {} } };
+  const written = []; m.context = { workspaceState: { update: async (_key, value) => written.push(value) } };
+  m.rows = new Map(ids.map((id, i) => [id, { ...row(), id, title: ['C','A','B'][i], updated: i, created: 3-i, archived: i === 2 }]));
+  m.member = async (id) => m.rows.get(id);
+  vs.window.showInputBox = async () => undefined;
+  await m.groupName(); assert.equal(p.groups.length, 0);
+  vs.window.showInputBox = async () => 'Repairs'; await m.groupName();
+  const group = p.groups[0]; assert.match(group.id, /^[a-f0-9-]+$/);
+  vs.window.showQuickPick = async (choices) => choices[1];
+  await m.move({ id: ids[0] });
+  assert.equal(p.assignments[ids[0]], group.id);
+  assert.deepEqual(treeNodes(m, { kind: 'group', id: group.id }).map((r) => r.id), [ids[0]]);
+  assert.deepEqual(treeNodes(m, { kind: 'group', id: ':ungrouped' }).map((r) => r.id), [ids[1]]);
+  await m.pin({ id: ids[0] }, true);
+  assert.equal(sortChats([...m.rows.values()], p)[0].id, ids[0]);
+  vs.window.showInputBox = async () => 'Appliances'; await m.groupName(group.id);
+  assert.equal(group.label, 'Appliances');
+  assert.equal(written.at(-1).groups[0].label, 'Appliances');
+  assert.deepEqual(written.at(-1).assignments, { [ids[0]]: group.id });
+  await m.removeGroup({ id: group.id });
+  assert.equal(p.groups.length, 0);
+  assert.equal(Object.keys(p.assignments).length, 0);
+  assert.equal(treeNodes(m).length, 2);
+  p.archived = true;
+  assert.equal(treeNodes(m).at(-1).id, ':archived');
+  assert.deepEqual(treeNodes(m, { kind: 'group', id: ':archived' }).map((r) => r.id), [ids[2]]);
+  assert.equal(written[0].groups[0].label, 'Repairs');
+});
+
+test('a workspace switch drops in-flight membership checks before opening or archiving', async () => {
+  const m = Object.create(Sidebar.prototype); m.scope = { folders: [project] }; m.epoch = 0;
+  let resume, mutations = 0;
+  m.backend = () => ({ list: () => new Promise((done) => { resume = done; }), setArchived: () => mutations++ });
+  const operation = m.archive({ id: ids[0] }, true);
+  m.epoch++; resume([row()]);
+  await operation; assert.equal(mutations, 0);
+  assert.equal(await m.member('bad'), undefined);
+});
