@@ -14,7 +14,8 @@ const toolbarActions = [
   ['modelDefaults', 'Set default model and effort', 'M2 4h5m4 0h3M2 12h2m4 0h6M7 2v4h4V2zM4 10v4h4v-4z'],
 ];
 const moreActions = [['sort', 'Sort chats'], ['showArchive', 'Show or hide archived chats'],
-  ['usageDetails', 'Usage details'], ['statusKey', 'Chat status key']];
+  ['statusKey', 'Chat status key']];
+const compactActions = toolbarActions.filter(([id]) => id === 'newGroup' || id === 'refresh');
 const toolbarCommands = new Set([...toolbarActions, ...moreActions].map(([id]) => id));
 const toolsHtml = toolbarActions.map(([id, label, path]) =>
   `<button data-command="${id}" aria-label="${label}" title="${label}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${path}"/></svg></button>`).join('');
@@ -88,7 +89,7 @@ class SidebarView {
         <div class="browse-tools">
           ${toolsHtml}
           <details id="more-tools"><summary title="More actions" aria-label="More actions"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h1m4.5 0h1M13 8h1"/></svg></summary>
-            <div class="tools-menu">${[...toolbarActions.slice(1), ...moreActions].map(([id, label]) =>
+            <div class="tools-menu">${[...compactActions, ...moreActions].map(([id, label]) =>
               `<button data-command="${id}">${label}</button>`).join('')}</div></details>
           <span class="tool-spacer"></span>
           <div id="search-box" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="m10 10 4 4"/></svg>
