@@ -18,7 +18,9 @@ Click **Create Group** (the folder with a plus beside **New Chat**) and enter a 
 
 In **View details**, daily token rows run from the current weekly allowance start through today, up to seven calendar dates. Labels include the weekday and abbreviated month. A dash means Codex has yet to report a count for that date. A reported zero displays as 0. With only a five-hour limit the chart shows the calendar dates touched so far by that window. If the reset schedule is unavailable, the chart shows the last seven dates. Codex supplies whole-day account totals, so a date containing a mid-day reset can include usage from both sides of the reset.
 
-![Usage details with daily token bars, remaining allowance and an example banked reset](docs/screenshots/v0.6.1/usage-days.png)
+Daily totals and the daily peak use compact labels such as **10.5K**, **2.4M**, and **1.2B**. Hover over a number to see its exact token count.
+
+![Usage details showing compact daily totals, weekly allowance and a demo banked reset](docs/screenshots/v0.7.1/daily-tokens.png)
 
 **Auto Title Emoji** is enabled in user settings. Visiting a saved chat in its Codex editor or opening it from this list adds one leading topic emoji to the saved Codex thread name. While visible, the sidebar also watches for newly created chats and new turns in the workspace. Existing names keep their wording, including any personal prefix. To override a choice, rename the chat with any approved emoji. Other clients reading the same local thread can retrieve the name on refresh.
 

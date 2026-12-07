@@ -350,6 +350,20 @@ test('usage dates follow the current cycle through today and preserve unreported
   assert.match(chart(local(7, 15), weekly(local(6, 20))), /last 7 days/);
 });
 
+test('daily tokens abbreviate K, M and B and retain exact hover and progress values', () => {
+  const { detailsHtml } = require('../src/usageDetails');
+  const now = +new Date(2026, 11, 7, 12);
+  const cases = [[0, '0'], [999, '999'], [1000, '1K'], [10532, '10.5K'], [999999, '1M'], [2412345, '2.4M'], [1234567890, '1.2B']];
+  const activity = { summary: { peakDailyTokens: 1234567890 }, dailyUsageBuckets: cases.map(([tokens], i) => ({ startDate: '2026-12-0' + (i + 1), tokens })) };
+  const html = detailsHtml({ activity, checked: now }, now);
+  for (const [value, short] of cases) {
+    const exact = value.toLocaleString();
+    assert.ok(html.includes('title="' + exact + ' tokens">' + short + '</span>'));
+    assert.ok(html.includes('aria-valuetext="' + exact + ' tokens"'));
+  }
+  assert.ok(html.includes('>1.2B</b>'));
+});
+
 test('reset redemption requires confirmation and rechecks the same account and credit', async () => {
   const credit = { id: 'fixture-credit', resetType: 'codexRateLimits', status: 'available' };
   const limits = { accountId: 'fixture', rateLimitResetCredits: { availableCount: 1, credits: [credit] } };
