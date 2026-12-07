@@ -58,10 +58,10 @@ const states = {
   waiting: ['Waiting for you', 'question', 'list.warningForeground'],
   question: ['Question for you', 'question', 'list.warningForeground'],
   running: ['Running', 'sync~spin', 'progressBar.background'],
-  recorded: ['In progress · last reported', 'sync', 'descriptionForeground'],
-  unseen: ['Finished · unseen result', 'circle-filled', 'list.highlightForeground'],
+  recorded: ['Last seen running', 'history', 'descriptionForeground'],
+  unseen: ['New reply', 'circle-filled', 'list.highlightForeground'],
   unread: ['Unread', 'circle-filled', 'list.highlightForeground'],
-  finished: ['Finished', 'check', 'descriptionForeground'],
+  finished: ['Finished', 'circle-small', 'descriptionForeground'],
   idle: ['Ready', 'circle-outline', 'descriptionForeground'],
   stopped: ['Interrupted', 'debug-stop', 'descriptionForeground'],
   failed: ['Failed', 'error', 'list.errorForeground'],
@@ -77,7 +77,16 @@ function sortChats(chats, preferences) {
     a.id.localeCompare(b.id));
 }
 
-function usageRows(response, now = new Date()) {
+function resetCountdown(timestamp, now = Date.now()) {
+  const minutes = Math.max(0, Math.ceil((timestamp - now) / 60000));
+  if (!minutes) return 'Reset due';
+  const hours = Math.floor(minutes / 60);
+  const days = Math.floor(hours / 24);
+  if (days) return 'in ' + days + 'd ' + hours % 24 + 'h';
+  return 'in ' + (hours ? hours + 'h ' : '') + minutes % 60 + 'm';
+}
+
+function usageRows(response) {
   const limits = response?.rateLimitsByLimitId?.codex ?? response?.rateLimits;
   const windows = [limits?.primary, limits?.secondary].filter((w) => w && Number.isFinite(w.usedPercent));
   return windows.map((w) => {
@@ -87,10 +96,8 @@ function usageRows(response, now = new Date()) {
         minutes % 60 === 0 ? (minutes / 60) + '-hour' : minutes + '-minute') : 'Usage window';
     const percent = Math.max(0, Math.min(100, w.usedPercent));
     const date = w.resetsAt > 0 ? new Date(w.resetsAt * 1000) : null;
-    const reset = date && Number.isFinite(date.getTime()) ? date.toLocaleString(undefined,
-      { weekday: 'short', hour: 'numeric', minute: '2-digit', ...(Math.abs(date - now) > 604800000 ? { day: 'numeric', month: 'short' } : {}) }) : '';
-    return { label: label + ' · ' + percent + '% used', detail: reset ? 'Resets ' + reset : '', percent };
+    return { label: label + ' limit', resetAt: date && Number.isFinite(+date) ? +date : undefined, percent };
   });
 }
 
-module.exports = { validId, pathKey, plain, workspaceChat, displayState, states, sortChats, usageRows };
+module.exports = { validId, pathKey, plain, workspaceChat, displayState, states, sortChats, usageRows, resetCountdown };

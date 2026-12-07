@@ -8,7 +8,7 @@ const readline = require('node:readline');
 const { pathKey, validId, workspaceChat } = require('./catalog');
 
 const methods = new Set(['initialize', 'thread/list', 'thread/turns/list', 'thread/archive',
-  'thread/unarchive', 'account/rateLimits/read']);
+  'thread/unarchive', 'thread/name/set', 'thread/readState/update', 'account/rateLimits/read']);
 
 function executableAt(extensionRoot) {
   const os = { win32: 'windows', linux: 'linux', darwin: 'macos' }[process.platform];
@@ -117,6 +117,11 @@ class Codex extends EventEmitter {
   }
 
   async usage() { await this.ready; return this.request('account/rateLimits/read', {}); }
+
+  async rename(threadId, name) {
+    await this.ready;
+    return this.request('thread/name/set', { threadId, name });
+  }
 
   async lastTurn(threadId) {
     await this.ready;
