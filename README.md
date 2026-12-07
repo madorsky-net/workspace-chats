@@ -8,7 +8,7 @@ Open **Codex Chats** (the two overlapping speech bubbles in the Activity Bar). T
 
 ![Restored active chat highlighted in its group](docs/screenshots/v0.12.3/active-chat.png)
 
-Choose **View details** for remaining allowances, local reset times, pacing guidance and reported account-wide token activity. **Open usage online** opens the signed-in Codex usage dashboard. If Codex identifies an available banked reset, **Use one reset…** asks for confirmation before spending that credit. In Settings, **Codex Chats › Usage Position** moves the section to the top or bottom (default). Five-hour and weekly limits appear together when the account reports both.
+Choose **View details** for the percentage used in each allowance window, local reset times, pacing guidance and reported account-wide token activity. **Open usage online** opens the signed-in Codex usage dashboard. If Codex identifies an available banked reset, **Use one reset…** asks for confirmation before spending that credit. In Settings, **Codex Chats › Usage Position** moves the section to the top or bottom (default). Five-hour and weekly limits appear together when the account reports both.
 
 Click **+** to open a new editor tab that stays open. Select a chat to open it in the official OpenAI Codex editor. Selecting it again focuses its existing tab. Opening a chat or switching to its tab marks its visible result as read. Background tabs keep their unread indicators. If you explicitly mark the current chat unread, it stays marked until you revisit it. Keep the official OpenAI extension enabled for its editor and runtime. You can use Codex Chats as your only visible chat sidebar.
 
@@ -44,7 +44,7 @@ In **View details**, daily token rows run from the current weekly allowance star
 
 Daily totals, the daily peak, and **Lifetime tokens (all workspaces)** use compact labels such as **10.5K**, **2.4M**, and **1.2B**. Hover over a number for the exact count. Lifetime tokens come directly from the signed-in Codex account’s all-time activity summary. The weekly allowance bar shows the percentage Codex reports for the current window. **Open usage online** opens the [usage overview](https://chatgpt.com/settings/usage?tab=overview).
 
-![Usage details with a compact all-workspace lifetime total, daily token counts and a demo banked reset](docs/screenshots/v0.10.1/account-lifetime.png)
+![Usage details with a compact all-workspace lifetime total, daily token counts and a demo banked reset](docs/screenshots/v0.12.4/account-lifetime.png)
 
 **Auto Title Emoji** is on by default. Visiting a saved chat in its Codex editor or opening it from this list adds one leading topic emoji to the saved Codex thread name. While visible, the sidebar also watches for newly created chats and new turns in the workspace. Existing names keep their wording, including any personal prefix. To override a choice, rename the chat with any approved emoji. Codex Chats saves the name through Codex’s `thread/name/set` operation. Another client reading the same local thread can retrieve that name. The desktop app controls the title displayed in its own search results.
 
