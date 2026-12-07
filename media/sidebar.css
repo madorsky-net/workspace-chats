@@ -14,7 +14,17 @@ body { margin: 0; padding: 0; display: flex; flex-direction: column;
 [role=treeitem][aria-selected=true]:focus { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground) }
 [role=treeitem]:focus-visible { outline: 1px solid var(--vscode-focusBorder) }
 [role=group] > [role=treeitem] { padding-left: 24px }
-[role=treeitem].drop { background: var(--vscode-list-dropBackground) }
+.chat-group.drop { background: var(--vscode-list-dropBackground); outline: 2px dashed var(--vscode-focusBorder); outline-offset: -2px }
+.chat-group.drop [role=treeitem]:hover { background: transparent }
+.moving { opacity: .65; outline: 1px solid var(--vscode-descriptionForeground) }
+#chats.dragging, #chats.dragging [role=treeitem] { cursor: grabbing }
+#drag-preview { position: fixed; z-index: 10; top: 0; left: 0; pointer-events: none;
+  max-width: calc(100vw - 8px); padding: 5px 9px; border-radius: 5px;
+  color: var(--vscode-editorHoverWidget-foreground); background: var(--vscode-editorHoverWidget-background);
+  border: 1px solid var(--vscode-editorHoverWidget-border, var(--vscode-focusBorder)); box-shadow: 0 2px 6px var(--vscode-widget-shadow) }
+#drag-preview strong, #drag-preview span:not(:empty) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#drag-preview strong { font-weight: 500 }
+#drag-preview span { color: var(--vscode-descriptionForeground); font-size: .92em }
 [role=treeitem] img, .folder { flex: none; width: 16px; height: 16px }
 .label, .meta { overflow: hidden; text-overflow: ellipsis }
 .label { flex-shrink: 0; max-width: 100% }
