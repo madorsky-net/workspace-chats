@@ -44,6 +44,53 @@ test('exact normalized roots, Windows namespaced drive and UNC, POSIX case and n
   assert.equal(plain('  A\nB\u202eC '), 'A B C');
 });
 
+test('last viewed chat survives file tabs and ignores stale membership results', async () => {
+  const state = new Map();
+  const sidebar = Object.assign(Object.create(Sidebar.prototype), {
+    context: { workspaceState: { get: key => state.get(key), update: (key, value) => state.set(key, value) } },
+    rows: new Map([[ids[1], { id: ids[1], archived: false }]]),
+    scope: { folders: [project] }, epoch: 1,
+  });
+  let finish;
+  sidebar.member = () => new Promise(resolve => { finish = resolve; });
+  const pending = sidebar.rememberChat(ids[0]);
+  await sidebar.rememberChat(ids[1]);
+  await sidebar.rememberChat(undefined);
+  finish({ id: ids[0], archived: false });
+  await pending;
+  assert.deepEqual([...state.values()], [ids[1]]);
+  sidebar.rows.set(ids[2], { id: ids[2], archived: true });
+  await sidebar.rememberChat(ids[2]);
+  assert.deepEqual([...state.values()], [ids[1]]);
+});
+
+test('startup skips a missing chat and yields to a newly selected editor during lookup', async (t) => {
+  const group = { activeTab: {} };
+  const savedWorkspace = vs.workspace;
+  vs.workspace = { getConfiguration: () => ({ get: () => true }) };
+  t.after(() => { vs.workspace = savedWorkspace; });
+  const warnings = t.mock.method(console, 'warn', () => {});
+  const savedTabs = vs.window.tabGroups;
+  vs.window.tabGroups = { all: [group], activeTabGroup: group };
+  t.after(() => { vs.window.tabGroups = savedTabs; });
+  let saved = ids[0], finish;
+  const sidebar = Object.assign(Object.create(Sidebar.prototype), {
+    scope: { folders: [project] }, epoch: 1,
+    context: { workspaceState: { get: () => saved, update: (_, value) => { saved = value; } } },
+    member: () => new Promise(resolve => { finish = resolve; }), recordActive() {},
+  });
+  const restore = sidebar.restoreLastChat();
+  group.activeTab = {};
+  finish({ id: ids[0] });
+  await restore;
+  assert.equal(saved, ids[0]);
+  const missing = sidebar.restoreLastChat();
+  finish(undefined);
+  await missing;
+  assert.equal(saved, undefined);
+  assert.equal(warnings.mock.callCount(), 0);
+});
+
 test('empty, remote, virtual, untrusted and WSL windows never query local history', () => {
   vs.workspace.isTrusted = false; vs.workspace.workspaceFolders = [];
   assert.deepEqual(workspaceScope().folders, []);

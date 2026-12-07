@@ -22,11 +22,13 @@ The list uses each thread’s recorded starting folder. Multi-root workspaces in
 
 ## Open and organize chats
 
-Switching editor tabs highlights the corresponding chat and expands its group. This also works when VS Code restores a window. Opening a chat marks its visible result as read. Background tabs keep their unread indicators. A chat you mark unread stays marked until you revisit it. If the Codex editor displays “Codex could not start,” right-click its sidebar row and choose **Reopen Chat Editor**.
+When you restart VS Code or reload the window, Codex Chats reopens the last saved Codex chat you viewed in that workspace, even if you switched to a file afterward. It reuses the existing chat tab when available. Blank drafts need a saved session ID first. To use VS Code’s usual startup tab selection, turn off **Codex Chats › Restore Last Chat On Startup** in Settings.
 
-![The active editor’s chat highlighted inside its group](docs/screenshots/v0.12.3/active-chat.png)
+Switching editor tabs highlights the corresponding chat and expands its group. Opening a chat marks its visible result as read. Background tabs keep their unread indicators. A chat you mark unread stays marked until you revisit it. If the Codex editor displays “Codex could not start,” right-click its sidebar row and choose **Reopen Chat Editor**.
 
-**Figure: The sidebar follows the active editor and highlights its chat inside the group.**
+![Review sample toolbar selected in the sidebar after restarting VS Code](docs/screenshots/v0.14.0/restored-chat.png)
+
+**Figure: The sidebar highlights the last chat viewed in this workspace after VS Code reopens its editor.**
 
 Open **…** to see the current order beside **Sort chats**. Check **Show archived chats** to include the **Archived** group. To return a conversation to the active list, right-click it in that group and choose **Restore Chat**. Archive and restore update Codex’s own archive. Groups, pins, sorting and archive visibility are saved per workspace.
 
