@@ -104,6 +104,13 @@ exports.run = async function () {
       const records = await independent.list([fixture.folders[0]]);
       assert.equal(records.find((r) => r.id === fixture.ids[0]).savedName, '🔒️ PAS - Investigate SSO');
       assert.equal(records.find((r) => r.id === fixture.ids[1]).title, 'Investigate a load balancer spike');
+      await setting.update('titleEmojiRules', '🛡️ Security and access\n🛠️ Otherwise', vscode.ConfigurationTarget.Global);
+      await command('open', { id: fixture.ids[0] });
+      const changed = await independent.list([fixture.folders[0]]);
+      assert.equal(changed.find((r) => r.id === fixture.ids[0]).savedName, '🛡️ PAS - Investigate SSO');
+      assert.equal(changed.find((r) => r.id === fixture.ids[1]).title, 'Investigate a load balancer spike');
+      await setting.update('titleEmojiRules', undefined, vscode.ConfigurationTarget.Global);
+      pass('Editing multiline user rules replaced the saved emoji on revisit, verified by a second Codex reader');
     } finally { independent.close(); }
     pass('A second Codex app server saw the saved emoji and original prefix, while the unvisited chat kept its name');
     assert.equal((await savedReceipt(fixture.ids[1])).firstUnread.type, 'turn');

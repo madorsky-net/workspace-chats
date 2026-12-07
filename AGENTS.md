@@ -4,4 +4,6 @@ Maintain this extension in the private `KostaMadorsky/codex-chats` repository. S
 
 Include the version, what changed, how to use it, and the test results in the PR description. Embed screenshots made with the packaged extension and disposable chats for visual changes. Keep real chat content, account details, credentials, local Codex databases and VS Code profiles out of the repository.
 
+Maintain the feature screenshots in README.md as the interface changes. Capture the packaged UI in an isolated VS Code profile with invented chat titles, messages, projects, account identities, and usage figures. Inspect each image before committing it, including surrounding UI, tooltips and path text. Save the approved PNG under docs/screenshots/v<version>/, embed it beside the relevant feature in the README with descriptive alt text, and embed the same image in the PR description. Replace superseded README examples. Check that every linked screenshot resolves in the repository and packaged README.
+
 Review bundled code, dependencies and data access, and test the VSIX in an isolated VS Code profile before installing. Preserve the published extension ID and workspace storage keys when updating user-visible names.
