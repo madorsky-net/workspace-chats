@@ -1,5 +1,9 @@
 # Codex Chats
 
+Browse and organize workspace chats in a VS Code sidebar, then open them in the official Codex editor. The screenshots below use a disposable demo workspace.
+
+![Codex Chats sidebar showing workspace sessions, unread indicators and two usage limits](docs/screenshots/v0.4.1/two-limits.png)
+
 Open **Codex Chats** (the two overlapping speech bubbles in the Activity Bar). The collapsible **Usage** section shows a thin bar, percentage used and reset countdown for each limit Codex reports. The account line shows your signed-in email when available. Choose **View details** for remaining allowances, local reset times, pacing guidance and reported account-wide token activity. **Open usage online** opens the signed-in Codex usage dashboard. If Codex identifies an available banked reset, **Use one reset…** asks for confirmation before spending that credit. In Settings, **Codex Chats › Usage Position** moves the section to the top or bottom (default). Five-hour and weekly limits appear together when the account reports both.
 
 Click **+** to open a new editor tab that stays open. Select a chat to open it in the official OpenAI Codex editor. Selecting it again focuses its existing tab. Opening a chat or switching to its tab marks its visible result as read. Background tabs keep their unread indicators. If you explicitly mark the current chat unread, it stays marked until you revisit it. Keep the official OpenAI extension enabled for its editor and runtime. You can use Codex Chats as your only visible chat sidebar.
@@ -8,13 +12,27 @@ The list includes every page of local Codex history for the signed-in account wh
 
 Click **Create Group** (the folder with a plus beside **New Chat**) and enter a name. The **…** menu lets you change the sort order or show archived chats. Drag one or more chats onto a group or Ungrouped. The floating label shows the chat title and destination, and a dashed outline marks the receiving group. Release to move, or press Escape to cancel. Right-click a chat to rename it in Codex, mark it read or unread, copy its ID, move it, pin it, or archive it. If an editor shows “Codex could not start”, right-click the chat and choose **Reopen Chat Editor** to recreate that tab. Expand **Archived** and use **Restore Chat** to bring it back. Archive and restore update Codex’s own archive. Removing a group leaves its chats in the workspace. Group names, membership, pins, sort order and the archive toggle are saved in VS Code’s local workspace state.
 
+![Dragging a demo chat onto a group with a dashed drop target and destination label](docs/screenshots/v0.4.3/drag-feedback.png)
+
 ## Status and usage
 
 In **View details**, daily token rows run from the current weekly allowance start through today, up to seven calendar dates. Labels include the weekday and abbreviated month. A dash means Codex has yet to report a count for that date. A reported zero displays as 0. With only a five-hour limit the chart shows the calendar dates touched so far by that window. If the reset schedule is unavailable, the chart shows the last seven dates. Codex supplies whole-day account totals, so a date containing a mid-day reset can include usage from both sides of the reset.
 
-**Auto Title Emoji** is enabled in user settings. Visiting a saved chat in its Codex editor or opening it from this list adds one leading topic emoji to the saved Codex thread name. While visible, the sidebar also watches for newly created chats and new turns in the workspace. A draft needs a saved title first. Existing names keep their wording, including personal prefixes like `PAS -`. To override a choice, rename the chat with any approved emoji. Other clients reading the same local thread can retrieve the name on refresh.
+![Usage details with daily token bars, remaining allowance and an example banked reset](docs/screenshots/v0.6.1/usage-days.png)
 
-The classifier uses local rules on the saved title and a short opening preview. The categories are ✨ features and UI, 🐛 bugs, 🏗️ architecture and discovery, 🚀 delivery and releases, 🧱 infrastructure and networking, 🔒️ security and access, 🔊 observability, 🧑‍💻 developer tools, 💬 wording and renames, 📝 documentation, and 📈 planning. For an unrecognized topic it uses 🏗️ as general discovery. Turning off **Codex Chats › Auto Title Emoji** stops future automatic changes.
+**Auto Title Emoji** is enabled in user settings. Visiting a saved chat in its Codex editor or opening it from this list adds one leading topic emoji to the saved Codex thread name. While visible, the sidebar also watches for newly created chats and new turns in the workspace. Existing names keep their wording, including any personal prefix. To override a choice, rename the chat with any approved emoji. Other clients reading the same local thread can retrieve the name on refresh.
+
+Open User Settings and search for `codexChats.titleEmojiRules` to edit **Title Emoji Rules**. The multiline field starts with the eleven topic categories and a fallback. Write one emoji and its topics per line, for example:
+
+```text
+🧪 Tests, QA and coverage
+📚 Documentation and guides
+🛠️ Otherwise
+```
+
+The extension matches words in the title and short opening preview locally. Built-in topics also recognize common terms such as SSO for security and README for documentation. Earlier lines win ties. An optional **Otherwise** line supplies a fallback. Without one, unmatched chats keep their name. A prefix still listed in your rules is preserved. Removing a prefix makes that chat eligible for a new one the next time it is visited or has new activity. **Reset Setting** restores the built-in rules. **Auto Title Emoji** turns automatic renaming on or off.
+
+![Editable multiline Title Emoji Rules field in VS Code User Settings](docs/screenshots/v0.7.0/emoji-settings.png)
 
 The markers follow Anthropic’s Claude Code Sessions list, checked against version 2.1.337. With Claude’s **New Look** enabled, the list uses these markers. Hover over a chat for its turn details or open **… → Chat Status Key**.
 

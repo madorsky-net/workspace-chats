@@ -239,6 +239,18 @@ test('topic prefixes follow the main subject and preserve the full title and man
   assert.equal(prefixedTitle(long), '🏗️ ' + long);
 });
 
+test('editable topic text controls approved emoji, matching and optional fallback', () => {
+  const { prefixedTitle } = require('../src/titleEmoji');
+  const rules = 'Use 🧪 for tests, QA and coverage\r\n📚 Documentation and guides\n🧑🏽‍💻 Otherwise';
+  assert.equal(prefixedTitle('🐛 PAS - Test coverage', '', rules), '🧪 PAS - Test coverage');
+  assert.equal(prefixedTitle('Check files', 'update the README', rules), '📚 Check files');
+  assert.equal(prefixedTitle('📚 Manual topic', 'tests', rules), '📚 Manual topic');
+  assert.equal(prefixedTitle('PAS - Something else', '', rules), '🧑🏽‍💻 PAS - Something else');
+  assert.equal(prefixedTitle('Something else', '', '🧪 Tests'), undefined);
+  assert.equal(prefixedTitle('Something else', '', ''), undefined);
+  assert.equal(prefixedTitle('Coverage', '', 'wrong line\n🌈 Coverage\n🧪 Coverage'), '🌈 Coverage');
+});
+
 test('read-only activity lookup returns status and question presence only, scoped to supplied IDs', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'workspace-chats-test-'));
   const file = path.join(dir, 'thread_history_1.sqlite');
