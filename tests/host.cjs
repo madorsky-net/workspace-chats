@@ -213,6 +213,25 @@ exports.run = async function () {
       assert.equal(saved.effort, effort);
     } finally { reader.close(); }
     pass('Codex supplied the model catalog and a second process read both new-chat defaults from the disposable user config');
+    const visible = async (rpc) => (await rpc.request('model/list', { includeHidden: false })).data.map((m) => m.model);
+    const baseline = await client.modelDefaults();
+    const shortlist = ['gpt-6.2-sol', 'gpt-6.2-astra'];
+    await client.saveModelDefaults(shortlist[0], 'medium', baseline.version, { defaults: baseline, selected: shortlist });
+    const filtered = new Codex(official.extensionPath, candidate.packageJSON.version);
+    try {
+      const settings = await filtered.modelDefaults();
+      assert.deepEqual((await visible(filtered)).sort(), shortlist.slice().sort());
+      assert.deepEqual(settings.enabled.slice().sort(), shortlist.slice().sort());
+      assert.deepEqual(settings.models.map((m) => m.model).sort(), baseline.models.map((m) => m.model).sort());
+      await filtered.saveModelDefaults(shortlist[0], 'medium', settings.version, { defaults: settings, selected: settings.models.map((m) => m.model) });
+    } finally { filtered.close(); }
+    const restored = new Codex(official.extensionPath, candidate.packageJSON.version);
+    try {
+      const settings = await restored.modelDefaults();
+      assert.equal(settings.catalog, undefined);
+      assert.deepEqual((await visible(restored)).sort(), baseline.models.map((m) => m.model).sort());
+    } finally { restored.close(); }
+    pass('Native model/list shows only the two checked models after restart; selecting all restores the original catalog');
     report.passed = true;
     save();
   } catch (e) {
