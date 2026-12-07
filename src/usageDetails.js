@@ -68,12 +68,11 @@ function detailsHtml({ limits, activity, checked, loading, notice, busy }, now =
   if (loading) return '<p role="status">Checking account usage…</p>';
   const rows = usageRows(limits);
   const windows = rows.map((r) => {
-    const left = 100 - r.percent;
     const reset = r.resetAt ? '<p>' + (r.resetAt > now ? 'Resets ' + esc(resetCountdown(r.resetAt, now)) : 'Reset due') +
       ' · ' + esc(date(r.resetAt)) + '</p>' : '';
     return '<div class="usage-window"><div class="usage-fact"><b>' + esc(r.label) + '</b><strong>' +
-      number.format(left) + '% left</strong></div><progress max="100" value="' + left +
-      '" aria-label="' + esc(r.label) + ' remaining"></progress>' + reset + '</div>';
+      number.format(r.percent) + '% used</strong></div><progress max="100" value="' + r.percent +
+      '" aria-label="' + esc(r.label) + ' used"></progress>' + reset + '</div>';
   }).join('');
   const tightest = rows.filter((r) => r.resetAt > now).sort((a, b) => b.percent - a.percent)[0];
   let tip = '';
