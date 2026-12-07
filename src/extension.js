@@ -32,6 +32,7 @@ class Sidebar {
     this.tree = new ChatTree(this);
     this.icons = loadMarkers();
     this.openIds = openChatIds(vscode.window.tabGroups.all);
+    this.editorChatId = activeChat(false);
     this.rows = new Map();
     this.epoch = 0;
     this.activity = new Activity();
@@ -42,7 +43,9 @@ class Sidebar {
     const refreshVisible = () => { if (this.sessions.visible) void this.refresh(); };
     const syncTab = () => {
       const ids = openChatIds(vscode.window.tabGroups.all);
-      if (ids.size !== this.openIds.size || [...ids].some((id) => !this.openIds.has(id))) {
+      const active = activeChat(false);
+      if (active !== this.editorChatId || ids.size !== this.openIds.size || [...ids].some((id) => !this.openIds.has(id))) {
+        this.editorChatId = active;
         this.openIds = ids;
         this.tree.event.fire();
       }
