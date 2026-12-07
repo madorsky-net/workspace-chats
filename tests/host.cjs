@@ -167,7 +167,13 @@ exports.run = async function () {
     const closedItem = sidebar.tree.getTreeItem({ kind: 'chat', id: fixture.ids[1] });
     assert.equal(closedItem.iconPath, sidebar.icons.closed);
     assert.match(closedItem.tooltip, /Closed in this window/);
-    assert.equal(sidebar.tree.getTreeItem({ kind: 'chat', id: fixture.ids[0] }).iconPath, sidebar.icons.open);
+    assert.match(closedItem.description, /Closed · — tokens/);
+    const openItem = sidebar.tree.getTreeItem({ kind: 'chat', id: fixture.ids[0] });
+    assert.equal(openItem.iconPath, sidebar.icons.open);
+    assert.match(openItem.description, /Open · 10\.5K tokens/);
+    assert.ok(openItem.tooltip.includes((10532).toLocaleString() + ' total tokens'));
+    assert.ok(openItem.accessibilityInformation.label.includes((10532).toLocaleString() + ' total tokens'));
+    pass('Idle open and closed rows display their tab state and compact or unavailable token count');
     pass('Closing one actual Codex tab removed its idle dot, keeping the other open tab’s gray dot');
     await command('archive', { id: fixture.ids[1] });
     await wait(() => !sidebar.rows.has(fixture.ids[1]), 'Synthetic chat should disappear after archive');

@@ -258,7 +258,10 @@ class Sidebar {
     await Promise.all(Array.from({ length: Math.min(4, missing.length) }, worker));
     if (epoch !== this.epoch || showArchive !== this.preferences.archived) return;
     const rows = new Map();
-    for (const row of [...active, ...archived]) {
+    const listed = [...active, ...archived];
+    const totals = this.activity.tokenTotals(listed);
+    for (const row of listed) {
+      row.tokens = totals.get(row.id);
       row.observation = observations.get(row.id);
       row.display = displayState(row, row.observation, this.preferences.seen[row.id]);
       rows.set(row.id, row);
