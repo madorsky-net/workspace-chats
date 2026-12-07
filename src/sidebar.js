@@ -5,6 +5,16 @@ const { randomBytes } = require('node:crypto');
 const { escapeHtml: esc, usageHtml } = require('./usage');
 
 const { detailsHtml, dashboard } = require('./usageDetails');
+const { sortChats } = require('./catalog');
+
+const filters = [
+  ['', [['active', 'Active']]],
+  ['Status', [['waiting', 'Needs input'], ['working', 'Working'], ['completed', 'Completed']]],
+  ['Tabs', [['open', 'Open'], ['closed', 'Closed']]],
+];
+const filterFields = filters.map(([legend, choices]) => '<fieldset>' + (legend ? '<legend>' + legend + '</legend>' : '') +
+  choices.map(([key, label]) => '<label><input type="checkbox" value="' + key + '"><span>' + label +
+    '</span><small>0</small></label>').join('') + '</fieldset>').join('');
 
 class SidebarView {
   constructor(model, extensionUri) {
@@ -32,11 +42,17 @@ class SidebarView {
           this.renderDetails();
           this.renderChats();
           this.renderUsage();
+          if (this.searchPending) this.focusSearch();
         } else {
           void this.handleAction(message).catch((error) => vscode.window.showWarningMessage(error.message));
         }
       }),
-      view.onDidChangeVisibility(() => { if (view.visible) void this.model.refresh(); }),
+      view.onDidChangeVisibility(() => {
+        if (view.visible) {
+          if (this.searchPending) this.focusSearch();
+          void this.model.refresh();
+        }
+      }),
     ];
     view.onDidDispose(() => {
       for (const listener of listeners) listener.dispose();
@@ -48,6 +64,19 @@ class SidebarView {
       <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src ${web.cspSource}; script-src 'nonce-${nonce}'">
       <meta name="viewport" content="width=device-width, initial-scale=1">
       <link rel="stylesheet" href="${asset('sidebar.css')}"></head><body>
+      <div id="browse">
+        <div class="browse-tools">
+          <button id="filters-button" aria-label="Filter chats" title="Filter chats" aria-expanded="false" aria-controls="filter-panel">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 2.5h13L10 8v4.5L6.5 14V8z"/></svg></button>
+          <button id="search-button" aria-label="Search chats" title="Search chats" aria-expanded="false" aria-controls="search-box">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="m10 10 4 4"/></svg></button>
+        </div>
+        <div id="search-box" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="m10 10 4 4"/></svg>
+          <input id="query" type="text" autocomplete="off" spellcheck="false" aria-label="Search chats" placeholder="Search chats">
+          <button id="clear-search" aria-label="Clear and close search" title="Clear and close search">×</button></div>
+        <div id="filter-panel" role="group" aria-label="Chat filters" hidden>${filterFields}<button id="reset-filters" disabled>Clear filters</button></div>
+      </div>
+      <div id="no-matches" role="status" hidden>No matching chats</div>
       <div id="chats" role="tree" tabindex="0" aria-label="Codex chats" aria-multiselectable="true"></div>
       <details id="usage" open><summary>Usage</summary><div id="meters"></div></details>
       <dialog id="usage-dialog" aria-labelledby="usage-title">
@@ -58,6 +87,11 @@ class SidebarView {
       <div id="drag-preview" hidden aria-hidden="true"><strong></strong><span></span></div>
       <script nonce="${nonce}" src="${asset('sidebar.js')}"></script></body></html>`;
     void this.model.refresh();
+  }
+
+  focusSearch() {
+    this.searchPending = !this.ready || !this.visible;
+    if (!this.searchPending) void this.view.webview.postMessage({ type: 'focusSearch' });
   }
 
   async handleAction(message) {
@@ -99,17 +133,30 @@ class SidebarView {
   renderChats() {
     if (!this.ready || !this.visible) return;
     const tree = this.model.tree;
+    const ranks = new Map(sortChats([...this.model.rows.values()], this.model.preferences).map((r, i) => [r.id, i]));
     const render = (node, group = '') => {
       const item = tree.getTreeItem(node);
       if (node.kind === 'notice') return '<div class="notice">' + esc(item.label) + '</div>';
       const isGroup = node.kind === 'group';
+      const chat = this.model.rows.get(node.id);
+      let facets = '';
+      if (!isGroup && chat) {
+        const state = chat.display;
+        const waiting = ['waiting', 'question', 'approval'].includes(state);
+        let status = '';
+        if (waiting) status = 'waiting';
+        else if (state === 'running') status = 'working';
+        else if (state === 'finished' || state === 'unseen' || chat.observation?.status === 'completed') status = 'completed';
+        facets = ' data-status="' + status + '" data-tab="' + (this.model.openIds.has(node.id) ? 'open' : 'closed') +
+          '" data-rank="' + ranks.get(node.id) + '"';
+      }
       const id = esc(node.id);
       const context = esc(JSON.stringify({ webviewSection: item.contextValue, id: node.id, preventDefaultContextMenuItems: true }));
       const icon = isGroup ? '<span class="caret"></span><svg class="folder" aria-hidden="true" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" d="M1.5 4h5l1.3 1.5h6.7v7.7h-13z"/></svg>' :
         '<img width="16" height="16" alt="" src="' + esc(item.iconPath.toString(true)) + '">';
       const row = '<div role="treeitem" tabindex="-1" aria-selected="false" aria-level="' + (group ? 2 : 1) +
         '" data-kind="' + node.kind + '" data-id="' + id + '" data-group="' + esc(group) +
-        '" data-vscode-context="' + context + '" title="' + esc(item.tooltip || item.label) +
+        '"' + facets + ' data-vscode-context="' + context + '" title="' + esc(item.tooltip || item.label) +
         '" aria-label="' + esc(item.accessibilityInformation?.label || item.label) + '"' +
         (isGroup ? ' aria-expanded="true"' : item.contextValue !== 'archivedChat' ? ' data-movable="true"' : '') +
         '>' + icon + '<span class="label">' + esc(item.label) + '</span><span class="meta">' +
