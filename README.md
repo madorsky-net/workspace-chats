@@ -10,6 +10,10 @@ Click **Create Group** (the folder with a plus beside **New Chat**) and enter a 
 
 ## Status and usage
 
+**Auto Title Emoji** is enabled in user settings. Visiting a saved chat in its Codex editor or opening it from this list adds one leading topic emoji to the saved Codex thread name. While visible, the sidebar also watches for newly created chats and new turns in the workspace. A draft needs a saved title first. Existing names keep their wording, including personal prefixes like `PAS -`. To override a choice, rename the chat with any approved emoji. Other clients reading the same local thread can retrieve the name on refresh.
+
+The classifier uses local rules on the saved title and a short opening preview. The categories are ✨ features and UI, 🐛 bugs, 🏗️ architecture and discovery, 🚀 delivery and releases, 🧱 infrastructure and networking, 🔒️ security and access, 🔊 observability, 🧑‍💻 developer tools, 💬 wording and renames, 📝 documentation, and 📈 planning. For an unrecognized topic it uses 🏗️ as general discovery. Turning off **Codex Chats › Auto Title Emoji** stops future automatic changes.
+
 The markers follow Anthropic’s Claude Code Sessions list, checked against version 2.1.337. With Claude’s **New Look** enabled, the list uses these markers. Hover over a chat for its turn details or open **… → Chat Status Key**.
 
 | Marker | Meaning |

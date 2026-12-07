@@ -15,7 +15,7 @@ publisher = package["publisher"]
 version = package["version"]
 runtime = ["package.json", "README.md", "media/chats.svg", "src/activity.js", "src/catalog.js",
            "src/extension.js", "src/markers.js", "src/rpc.js", "src/views.js", "src/usage.js", "src/usageDetails.js",
-           "src/sidebar.js", "media/sidebar.css", "media/sidebar.js"]
+           "src/sidebar.js", "src/titleEmoji.js", "media/sidebar.css", "media/sidebar.js"]
 manifest = f"""<?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
   <Metadata>
