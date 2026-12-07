@@ -8,7 +8,8 @@ const collapsed = new Set(saved.groups || []);
 const selected = new Set(saved.selected || []);
 let focusId = saved.focusId;
 let anchor;
-let dragging;
+let gesture;
+let suppressClick = false;
 usage.open = saved.usageOpen !== false;
 
 function save() {
@@ -45,7 +46,7 @@ function toggle(row) {
 }
 function activate(row) {
   if (row.dataset.kind === 'group') toggle(row);
-  else if (row.draggable) api.postMessage({ type: 'open', id: row.dataset.id });
+  else if (row.dataset.movable) api.postMessage({ type: 'open', id: row.dataset.id });
 }
 function select(row, event) {
   const id = row.dataset.id;
@@ -65,6 +66,7 @@ function select(row, event) {
   focus(row);
 }
 tree.addEventListener('click', (event) => {
+  if (suppressClick) { suppressClick = false; return; }
   const row = event.target.closest('[role=treeitem]');
   if (!row) return;
   select(row, event);
@@ -103,37 +105,48 @@ tree.addEventListener('keydown', (event) => {
   event.preventDefault();
   if (next) { if (event.shiftKey) select(next, event); else focus(next); }
 });
-tree.addEventListener('dragstart', (event) => {
-  const row = event.target.closest('[draggable=true]');
-  if (!row) return;
-  const id = row.dataset.id;
-  dragging = selected.has(id) ? rows().filter((r) => r.draggable && selected.has(r.dataset.id)).map((r) => r.dataset.id) : [id];
-  event.dataTransfer.effectAllowed = 'move';
-  event.dataTransfer.setData('application/x-codex-chats', 'move');
+// Keep moves inside the sidebar. Electron can take ownership of native HTML drags.
+tree.addEventListener('pointerdown', (event) => {
+  suppressClick = false;
+  const row = event.target.closest('[data-movable]');
+  if (!row || event.button !== 0 || event.pointerType === 'touch') return;
+  gesture = { pointer: event.pointerId, startX: event.clientX, startY: event.clientY, id: row.dataset.id };
 });
-function dropGroup(row) {
-  if (!row) return ':ungrouped';
-  return row.dataset.kind === 'group' ? row.dataset.id : row.dataset.group || ':ungrouped';
+function destination(event) {
+  const element = document.elementFromPoint(event.clientX, event.clientY);
+  if (!element || !tree.contains(element)) return;
+  const row = element.closest('[role=treeitem]');
+  const group = row?.dataset.kind === 'group' ? row.dataset.id : row?.dataset.group || ':ungrouped';
+  if (group !== ':archived') return { row, group };
 }
-function clearDrop() { tree.querySelector('.drop')?.classList.remove('drop'); }
-tree.addEventListener('dragover', (event) => {
-  clearDrop();
-  const row = event.target.closest('[role=treeitem]');
-  if (!dragging || dropGroup(row) === ':archived') return;
+window.addEventListener('pointermove', (event) => {
+  if (!gesture || gesture.pointer !== event.pointerId) return;
+  if (!gesture.ids) {
+    if (Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY) < 5) return;
+    gesture.ids = selected.has(gesture.id) ? rows().filter((r) => r.dataset.movable && selected.has(r.dataset.id)).map((r) => r.dataset.id) : [gesture.id];
+    tree.setPointerCapture(event.pointerId);
+  }
   event.preventDefault();
-  event.dataTransfer.dropEffect = 'move';
-  row?.classList.add('drop');
+  tree.querySelector('.drop')?.classList.remove('drop');
+  destination(event)?.row?.classList.add('drop');
+  const box = tree.getBoundingClientRect();
+  if (event.clientY < box.top + 16) tree.scrollTop -= 14;
+  if (event.clientY > box.bottom - 16) tree.scrollTop += 14;
 });
-tree.addEventListener('dragleave', clearDrop);
-tree.addEventListener('drop', (event) => {
-  if (!dragging) return;
-  event.preventDefault();
-  const group = dropGroup(event.target.closest('[role=treeitem]'));
-  if (group !== ':archived') api.postMessage({ type: 'move', ids: dragging, group });
-  dragging = undefined;
-  clearDrop();
-});
-tree.addEventListener('dragend', () => { dragging = undefined; clearDrop(); });
+function endMove(event) {
+  if (!gesture || gesture.pointer !== event.pointerId) return;
+  const ids = gesture.ids;
+  gesture = undefined;
+  tree.querySelector('.drop')?.classList.remove('drop');
+  if (!ids) return;
+  suppressClick = true;
+  if (tree.hasPointerCapture(event.pointerId)) tree.releasePointerCapture(event.pointerId);
+  const target = destination(event);
+  if (event.type === 'pointerup' && target) api.postMessage({ type: 'move', ids, group: target.group });
+}
+window.addEventListener('pointerup', endMove);
+window.addEventListener('pointercancel', endMove);
+tree.addEventListener('lostpointercapture', endMove);
 window.addEventListener('message', ({ data }) => {
   if (data.type === 'chats') {
     const heldFocus = tree.contains(document.activeElement);
