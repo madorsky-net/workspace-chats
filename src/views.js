@@ -57,29 +57,10 @@ function treeNodes(model, parent) {
 class ChatTree {
   constructor(model) {
     this.model = model;
-    this.mime = 'application/vnd.code.tree.workspacechats.sessions';
-    this.dragMimeTypes = [this.mime];
-    this.dropMimeTypes = [this.mime];
     this.event = new vscode.EventEmitter();
     this.onDidChangeTreeData = this.event.event;
   }
   getChildren(parent) { return treeNodes(this.model, parent); }
-
-  handleDrag(nodes, transfer) {
-    const ids = nodes.filter((n) => n.kind === 'chat' && this.model.rows.get(n.id)?.archived === false).map((n) => n.id);
-    if (ids.length) transfer.set(this.mime, new vscode.DataTransferItem(ids));
-  }
-
-  async handleDrop(target, transfer, token) {
-    const ids = transfer.get(this.mime)?.value;
-    if (!Array.isArray(ids) || token.isCancellationRequested || target?.kind === 'notice') return;
-    let group = target?.id;
-    if (target?.kind === 'chat') {
-      if (this.model.rows.get(target.id)?.archived !== false) return;
-      group = this.model.preferences.assignments[target.id];
-    }
-    await this.model.assignChats(ids, group ?? ':ungrouped');
-  }
 
   getTreeItem(node) {
     if (node.kind === 'notice') {

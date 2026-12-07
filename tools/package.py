@@ -14,7 +14,8 @@ identity = package["name"]
 publisher = package["publisher"]
 version = package["version"]
 runtime = ["package.json", "README.md", "media/chats.svg", "src/activity.js", "src/catalog.js",
-           "src/extension.js", "src/markers.js", "src/rpc.js", "src/views.js", "src/usage.js"]
+           "src/extension.js", "src/markers.js", "src/rpc.js", "src/views.js", "src/usage.js",
+           "src/sidebar.js", "media/sidebar.css", "media/sidebar.js"]
 manifest = f"""<?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
   <Metadata>
@@ -37,7 +38,7 @@ manifest = f"""<?xml version="1.0" encoding="utf-8"?>
 </PackageManifest>
 """
 types = {"vsixmanifest": "text/xml", "js": "application/javascript", "json": "application/json",
-         "svg": "image/svg+xml", "md": "text/markdown"}
+         "css": "text/css", "svg": "image/svg+xml", "md": "text/markdown"}
 content_types = ('<?xml version="1.0" encoding="utf-8"?>\n'
                  '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">\n'
                  + "".join(f'  <Default Extension="{key}" ContentType="{mime}" />\n' for key, mime in types.items())

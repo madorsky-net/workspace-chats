@@ -1,0 +1,44 @@
+* { box-sizing: border-box }
+html, body { height: 100%; overflow: hidden }
+body { margin: 0; padding: 0; display: flex; flex-direction: column;
+  background: var(--vscode-sideBar-background); color: var(--vscode-sideBar-foreground, var(--vscode-foreground));
+  font: var(--vscode-font-size) var(--vscode-font-family) }
+#chats { flex: 1 1 0; min-height: 0; overflow: auto; padding-block: 2px; outline: none }
+#chats::-webkit-scrollbar { width: 8px; height: 8px }
+#chats::-webkit-scrollbar-thumb { background: var(--vscode-scrollbarSlider-background) }
+#chats::-webkit-scrollbar-thumb:hover { background: var(--vscode-scrollbarSlider-hoverBackground) }
+[role=treeitem] { display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px;
+  user-select: none; white-space: nowrap; cursor: pointer; outline-offset: -1px }
+[role=treeitem]:hover { background: var(--vscode-list-hoverBackground); color: var(--vscode-list-hoverForeground) }
+[role=treeitem][aria-selected=true] { background: var(--vscode-list-inactiveSelectionBackground); color: var(--vscode-list-inactiveSelectionForeground) }
+[role=treeitem][aria-selected=true]:focus { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground) }
+[role=treeitem]:focus-visible { outline: 1px solid var(--vscode-focusBorder) }
+[role=group] > [role=treeitem] { padding-left: 24px }
+[role=treeitem].drop { background: var(--vscode-list-dropBackground) }
+[role=treeitem] img, .folder { flex: none; width: 16px; height: 16px }
+.label, .meta { overflow: hidden; text-overflow: ellipsis }
+.label { flex-shrink: 0; max-width: 100% }
+.meta { color: var(--vscode-descriptionForeground); font-size: .92em }
+[role=treeitem] { overflow: hidden }
+.caret { width: 6px; height: 6px; border-right: 1px solid; border-bottom: 1px solid; transform: rotate(-45deg); margin: 0 2px }
+[aria-expanded=true] .caret { transform: rotate(45deg) }
+#usage { flex: 0 0 auto; border-top: 1px solid var(--vscode-sideBarSectionHeader-border, var(--vscode-widget-border, transparent)); padding: 0 12px }
+.top #usage { order: -1; border-top: 0; border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border, var(--vscode-widget-border, transparent)) }
+summary { cursor: pointer; height: 22px; line-height: 22px; font-weight: 600; user-select: none }
+#meters { padding-bottom: 2px }
+@media (max-width: 280px) { #usage { padding-inline: 6px } #usage .limits { column-gap: 6px } }
+.limits { display: grid; grid-template-columns: max-content minmax(18px,1fr) max-content max-content;
+  align-items: center; gap: 0 10px; font-variant-numeric: tabular-nums }
+.row { display: grid; grid-template-columns: subgrid; grid-column: 1/-1; align-items: center; min-height: 21px }
+progress { appearance: none; width: 100%; height: 5px; border: 0; border-radius: 4px; overflow: hidden }
+progress::-webkit-progress-bar { background: color-mix(in srgb, var(--vscode-foreground) 18%, var(--vscode-sideBar-background)); border-radius: 4px }
+progress::-webkit-progress-value { background: var(--vscode-descriptionForeground); border-radius: 4px }
+.percent { text-align: right }
+time, .notice { color: var(--vscode-descriptionForeground) }
+time, .percent { white-space: nowrap }
+.notice { grid-column: 1/-1 }
+footer { display: flex; align-items: center; gap: 10px; justify-content: space-between; min-height: 21px }
+footer span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+a { color: var(--vscode-descriptionForeground); white-space: nowrap; text-underline-offset: 2px }
+a:hover, a:focus { color: var(--vscode-textLink-activeForeground) }
+@media (forced-colors: active) { progress { appearance: auto } }
