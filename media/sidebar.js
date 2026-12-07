@@ -57,6 +57,8 @@ const resetFilters = document.getElementById('reset-filters');
 const checks = [...filterPanel.querySelectorAll('input')];
 const empty = document.getElementById('no-matches');
 let listHtml = '';
+let editingTitle;
+let pendingChats;
 query.value = saved.query || '';
 searchBox.hidden = !saved.searchOpen && !query.value;
 searchButton.setAttribute('aria-expanded', String(!searchBox.hidden));
@@ -138,6 +140,7 @@ function renderList() {
 }
 
 function updateCriteria() {
+  if (editingTitle && !editingTitle.saving) finishRename(false);
   cancelMove();
   tree.scrollTop = 0;
   renderList();
@@ -219,6 +222,61 @@ function activate(row) {
   if (row.dataset.kind === 'group') toggle(row);
   else if (row.dataset.movable) api.postMessage({ type: 'open', id: row.dataset.id });
 }
+function finishRename(restoreFocus) {
+  const { row, input, label } = editingTitle;
+  editingTitle = undefined;
+  input.remove();
+  label.hidden = false;
+  row.classList.remove('renaming');
+  if (restoreFocus) focus(row);
+  if (pendingChats) {
+    const data = pendingChats;
+    pendingChats = undefined;
+    updateChats(data);
+  }
+}
+
+function beginRename(row) {
+  if (!row?.dataset.movable || editingTitle?.saving) return;
+  if (editingTitle) {
+    const id = row.dataset.id;
+    finishRename(false);
+    row = visibleRows().find((item) => item.dataset.id === id);
+    if (!row?.dataset.movable) return;
+  }
+  hideActionTip();
+  const label = row.querySelector('.label');
+  const input = document.createElement('input');
+  input.className = 'chat-title-input';
+  input.setAttribute('aria-label', 'Rename chat');
+  input.title = 'Enter to save, Escape to cancel';
+  input.value = label.textContent;
+  editingTitle = { row, input, label, saving: false };
+  row.classList.add('renaming');
+  label.hidden = true;
+  label.after(input);
+  input.focus();
+  input.select();
+  input.oninput = () => input.setCustomValidity('');
+  input.onkeydown = (event) => {
+    event.stopPropagation();
+    if (event.isComposing || editingTitle.saving) return;
+    if (event.key === 'Tab') {
+      const edit = editingTitle;
+      setTimeout(() => { if (editingTitle === edit && document.activeElement !== input) finishRename(false); }, 0);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      finishRename(true);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      const name = input.value.trim();
+      if (!name) { input.setCustomValidity('Enter a chat title.'); input.reportValidity(); return; }
+      if (name === label.textContent) { finishRename(true); return; }
+      editingTitle.saving = input.readOnly = true;
+      api.postMessage({ type: 'saveRename', id: row.dataset.id, name });
+    }
+  };
+}
 function select(row, event) {
   const id = row.dataset.id;
   if (event.shiftKey && anchor) {
@@ -237,19 +295,24 @@ function select(row, event) {
   focus(row);
 }
 tree.addEventListener('click', (event) => {
+  if (event.target.closest('.chat-title-input')) return;
   if (suppressClick) { suppressClick = false; return; }
   const row = event.target.closest('[role=treeitem]');
   if (!row) return;
   const action = event.target.closest('button[data-action]');
   if (action) {
     hideActionTip();
-    if (event.detail < 2) api.postMessage({ type: action.dataset.action, id: row.dataset.id });
+    if (event.detail < 2) {
+      if (action.dataset.action === 'rename') beginRename(row);
+      else api.postMessage({ type: action.dataset.action, id: row.dataset.id });
+    }
     return;
   }
   select(row, event);
   if (!event.ctrlKey && !event.metaKey && !event.shiftKey) activate(row);
 });
 tree.addEventListener('contextmenu', (event) => {
+  if (event.target.closest('.chat-title-input')) return;
   const row = event.target.closest('[role=treeitem]');
   if (row) focus(row);
 });
@@ -289,7 +352,7 @@ tree.addEventListener('keydown', (event) => {
 // Keep moves inside the sidebar. Electron can take ownership of native HTML drags.
 tree.addEventListener('pointerdown', (event) => {
   suppressClick = false;
-  if (event.target.closest('[data-action]')) return;
+  if (event.target.closest('[data-action], .chat-title-input')) return;
   const row = event.target.closest('[data-movable]');
   if (!row || query.value.trim() || event.button !== 0 || event.pointerType === 'touch') return;
   gesture = { pointer: event.pointerId, startX: event.clientX, startY: event.clientY, id: row.dataset.id };
@@ -402,7 +465,25 @@ dialog.addEventListener('close', () => api.postMessage({ type: 'closeDetails' })
 dialog.addEventListener('click', (event) => {
   if (event.target.id === 'redeem-reset') api.postMessage({ type: 'redeemReset' });
 });
+document.addEventListener('click', (event) => {
+  if (editingTitle && !editingTitle.saving && !event.target.closest('.chat-title-input, [data-action=rename]')) finishRename(false);
+});
+
 window.addEventListener('message', ({ data }) => {
+  if (data.type === 'beginRename') {
+    beginRename(visibleRows().find((row) => row.dataset.id === data.id));
+    return;
+  }
+  if (data.type === 'renameResult') {
+    if (!editingTitle?.saving || editingTitle.row.dataset.id !== data.id) return;
+    const input = editingTitle.input;
+    if (data.error) {
+      editingTitle.saving = input.readOnly = false;
+      input.setCustomValidity(data.error);
+      input.reportValidity();
+    } else finishRename(document.activeElement === input);
+    return;
+  }
   if (data.type === 'openModelDefaults') {
     modelChoice.replaceChildren(); effortChoice.replaceChildren(); modelChecks.replaceChildren();
     saveModel.disabled = modelChoice.disabled = effortChoice.disabled = true;
@@ -438,6 +519,17 @@ window.addEventListener('message', ({ data }) => {
     return;
   }
   if (data.type === 'chats') {
+    if (editingTitle) { pendingChats = data; return; }
+    updateChats(data);
+  } else if (data.type === 'usage') {
+    const meters = document.getElementById('meters');
+    const heldLink = meters.contains(document.activeElement);
+    meters.innerHTML = data.html;
+    if (heldLink) meters.querySelector('a')?.focus({ preventScroll: true });
+    document.body.classList.toggle('top', data.top);
+  }
+});
+function updateChats(data) {
     sortLabel.textContent = 'Sort chats (' + data.sortLabel + ')';
     archiveToggle.setAttribute('aria-checked', String(data.showArchived));
     const heldFocus = tree.contains(document.activeElement);
@@ -471,12 +563,5 @@ window.addEventListener('message', ({ data }) => {
       rows().filter((row) => gesture.ids.includes(row.dataset.id)).forEach((row) => row.classList.add('moving'));
       showDestination(gesture.point);
     }
-  } else if (data.type === 'usage') {
-    const meters = document.getElementById('meters');
-    const heldLink = meters.contains(document.activeElement);
-    meters.innerHTML = data.html;
-    if (heldLink) meters.querySelector('a')?.focus({ preventScroll: true });
-    document.body.classList.toggle('top', data.top);
-  }
-});
+}
 api.postMessage({ type: 'ready' });

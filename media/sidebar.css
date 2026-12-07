@@ -85,6 +85,13 @@ body { margin: 0; padding: 0; display: flex; flex-direction: column;
 .row-actions { display: none; position: absolute; right: 5px; top: 50%; transform: translateY(-50%); gap: 1px }
 [data-movable]:is(:hover,:focus-within) { padding-right: 54px }
 [data-movable]:is(:hover,:focus-within) .row-actions { display: flex }
+[data-movable].renaming { padding-right: 5px }
+[data-movable].renaming .row-actions { display: none }
+.renaming .locked-title, .chat-title-input { flex: 1; min-width: 0 }
+.chat-title-input { box-sizing: border-box; width: 100%; height: 21px; padding: 0 4px; font: inherit;
+  color: var(--vscode-input-foreground); background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-focusBorder); border-radius: 2px; outline: none }
+@media (min-width: 421px) { .renaming .meta { display: none } }
 .row-actions button { display: grid; place-items: center; width: 23px; height: 21px; padding: 0; border: 0; border-radius: 3px;
   background: transparent; color: inherit; cursor: pointer }
 .row-actions button:is(:hover,:focus-visible) { background: var(--vscode-toolbar-hoverBackground) }
