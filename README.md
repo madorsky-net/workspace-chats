@@ -30,7 +30,7 @@ Switching editor tabs highlights the corresponding chat and expands its group. T
 
 Open **…** to see the current order beside **Sort chats**. Check **Show archived chats** to include the **Archived** group. To return a conversation to the active list, right-click it in that group and choose **Restore Chat**. Archive and restore update Codex’s own archive. Groups, pins, sorting and archive visibility are saved per workspace.
 
-![More actions with Last updated selected and Show archived chats checked](docs/screenshots/v0.13.2/menu-state.png)
+![More actions with Last updated selected and Show archived chats checked](docs/screenshots/v0.13.4/archive-checkbox.png)
 
 **Figure: The More actions menu shows the current sort order and whether archived chats are visible.**
 
@@ -54,11 +54,11 @@ Select the magnifying glass or run **Codex Chats: Find Chat in This Workspace**.
 
 **Figure: Typing in the toolbar narrows the list and highlights the matching text in each title.**
 
-Select the funnel to filter by status and by open or closed tabs. **Active** includes chats that are working or need input. Selecting multiple statuses includes any of them. A tab filter narrows that set further. Counts update with your search and filters. **Clear filters** keeps the search text.
+Select the funnel to filter by status and by open or closed tabs. **Active** includes chats that are working or need input, including chats whose tab is closed here. A completed chat can still have an open tab. Selecting multiple statuses includes any of them. A tab filter narrows that set further. Counts update with your search and filters. **Clear filters** keeps the search text.
 
-![Filter panel with counts beside the activity, status and tab options](docs/screenshots/v0.12.3/sidebar-filters.png)
+![Filter panel with Active checked, one working chat and one chat waiting for input](docs/screenshots/v0.13.4/active-filter.png)
 
-**Figure: The filter panel shows how many chats match each status and tab state.**
+**Figure: Active shows two chats here. One is working and one needs input. The tab counts show one open and one closed.**
 
 ## Read chat status
 
