@@ -14,7 +14,7 @@ Click **Create Group** (the folder with a plus beside **New Chat**) and enter a 
 
 ![Dragging a demo chat onto a group with a dashed drop target and destination label](docs/screenshots/v0.4.3/drag-feedback.png)
 
-Hover over a chat to reveal the pencil (**Rename session**) and archive box (**Archive session**) at the right edge. These actions also work in search results. With the row focused, press **Tab** to reach the buttons and **Enter** to activate one. To bring a chat back, use **… → Show Archived Chats**, then right-click it and choose **Restore Chat**.
+Hover over a chat to reveal the pencil (**Rename session**) and archive box (**Archive session**) at the right edge. These actions also work in search results. With the row focused, press **Tab** to reach the buttons and **Enter** to activate one. To bring a chat back, use **… → Show or Hide Archived Chats**, then right-click it and choose **Restore Chat**.
 
 ![A demo chat with its pencil and archive buttons and the Archive session tooltip](docs/screenshots/v0.10.0/hover-actions.png)
 
@@ -32,9 +32,9 @@ Select the **funnel** to filter by status or by open and closed tabs in this win
 
 In **View details**, daily token rows run from the current weekly allowance start through today, up to seven calendar dates. Labels include the weekday and abbreviated month. A dash means Codex has yet to report a count for that date. A reported zero displays as 0. With only a five-hour limit the chart shows the calendar dates touched so far by that window. If the reset schedule is unavailable, the chart shows the last seven dates. Codex supplies whole-day account totals, so a date containing a mid-day reset can include usage from both sides of the reset.
 
-Daily totals and the daily peak use compact labels such as **10.5K**, **2.4M**, and **1.2B**. Hover over a number to see its exact token count.
+Daily totals, the daily peak, and **Lifetime tokens (all workspaces)** use compact labels such as **10.5K**, **2.4M**, and **1.2B**. Hover over a number for the exact count. Lifetime tokens come directly from the signed-in Codex account’s all-time activity summary. The weekly allowance bar shows the percentage Codex reports for the current window. **Open usage online** opens the [usage overview](https://chatgpt.com/settings/usage?tab=overview).
 
-![Usage details showing compact daily totals, weekly allowance and a demo banked reset](docs/screenshots/v0.7.1/daily-tokens.png)
+![Usage details with a compact all-workspace lifetime total, daily token counts and a demo banked reset](docs/screenshots/v0.10.1/account-lifetime.png)
 
 **Auto Title Emoji** is enabled in user settings. Visiting a saved chat in its Codex editor or opening it from this list adds one leading topic emoji to the saved Codex thread name. While visible, the sidebar also watches for newly created chats and new turns in the workspace. Existing names keep their wording, including any personal prefix. To override a choice, rename the chat with any approved emoji. Other clients reading the same local thread can retrieve the name on refresh.
 
