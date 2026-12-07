@@ -1,6 +1,7 @@
 'use strict';
 
 const path = require('node:path');
+const compactTokens = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 
 const validId = (id) => typeof id === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
 
@@ -116,4 +117,4 @@ function usageRows(response) {
   });
 }
 
-module.exports = { validId, pathKey, plain, workspaceChat, displayState, sessionStatus, sortChats, usageRows, resetCountdown };
+module.exports = { validId, pathKey, plain, workspaceChat, displayState, sessionStatus, sortChats, usageRows, resetCountdown, compactTokens };
