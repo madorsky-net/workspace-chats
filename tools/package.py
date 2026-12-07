@@ -16,7 +16,7 @@ publisher = package["publisher"]
 version = package["version"]
 runtime = ["package.json", "README.md", "media/chats.svg", "src/activity.js", "src/catalog.js",
            "src/extension.js", "src/markers.js", "src/rpc.js", "src/views.js", "src/usage.js", "src/usageDetails.js",
-           "src/sidebar.js", "src/titleEmoji.js", "media/sidebar.css", "media/sidebar.js"]
+           "src/sidebar.js", "src/titleEmoji.js", "src/modelCatalog.js", "media/sidebar.css", "media/sidebar.js"]
 readme = (root / "README.md").read_text(encoding="utf-8")
 for image in dict.fromkeys(re.findall(r"!\[[^\]]*\]\(([^)]+)\)", readme)):
     if not re.fullmatch(r"docs/screenshots/v\d+\.\d+\.\d+/[\w-]+\.png", image):

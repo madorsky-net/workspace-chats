@@ -6,13 +6,14 @@ const { escapeHtml: esc, usageHtml } = require('./usage');
 
 const { detailsHtml, dashboard } = require('./usageDetails');
 const { sortChats } = require('./catalog');
+const { Codex } = require('./rpc');
 
 const toolbarActions = [
   ['new', 'New chat', 'M8 2v12M2 8h12'],
   ['newGroup', 'Create group', 'M1.5 12.5v-10h4l2 2h6v3M8 12h7m-3.5-3.5v7'],
 ];
 const moreActions = [['sort', 'Sort chats'], ['showArchive', 'Show or hide archived chats'],
-  ['refresh', 'Refresh chats and usage'], ['modelDefaults', 'Set default model and effort'], ['statusKey', 'Chat status key']];
+  ['refresh', 'Refresh chats and usage'], ['modelDefaults', 'Model configuration'], ['statusKey', 'Chat status key']];
 const compactActions = toolbarActions.filter(([id]) => id === 'newGroup');
 const toolbarCommands = new Set([...toolbarActions, ...moreActions].map(([id]) => id));
 const toolsHtml = toolbarActions.map(([id, label, path]) =>
@@ -105,11 +106,12 @@ class SidebarView {
       <details id="usage" open><summary>Usage</summary><div id="meters"></div></details>
       <dialog id="model-dialog" aria-labelledby="model-title">
         <form id="model-form">
-          <h2 id="model-title">New chat defaults</h2>
-          <label>Model<select id="model-choice" required></select></label>
+          <h2 id="model-title">Model configuration</h2>
+          <label>Default model<select id="model-choice" required></select></label>
           <label>Reasoning effort<select id="effort-choice" required></select></label>
+          <fieldset id="model-list"><legend>Models shown in chat</legend><div id="model-checks"></div></fieldset>
           <p id="model-message" role="status"></p>
-          <div class="model-actions"><button type="button" id="cancel-model">Close</button><button id="save-model" disabled>Save defaults</button></div>
+          <div class="model-actions"><button type="button" id="cancel-model">Close</button><button id="save-model" disabled>Save</button></div>
         </form>
       </dialog>
       <dialog id="usage-dialog" aria-labelledby="usage-title">
@@ -159,24 +161,32 @@ class SidebarView {
         this.modelSelection = undefined;
         this.modelRequest = message.request;
         const client = this.model.backend();
-        const defaults = await client.modelDefaults();
+        // Model visibility is read at server startup. A fresh reader also sees edits from other local clients.
+        const reader = new Codex(vscode.extensions.getExtension('openai.chatgpt').extensionPath, this.model.context.extension.packageJSON.version);
+        let defaults;
+        try { defaults = await reader.modelDefaults(); } finally { reader.close(); }
         if (view !== this.view || client.closed || this.modelRequest !== message.request) return;
         const models = defaults.models.map((m) => ({ id: m.model, label: m.displayName || m.model,
           defaultEffort: m.defaultReasoningEffort, efforts: m.supportedReasoningEfforts.map((e) => e.reasoningEffort) }));
         for (const m of models) if (!m.efforts.length && m.defaultEffort) m.efforts.push(m.defaultEffort);
         if (!models.length) throw new Error('Codex has no available models for this provider.');
-        this.modelSelection = { client, models, request: message.request, version: defaults.version };
-        return reply({ models, current: defaults.model || defaults.models.find((m) => m.isDefault)?.model, effort: defaults.effort });
+        this.modelSelection = { client, models, request: message.request, defaults };
+        return reply({ models, enabled: defaults.enabled, editable: defaults.editable,
+          current: defaults.model || defaults.models.find((m) => m.isDefault)?.model, effort: defaults.effort });
       }
       const state = this.modelSelection;
       const choice = state?.models.find((m) => m.id === message.model);
       if (!state || state.client.closed || state.request !== message.request || !choice?.efforts.includes(message.effort)) {
         throw new Error('Reopen the settings to load the available models and efforts.');
       }
+      const selected = message.enabled;
+      if (!Array.isArray(selected) || !selected.includes(choice.id)) throw new Error('Keep the default model in the list.');
+      const changed = state.defaults.enabled.length !== selected.length || selected.some((id) => !state.defaults.enabled.includes(id));
       this.modelSelection = undefined;
-      const result = await state.client.saveModelDefaults(choice.id, message.effort, state.version);
+      const result = await state.client.saveModelDefaults(choice.id, message.effort, state.defaults.version,
+        changed ? { defaults: state.defaults, selected } : undefined);
       return reply({ saved: true, message: result.overriddenMetadata ? 'Saved. A higher-priority configuration overrides these defaults.' :
-        'Saved ' + choice.label + ' · ' + message.effort + ' for new chats.' });
+        changed ? 'Saved. Reload the VS Code window to update the chat picker.' : 'Saved ' + choice.label + ' · ' + message.effort + ' for new chats.' });
     } catch (error) { return reply({ error: error.message }); }
   }
 

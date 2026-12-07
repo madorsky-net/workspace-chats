@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const readline = require('node:readline');
 const { pathKey, validId, workspaceChat } = require('./catalog');
+const { managedCatalog, writeSelection } = require('./modelCatalog');
 
 const methods = new Set(['initialize', 'thread/list', 'thread/turns/list', 'thread/archive',
   'thread/unarchive', 'thread/name/set', 'thread/readState/update', 'account/rateLimits/read', 'account/read',
@@ -32,7 +33,8 @@ class Codex extends EventEmitter {
     this.pending = new Map();
     this.sequence = 0;
     // A workspace cannot choose the executable, its arguments or its launch directory.
-    this.child = spawn(executableAt(extensionRoot), ['app-server', '--listen', 'stdio://'], {
+    this.executable = executableAt(extensionRoot);
+    this.child = spawn(this.executable, ['app-server', '--listen', 'stdio://'], {
       cwd: extensionRoot, env: environment(), shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
     });
     this.child.stderr.resume();
@@ -129,26 +131,38 @@ class Codex extends EventEmitter {
     await this.ready;
     const { config, layers } = await this.request('config/read', { includeLayers: true });
     const user = layers?.find((layer) => layer.name.type === 'user' && !layer.name.profile);
+    const catalog = await managedCatalog(config.model_catalog_json);
+    const editable = (!config.model_catalog_json || !!catalog) && (!config.model_provider || config.model_provider === 'openai');
+    const available = catalog && new Set(catalog.codexChatsAvailable);
     const models = [];
     const seen = new Set();
     let cursor = null;
     do {
-      const page = await this.request('model/list', { cursor, includeHidden: false });
-      models.push(...page.data.filter((entry) => !entry.hidden));
+      const page = await this.request('model/list', { cursor, includeHidden: !!catalog });
+      models.push(...page.data.filter((entry) => available ? available.has(entry.model) : !entry.hidden));
       cursor = page.nextCursor;
       if (cursor && seen.has(cursor)) throw new Error('Codex returned a repeated model page.');
       seen.add(cursor);
     } while (cursor);
     return { models, model: user?.config?.model ?? config.model, effort: user?.config?.model_reasoning_effort ?? config.model_reasoning_effort,
-      version: user?.version };
+      version: user?.version, editable, catalog, enabled: catalog ? catalog.models.filter((m) => m.visibility === 'list').map((m) => m.slug) : models.map((m) => m.model) };
   }
 
-  async saveModelDefaults(model, effort, expectedVersion) {
+  async saveModelDefaults(model, effort, expectedVersion, visibility) {
     await this.ready;
-    return this.request('config/batchWrite', { expectedVersion, edits: [
+    const edits = [
       { keyPath: 'model', value: model, mergeStrategy: 'upsert' },
       { keyPath: 'model_reasoning_effort', value: effort, mergeStrategy: 'upsert' },
-    ] });
+    ];
+    if (visibility) {
+      const { defaults, selected } = visibility;
+      const allowed = defaults.models.map((entry) => entry.model);
+      if (!defaults.editable || !selected.includes(model) || new Set(selected).size !== selected.length ||
+          selected.some((id) => !allowed.includes(id))) throw new Error('Select available models including the default.');
+      const file = await writeSelection(this.executable, environment(), defaults.catalog, allowed, selected);
+      edits.push({ keyPath: 'model_catalog_json', value: file, mergeStrategy: 'replace' });
+    }
+    return this.request('config/batchWrite', { expectedVersion, edits });
   }
 
   async consumeReset(creditId, idempotencyKey) {

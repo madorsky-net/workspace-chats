@@ -358,6 +358,8 @@ const modelDialog = document.getElementById('model-dialog');
 const modelChoice = document.getElementById('model-choice');
 const effortChoice = document.getElementById('effort-choice');
 const saveModel = document.getElementById('save-model');
+const modelList = document.getElementById('model-list');
+const modelChecks = document.getElementById('model-checks');
 const modelMessage = document.getElementById('model-message');
 let modelRequest = 0, modelOptions;
 function updateEfforts() {
@@ -368,13 +370,27 @@ function updateEfforts() {
   saveModel.disabled = !effortChoice.value;
 }
 modelChoice.onchange = updateEfforts;
+function updateModelChoices(preferred) {
+  const enabled = new Set(Array.from(modelChecks.querySelectorAll('input:checked'), (box) => box.value));
+  const options = modelOptions.models.filter((m) => enabled.has(m.id));
+  modelChoice.replaceChildren(...options.map((m) => new Option(m.label, m.id)));
+  if (enabled.has(preferred)) modelChoice.value = preferred;
+  for (const box of modelChecks.querySelectorAll('input')) box.disabled = box.checked && enabled.size === 1;
+  updateEfforts();
+}
+modelChecks.onchange = () => {
+  const effort = effortChoice.value, model = modelChoice.value;
+  updateModelChoices(model);
+  if (modelChoice.value === model) effortChoice.value = effort;
+};
 document.getElementById('cancel-model').onclick = () => modelDialog.close();
 document.getElementById('model-form').onsubmit = (event) => {
   event.preventDefault();
   if (saveModel.disabled) return;
-  saveModel.disabled = modelChoice.disabled = effortChoice.disabled = true;
+  saveModel.disabled = modelChoice.disabled = effortChoice.disabled = modelList.disabled = true;
   modelMessage.textContent = 'Saving…';
-  api.postMessage({ type: 'saveModel', request: modelRequest, model: modelChoice.value, effort: effortChoice.value });
+  api.postMessage({ type: 'saveModel', request: modelRequest, model: modelChoice.value, effort: effortChoice.value,
+    enabled: Array.from(modelChecks.querySelectorAll('input:checked'), (box) => box.value) });
 };
 document.getElementById('close-usage').onclick = () => dialog.close();
 document.getElementById('refresh-usage').onclick = () => api.postMessage({ type: 'refreshDetails' });
@@ -384,7 +400,7 @@ dialog.addEventListener('click', (event) => {
 });
 window.addEventListener('message', ({ data }) => {
   if (data.type === 'openModelDefaults') {
-    modelChoice.replaceChildren(); effortChoice.replaceChildren();
+    modelChoice.replaceChildren(); effortChoice.replaceChildren(); modelChecks.replaceChildren();
     saveModel.disabled = modelChoice.disabled = effortChoice.disabled = true;
     modelMessage.textContent = 'Loading Codex models…';
     if (!modelDialog.open) modelDialog.showModal();
@@ -395,11 +411,17 @@ window.addEventListener('message', ({ data }) => {
     if (data.request !== modelRequest || !modelDialog.open) return;
     if (data.error || data.saved) { modelMessage.textContent = data.error || data.message; return; }
     modelOptions = data;
-    modelChoice.replaceChildren(...data.models.map((m) => new Option(m.label, m.id)));
-    if (data.models.some((m) => m.id === data.current)) modelChoice.value = data.current;
+    modelList.disabled = !data.editable;
+    modelChecks.replaceChildren(...data.models.map((model) => {
+      const label = document.createElement('label'), box = document.createElement('input');
+      box.type = 'checkbox'; box.value = model.id; box.checked = data.enabled.includes(model.id);
+      label.append(box, document.createTextNode(model.label));
+      return label;
+    }));
     modelChoice.disabled = effortChoice.disabled = false;
-    updateEfforts();
-    modelMessage.textContent = 'Applies to new local chats across workspaces.';
+    updateModelChoices(data.current);
+    modelMessage.textContent = data.editable ? 'Picker changes take effect after restart in local Codex clients that share these settings. Check all models to restore the standard catalog.' :
+      'Your provider or custom catalog controls the model list.';
     modelChoice.focus();
     return;
   }
