@@ -3,8 +3,9 @@
 const vscode = require('vscode');
 const { randomUUID } = require('node:crypto');
 const { Codex } = require('./rpc');
+const { usageHtml } = require('./usage');
 const { Activity } = require('./activity');
-const { validId, plain, displayState, usageRows, usageLine, resetCountdown, sessionStatus, sortChats } = require('./catalog');
+const { validId, plain, displayState, usageRows, resetCountdown, sessionStatus, sortChats } = require('./catalog');
 const { editorType, ChatTree, openEditor, activeChat, openChatIds, newUri, sessionUri } = require('./views');
 const { loadMarkers, showStatusKey } = require('./markers');
 
@@ -17,7 +18,7 @@ function workspaceScope() {
   if (!folders.length) return { folders: [], message: 'Open a folder to see its Codex chats.' };
   const wsl = process.platform === 'win32' && vscode.workspace.getConfiguration('chatgpt').get('runCodexInWindowsSubsystemForLinux');
   if (vscode.env.remoteName || wsl || folders.some((f) => f.uri.scheme !== 'file')) {
-    return { folders: [], message: 'Workspace Chats supports local VS Code folders with local Codex.' };
+    return { folders: [], message: 'Codex Chats supports local VS Code folders with local Codex.' };
   }
   return { folders: folders.map((f) => f.uri.fsPath) };
 }
@@ -34,11 +35,18 @@ class Sidebar {
     this.activity = new Activity();
     this.fallback = new Map();
     this.usageRows = [];
+    this.usageViews = new Map();
     this.reading = new Map();
     this.sessions = vscode.window.createTreeView('workspaceChats.sessions', {
       treeDataProvider: this.tree, dragAndDropController: this.tree, canSelectMany: true,
     });
-    const refreshVisible = () => { if (this.sessions.visible) void this.refresh(); };
+    const refreshVisible = () => {
+      if (this.sessions.visible) void this.refresh();
+      else if ([...this.usageViews.values()].some((view) => view.visible) && this.scope.folders.length) {
+        this.renderUsage();
+        void this.refreshUsage(false);
+      }
+    };
     const syncTab = () => {
       const ids = openChatIds(vscode.window.tabGroups.all);
       if (ids.size !== this.openIds.size || [...ids].some((id) => !this.openIds.has(id))) {
@@ -49,6 +57,16 @@ class Sidebar {
     };
     const syncLook = () => { this.icons = loadMarkers(); this.tree.event.fire(); };
     this.disposables = [
+      ...['workspaceChats.limitsTop', 'workspaceChats.limits'].map((id) => vscode.window.registerWebviewViewProvider(id, {
+        resolveWebviewView: (view) => {
+          this.usageViews.set(id, view);
+          view.webview.options = { enableScripts: false, localResourceRoots: [], enableCommandUris: ['workspaceChats.usageDetails'] };
+          view.onDidDispose(() => { if (this.usageViews.get(id) === view) this.usageViews.delete(id); });
+          view.onDidChangeVisibility(() => { this.renderUsage(); refreshVisible(); });
+          this.renderUsage();
+          refreshVisible();
+        },
+      })),
       this.sessions.onDidChangeVisibility(refreshVisible),
       vscode.workspace.onDidChangeWorkspaceFolders(() => this.changeScope()),
       vscode.workspace.onDidGrantWorkspaceTrust(() => this.changeScope()),
@@ -77,10 +95,11 @@ class Sidebar {
     this.inFlight = undefined;
     this.usageFlight = undefined;
     this.nextUsage = 0;
+    this.accountLabel = undefined;
     this.scope = workspaceScope();
     this.usageRows = [{ label: 'Loading usage…' }];
     this.chatNotice = this.scope.message || 'Loading workspace chats…';
-    this.sessions.title = 'Workspace Chats';
+    this.sessions.title = 'Codex Chats';
     this.renderUsage();
     this.tree.event.fire();
     if (this.sessions.visible) void this.refresh();
@@ -114,9 +133,13 @@ class Sidebar {
   }
 
   renderUsage() {
-    // TreeView.message sits above the scrolling tree and reserves only its own line.
-    const line = this.scope.folders.length ? usageLine(this.usageRows) : undefined;
-    if (this.sessions.message !== line) this.sessions.message = line;
+    if (!this.usageViews.size) return;
+    const rows = this.scope.folders.length ? this.usageRows : [{ label: this.scope.message }];
+    for (const [id, view] of this.usageViews) {
+      if (!view.visible) continue;
+      const html = usageHtml(rows, this.accountLabel, this.scope.folders.length > 0, Date.now(), id === 'workspaceChats.limitsTop');
+      if (view.webview.html !== html) view.webview.html = html;
+    }
   }
 
   async usageDetails() {
@@ -138,7 +161,11 @@ class Sidebar {
     this.nextUsage = Date.now() + 90000;
     const task = (async () => {
       try {
-        const data = await this.backend().usage();
+        const client = this.backend();
+        const [data, account] = await Promise.all([
+          client.usage(), client.accountLabel().catch(() => undefined),
+        ]);
+        if (epoch === this.epoch) this.accountLabel = plain(account);
         if (epoch === this.epoch) this.applyUsage(data);
       } catch {
         if (epoch !== this.epoch) return;
@@ -379,7 +406,7 @@ class Sidebar {
   async sort() {
     const options = [{ label: 'Last updated', sort: 'updated' }, { label: 'Date created', sort: 'created' }, { label: 'Title', sort: 'title' }];
     const epoch = this.epoch;
-    const selection = await vscode.window.showQuickPick(options, { title: 'Sort workspace chats' });
+    const selection = await vscode.window.showQuickPick(options, { title: 'Sort Codex chats' });
     if (selection && epoch === this.epoch) { this.preferences.sort = selection.sort; await this.save(); }
   }
 
@@ -431,7 +458,7 @@ function activate(context) {
   for (const [name, handler] of Object.entries(handlers)) {
     context.subscriptions.push(vscode.commands.registerCommand('workspaceChats.' + name, async (...args) => {
       try { return await handler(...args); }
-      catch (error) { void vscode.window.showWarningMessage('Workspace Chats: ' + error.message); }
+      catch (error) { void vscode.window.showWarningMessage('Codex Chats: ' + error.message); }
     }));
   }
 }

@@ -1,0 +1,58 @@
+"""Build and verify a deterministic, allowlisted local VSIX with the standard library."""
+import hashlib
+import json
+from pathlib import Path
+import sys
+from xml.sax.saxutils import escape
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
+
+root = Path(__file__).resolve().parents[1]
+package = json.loads((root / "package.json").read_text(encoding="utf-8"))
+output = Path(sys.argv[1]).resolve()
+output.parent.mkdir(parents=True, exist_ok=True)
+identity = package["name"]
+publisher = package["publisher"]
+version = package["version"]
+runtime = ["package.json", "README.md", "media/chats.svg", "src/activity.js", "src/catalog.js",
+           "src/extension.js", "src/markers.js", "src/rpc.js", "src/views.js", "src/usage.js"]
+manifest = f"""<?xml version="1.0" encoding="utf-8"?>
+<PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
+  <Metadata>
+    <Identity Language="en-US" Id="{identity}" Version="{version}" Publisher="{publisher}" />
+    <DisplayName>{escape(package['displayName'])}</DisplayName>
+    <Description xml:space="preserve">{escape(package['description'])}</Description>
+    <Categories>Other</Categories>
+    <Properties>
+      <Property Id="Microsoft.VisualStudio.Code.Engine" Value="{package['engines']['vscode']}" />
+      <Property Id="Microsoft.VisualStudio.Code.ExtensionKind" Value="ui" />
+      <Property Id="Microsoft.VisualStudio.Code.ExtensionDependencies" Value="openai.chatgpt" />
+    </Properties>
+  </Metadata>
+  <Installation><InstallationTarget Id="Microsoft.VisualStudio.Code" /></Installation>
+  <Dependencies />
+  <Assets>
+    <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true" />
+    <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true" />
+  </Assets>
+</PackageManifest>
+"""
+types = {"vsixmanifest": "text/xml", "js": "application/javascript", "json": "application/json",
+         "svg": "image/svg+xml", "md": "text/markdown"}
+content_types = ('<?xml version="1.0" encoding="utf-8"?>\n'
+                 '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">\n'
+                 + "".join(f'  <Default Extension="{key}" ContentType="{mime}" />\n' for key, mime in types.items())
+                 + "</Types>\n")
+entries = {"[Content_Types].xml": content_types.encode(), "extension.vsixmanifest": manifest.encode()}
+entries.update({"extension/" + p: (root / p).read_bytes() for p in runtime})
+with ZipFile(output, "w") as archive:
+    for name, data in entries.items():
+        entry = ZipInfo(name, (2020, 1, 1, 0, 0, 0))
+        entry.compress_type = ZIP_DEFLATED
+        entry.create_system = 3
+        entry.external_attr = 0o100644 << 16
+        archive.writestr(entry, data)
+with ZipFile(output) as archive:
+    assert archive.testzip() is None
+    assert archive.namelist() == list(entries)
+    assert all(archive.read(name) == data for name, data in entries.items())
+print(f"{output.name}  {output.stat().st_size} bytes  SHA-256 {hashlib.sha256(output.read_bytes()).hexdigest()}")
