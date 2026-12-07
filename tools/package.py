@@ -14,7 +14,7 @@ output.parent.mkdir(parents=True, exist_ok=True)
 identity = package["name"]
 publisher = package["publisher"]
 version = package["version"]
-runtime = ["package.json", "README.md", "media/chats.svg", "src/activity.js", "src/catalog.js",
+runtime = ["package.json", "README.md", "LICENSE.txt", "media/chats.svg", "src/activity.js", "src/catalog.js",
            "src/extension.js", "src/markers.js", "src/rpc.js", "src/views.js", "src/usage.js", "src/usageDetails.js",
            "src/sidebar.js", "src/titleEmoji.js", "src/modelCatalog.js", "media/sidebar.css", "media/sidebar.js"]
 readme = (root / "README.md").read_text(encoding="utf-8")
@@ -27,6 +27,7 @@ manifest = f"""<?xml version="1.0" encoding="utf-8"?>
   <Metadata>
     <Identity Language="en-US" Id="{identity}" Version="{version}" Publisher="{publisher}" />
     <DisplayName>{escape(package['displayName'])}</DisplayName>
+    <License>extension/LICENSE.txt</License>
     <Description xml:space="preserve">{escape(package['description'])}</Description>
     <Categories>Other</Categories>
     <Properties>
@@ -40,11 +41,12 @@ manifest = f"""<?xml version="1.0" encoding="utf-8"?>
   <Assets>
     <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true" />
     <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true" />
+    <Asset Type="Microsoft.VisualStudio.Services.Content.License" Path="extension/LICENSE.txt" Addressable="true" />
   </Assets>
 </PackageManifest>
 """
 types = {"vsixmanifest": "text/xml", "js": "application/javascript", "json": "application/json",
-         "css": "text/css", "svg": "image/svg+xml", "md": "text/markdown", "png": "image/png"}
+         "css": "text/css", "svg": "image/svg+xml", "md": "text/markdown", "png": "image/png", "txt": "text/plain"}
 content_types = ('<?xml version="1.0" encoding="utf-8"?>\n'
                  '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">\n'
                  + "".join(f'  <Default Extension="{key}" ContentType="{mime}" />\n' for key, mime in types.items())
