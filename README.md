@@ -14,6 +14,10 @@ Click **Create Group** (the folder with a plus beside **New Chat**) and enter a 
 
 ![Dragging a demo chat onto a group with a dashed drop target and destination label](docs/screenshots/v0.4.3/drag-feedback.png)
 
+Hover over a chat to reveal the pencil (**Rename session**) and archive box (**Archive session**) at the right edge. These actions also work in search results. With the row focused, press **Tab** to reach the buttons and **Enter** to activate one. To bring a chat back, use **… → Show Archived Chats**, then right-click it and choose **Restore Chat**.
+
+![A demo chat with its pencil and archive buttons and the Archive session tooltip](docs/screenshots/v0.10.0/hover-actions.png)
+
 ## Search and filter chats
 
 Select the **magnifying glass** in the sidebar, or run **Codex Chats: Find Chat in This Workspace**. Type part of a title to see matching chats across groups, including collapsed groups. Matches in titles are highlighted. Click a result or press **Enter** to open the first result in its Codex editor. **Escape** clears the search and restores the group layout.
