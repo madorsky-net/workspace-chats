@@ -109,8 +109,22 @@ exports.run = async function () {
       const changed = await independent.list([fixture.folders[0]]);
       assert.equal(changed.find((r) => r.id === fixture.ids[0]).savedName, '🛡️ PAS - Investigate SSO');
       assert.equal(changed.find((r) => r.id === fixture.ids[1]).title, 'Investigate a load balancer spike');
-      await setting.update('titleEmojiRules', undefined, vscode.ConfigurationTarget.Global);
       pass('Editing multiline user rules replaced the saved emoji on revisit, verified by a second Codex reader');
+      const scoped = vscode.workspace.getConfiguration('codexChats', vscode.workspace.workspaceFolders[0].uri);
+      const workspace = vscode.ConfigurationTarget.Workspace;
+      const savedTitle = async () => (await independent.list([fixture.folders[0]], false, fixture.ids[0]))[0].savedName;
+      await scoped.update('autoTitleEmoji', false, workspace);
+      await scoped.update('titleEmojiRules', '🔑 Security and access', workspace);
+      await command('open', { id: fixture.ids[0] });
+      assert.equal(await savedTitle(), '🛡️ PAS - Investigate SSO');
+      await scoped.update('autoTitleEmoji', undefined, workspace);
+      await command('open', { id: fixture.ids[0] });
+      assert.equal(await savedTitle(), '🔑 PAS - Investigate SSO');
+      await scoped.update('titleEmojiRules', undefined, workspace);
+      await command('open', { id: fixture.ids[0] });
+      assert.equal(await savedTitle(), '🛡️ PAS - Investigate SSO');
+      await setting.update('titleEmojiRules', undefined, vscode.ConfigurationTarget.Global);
+      pass('Workspace rules and opt-out override User settings and removing the overrides restores inheritance');
     } finally { independent.close(); }
     pass('A second Codex app server saw the saved emoji and original prefix, while the unvisited chat kept its name');
     assert.equal((await savedReceipt(fixture.ids[1])).firstUnread.type, 'turn');
