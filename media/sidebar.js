@@ -39,11 +39,15 @@ const searchButton = document.getElementById('search-button');
 const filterPanel = document.getElementById('filter-panel');
 const filterButton = document.getElementById('filters-button');
 const moreTools = document.getElementById('more-tools');
+const archiveToggle = moreTools.querySelector('[data-command=showArchive]');
+const sortLabel = moreTools.querySelector('[data-command=sort] span');
 document.querySelector('.browse-tools').addEventListener('click', (event) => {
   const button = event.target.closest('button[data-command]');
   if (!button) return;
-  if (moreTools.contains(button)) moreTools.querySelector('summary').focus();
-  moreTools.open = false;
+  if (button !== archiveToggle) {
+    if (moreTools.contains(button)) moreTools.querySelector('summary').focus();
+    moreTools.open = false;
+  }
   api.postMessage({ type: 'toolbar', command: button.dataset.command });
 });
 for (const type of ['focusin', 'pointerdown']) document.addEventListener(type, (event) => {
@@ -434,6 +438,8 @@ window.addEventListener('message', ({ data }) => {
     return;
   }
   if (data.type === 'chats') {
+    sortLabel.textContent = 'Sort chats (' + data.sortLabel + ')';
+    archiveToggle.setAttribute('aria-checked', String(data.showArchived));
     const heldFocus = tree.contains(document.activeElement);
     const action = document.activeElement?.dataset.action;
     if (action) focusId = document.activeElement.closest('[data-id]').dataset.id;

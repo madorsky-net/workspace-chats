@@ -86,6 +86,12 @@ function sessionStatus(row, open) {
   return { mark, label: markerLabels[mark], location: open ? 'Open in this window' : 'Closed in this window', detail: state.detail };
 }
 
+const sortOptions = [
+  { label: 'Last updated', sort: 'updated' },
+  { label: 'Date created', sort: 'created' },
+  { label: 'Title', sort: 'title' },
+];
+
 function sortChats(chats, preferences) {
   return chats.slice().sort((a, b) =>
     Number(preferences.pins.includes(b.id)) - Number(preferences.pins.includes(a.id)) ||
@@ -117,4 +123,4 @@ function usageRows(response) {
   });
 }
 
-module.exports = { validId, pathKey, plain, workspaceChat, displayState, sessionStatus, sortChats, usageRows, resetCountdown, compactTokens };
+module.exports = { validId, pathKey, plain, workspaceChat, displayState, sessionStatus, sortOptions, sortChats, usageRows, resetCountdown, compactTokens };
