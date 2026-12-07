@@ -31,6 +31,10 @@ body { margin: 0; padding: 0; display: flex; flex-direction: column;
 #browse .tools-menu button { width: 100%; height: auto; display: grid; grid-template-columns: 16px 1fr;
   place-items: center start; column-gap: 8px; text-align: left; padding: 5px 7px }
 #browse .tools-menu button[data-command=newGroup] { display: none }
+#browse .tools-menu button[role=checkbox] { grid-template-columns: 16px 1fr 14px }
+.tools-menu [role=checkbox]::after { content: ''; display: grid; place-items: center; width: 12px; height: 12px;
+  border: 1px solid var(--vscode-checkbox-border, currentColor); border-radius: 3px; background: var(--vscode-checkbox-background) }
+.tools-menu [aria-checked=true]::after { content: '✓' / ''; color: var(--vscode-checkbox-foreground); line-height: 1 }
 @media (max-width: 340px) {
   .browse-tools:has(#search-box:not([hidden])) > button[data-command=newGroup] { display: none }
   #browse:has(#search-box:not([hidden])) .tools-menu button[data-command=newGroup] { display: grid }
