@@ -97,6 +97,15 @@ exports.run = async function () {
     await command('open', { id: fixture.ids[0] });
     const savedReceipt = async (id) => (await sidebar.backend().list(fixture.folders.slice(0, 1), false, id))[0].receipt;
     await wait(async () => !(await savedReceipt(fixture.ids[0])).firstUnread, 'Opening the selected chat should acknowledge its saved result');
+    const { Codex } = require(path.join(candidate.extensionPath, 'src/rpc.js'));
+    const independent = new Codex(official.extensionPath, candidate.packageJSON.version);
+    try {
+      assert.equal(setting.get('autoTitleEmoji'), true, 'Installed extension registers the default title setting');
+      const records = await independent.list([fixture.folders[0]]);
+      assert.equal(records.find((r) => r.id === fixture.ids[0]).savedName, '🔒️ PAS - Investigate SSO');
+      assert.equal(records.find((r) => r.id === fixture.ids[1]).title, 'Investigate a load balancer spike');
+    } finally { independent.close(); }
+    pass('A second Codex app server saw the saved emoji and original prefix, while the unvisited chat kept its name');
     assert.equal((await savedReceipt(fixture.ids[1])).firstUnread.type, 'turn');
     await command('markUnread', { id: fixture.ids[0] });
     await command('refresh');

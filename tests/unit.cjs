@@ -167,6 +167,7 @@ test('usage renders only the account windows actually returned', () => {
 
 test('read-on-open persists the selected result, respects manual unread and protects background tabs', async () => {
   const model = Object.create(Sidebar.prototype);
+  vs.workspace.getConfiguration = () => ({ get: () => false });
   model.epoch = 1;
   model.reading = new Map();
   model.preferences = { seen: {} };
@@ -217,6 +218,25 @@ test('read-on-open persists the selected result, respects manual unread and prot
   Object.assign(model.rows.get(ids[1]), { receipt: server.get(ids[1]), observation: { status: 'completed', turnId: 'two' } });
   await model.recordActive();
   assert.equal(server.get(ids[1]).firstUnread, null, 'A new completion in the focused conversation is seen');
+});
+
+test('topic prefixes follow the main subject and preserve the full title and manual choices', () => {
+  const { prefixedTitle } = require('../src/titleEmoji');
+  for (const [title, emoji] of [
+    ['Investigate SSO', '🔒️'], ['Investigate a load balancer spike', '🧱'], ['Explore design options', '🏗️'],
+    ['Investigate a crash', '🐛'], ['Add a dialog', '✨'], ['Deploy the release', '🚀'],
+    ['Add structured logging', '🔊'], ['Configure the linter', '🧑‍💻'], ['Rename a customer-facing label', '💬'],
+    ['Update the README', '📝'], ['Plan the next sprint', '📈'],
+  ]) assert.equal(prefixedTitle(title), emoji + ' ' + title);
+  assert.equal(prefixedTitle('PAS - Follow up', 'check DNS records'), '🧱 PAS - Follow up');
+  assert.equal(prefixedTitle('🧑🏽‍🚒  PAS - SSO'), '🔒️ PAS - SSO');
+  assert.equal(prefixedTitle('🐛 ✨  PAS - Release'), '🐛 PAS - Release');
+  assert.equal(prefixedTitle('🔒 Auth'), '🔒️ Auth');
+  assert.equal(prefixedTitle('1. Read docs'), '📝 1. Read docs');
+  assert.equal(prefixedTitle('Unclear subject'), '🏗️ Unclear subject');
+  assert.equal(prefixedTitle(null), undefined);
+  const long = 'PAS - Refactor ' + 'a'.repeat(250);
+  assert.equal(prefixedTitle(long), '🏗️ ' + long);
 });
 
 test('read-only activity lookup returns status and question presence only, scoped to supplied IDs', () => {
