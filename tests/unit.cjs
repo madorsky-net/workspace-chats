@@ -279,3 +279,40 @@ test('a workspace switch drops in-flight membership checks before opening or arc
   await operation; assert.equal(mutations, 0);
   assert.equal(await m.member('bad'), undefined);
 });
+
+test('usage details show remaining allowance, daily activity, pacing, and eligible reset credits', () => {
+  const { detailsHtml, availableReset, dashboard } = require('../src/usageDetails');
+  const now = Date.UTC(2026, 11, 7);
+  const credit = { id: 'reset-1', status: 'available', resetType: 'codexRateLimits', expiresAt: now / 1000 + 3600 };
+  const limits = { accountId: 'demo', rateLimits: { primary: { usedPercent: 40, windowDurationMins: 10080, resetsAt: now / 1000 + 3 * 86400 } },
+    rateLimitResetCredits: { availableCount: 1, credits: [credit] } };
+  const html = detailsHtml({ limits, checked: now, activity: { summary: { lifetimeTokens: 1234 }, dailyUsageBuckets: [{startDate:'2026-12-06', tokens: 12}] } }, now);
+  assert.match(html, /60% left/); assert.match(html, /20 percentage points per day/);
+  assert.match(html, /Tokens on 2026-12-06/); assert.match(html, /Use one reset/);
+  assert.equal(dashboard, 'https://chatgpt.com/codex/settings/usage');
+  assert.equal(availableReset(limits, now + 3600000), undefined);
+  assert.equal(availableReset({ ...limits, accountId: null }, now), undefined);
+  assert.doesNotMatch(detailsHtml({ checked: now, limits: null }), /id="redeem-reset"/);
+});
+
+test('reset redemption requires confirmation and rechecks the same account and credit', async () => {
+  const credit = { id: 'fixture-credit', resetType: 'codexRateLimits', status: 'available' };
+  const limits = { accountId: 'fixture', rateLimitResetCredits: { availableCount: 1, credits: [credit] } };
+  const model = Object.create(Sidebar.prototype);
+  model.details = { limits }; model.sessions = { renderDetails() {} };
+  let fresh = limits, calls = [], notice;
+  model.backend = () => ({ usage: async () => fresh, consumeReset: async (...args) => { calls.push(args); return { outcome: 'reset' }; } });
+  model.loadDetails = async (value) => { notice = value; };
+  const old = vs.window.showWarningMessage;
+  try {
+    vs.window.showWarningMessage = async () => undefined;
+    await model.redeemReset(); assert.equal(calls.length, 0);
+    vs.window.showWarningMessage = async () => 'Use one reset';
+    fresh = { ...limits, accountId: 'changed' };
+    await model.redeemReset(); assert.equal(calls.length, 0);
+    fresh = limits;
+    await Promise.all([model.redeemReset(),model.redeemReset()]);
+    assert.equal(calls.length, 1); assert.equal(calls[0][0], credit.id);
+    assert.ok(validId(calls[0][1])); assert.equal(notice, 'Reset applied.');
+  } finally { vs.window.showWarningMessage = old; }
+});

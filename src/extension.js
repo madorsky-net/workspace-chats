@@ -4,8 +4,9 @@ const vscode = require('vscode');
 const { randomUUID } = require('node:crypto');
 const { Codex } = require('./rpc');
 const { SidebarView } = require('./sidebar');
+const { availableReset } = require('./usageDetails');
 const { Activity } = require('./activity');
-const { validId, plain, displayState, usageRows, resetCountdown, sessionStatus, sortChats } = require('./catalog');
+const { validId, plain, displayState, usageRows, sessionStatus, sortChats } = require('./catalog');
 const { editorType, ChatTree, openEditor, activeChat, openChatIds, newUri, sessionUri } = require('./views');
 const { loadMarkers, showStatusKey } = require('./markers');
 
@@ -79,6 +80,7 @@ class Sidebar {
     this.usageFlight = undefined;
     this.nextUsage = 0;
     this.accountLabel = undefined;
+    this.closeDetails();
     this.scope = workspaceScope();
     this.usageRows = [{ label: 'Loading usage…' }];
     this.chatNotice = this.scope.message || 'Loading workspace chats…';
@@ -121,15 +123,66 @@ class Sidebar {
 
   async usageDetails() {
     if (!this.scope.folders.length) throw new Error(this.scope.message);
-    const epoch = this.epoch;
-    await this.refreshUsage(false);
-    if (this.epoch !== epoch) return;
-    const items = this.usageRows.map((row) => ({
-      label: row.label,
-      description: Number.isFinite(row.percent) ? row.percent + '% used' : undefined,
-      detail: row.resetAt ? 'Resets ' + new Date(row.resetAt).toLocaleString() + ' (' + resetCountdown(row.resetAt) + ')' : row.detail,
-    }));
-    return vscode.window.showQuickPick(items, { title: 'Codex Usage Details', placeHolder: 'Account limits and local reset times' });
+    await vscode.commands.executeCommand('workspaceChats.sessions.focus');
+    if (!this.detailsBusy) await this.loadDetails();
+  }
+
+  closeDetails() {
+    this.details = undefined;
+    this.sessions.renderDetails();
+  }
+
+  async loadDetails(notice) {
+    const details = { loading: true };
+    this.details = details;
+    this.sessions.renderDetails();
+    try {
+      const client = this.backend();
+      const [limits, activity] = await Promise.all([client.usage().catch(() => null), client.tokenUsage().catch(() => null)]);
+      if (this.details !== details) return;
+      Object.assign(details, { limits, activity, notice });
+      if (limits) this.applyUsage(limits);
+    } finally {
+      if (this.details === details) {
+        details.loading = false;
+        details.checked = Date.now();
+        this.sessions.renderDetails();
+      }
+    }
+  }
+
+  async redeemReset() {
+    const details = this.details;
+    const credit = availableReset(details?.limits);
+    if (!credit || this.detailsBusy) return;
+    this.detailsBusy = true;
+    this.sessions.renderDetails();
+    let attempted = false;
+    try {
+      const ok = 'Use one reset';
+      const answer = await vscode.window.showWarningMessage('Use one banked Codex reset?', {
+        modal: true, detail: 'This spends one reset credit on the signed-in account to reset eligible Codex usage limits.',
+      }, ok);
+      if (answer !== ok || this.details !== details) return;
+      const client = this.backend();
+      const fresh = await client.usage();
+      if (this.details !== details) return;
+      let notice = 'Available resets changed. Review the updated balance.';
+      if (fresh.accountId === details.limits.accountId && availableReset(fresh)?.id === credit.id) {
+        attempted = true;
+        const result = await client.consumeReset(credit.id, randomUUID());
+        const outcomes = { reset: 'Reset applied.', nothingToReset: 'There are no eligible limits to reset.',
+          noCredit: 'No reset credit is available.', alreadyRedeemed: 'This reset credit was already used.' };
+        notice = outcomes[result?.outcome] || 'Check the usage dashboard to confirm the result.';
+      }
+      if (this.details === details) await this.loadDetails(notice);
+    } catch {
+      if (this.details === details) await this.loadDetails(attempted ?
+        'The reset result could not be confirmed. Check usage online before trying again.' : 'Could not verify this reset. Check usage online.');
+    } finally {
+      this.detailsBusy = false;
+      this.sessions.renderDetails();
+    }
   }
 
   refreshUsage(force) {
