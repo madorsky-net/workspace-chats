@@ -10,11 +10,10 @@ const { sortChats } = require('./catalog');
 const toolbarActions = [
   ['new', 'New chat', 'M8 2v12M2 8h12'],
   ['newGroup', 'Create group', 'M1.5 12.5v-10h4l2 2h6v3M8 12h7m-3.5-3.5v7'],
-  ['refresh', 'Refresh chats and usage', 'M13.5 2v4h-4M13 6a5.5 5.5 0 1 0 .3 4'],
 ];
 const moreActions = [['sort', 'Sort chats'], ['showArchive', 'Show or hide archived chats'],
-  ['modelDefaults', 'Set default model and effort'], ['statusKey', 'Chat status key']];
-const compactActions = toolbarActions.filter(([id]) => id === 'newGroup' || id === 'refresh');
+  ['refresh', 'Refresh chats and usage'], ['modelDefaults', 'Set default model and effort'], ['statusKey', 'Chat status key']];
+const compactActions = toolbarActions.filter(([id]) => id === 'newGroup');
 const toolbarCommands = new Set([...toolbarActions, ...moreActions].map(([id]) => id));
 const toolsHtml = toolbarActions.map(([id, label, path]) =>
   `<button data-command="${id}" aria-label="${label}" title="${label}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${path}"/></svg></button>`).join('');
@@ -240,7 +239,10 @@ class SidebarView {
       return isGroup ? '<div class="chat-group" role="presentation">' + row + '<div role="group">' +
         tree.getChildren(node).map((child) => render(child, node.id)).join('') + '</div></div>' : row;
     };
-    this.publish('chats', tree.getChildren().map((node) => render(node)).join(''), { title: this.title });
+    const active = this.model.editorChatId;
+    this.publish('chats', tree.getChildren().map((node) => render(node)).join(''), {
+      title: this.title, activeChatId: this.model.rows.has(active) ? active : null,
+    });
   }
 
   dispose() { this.view = undefined; this.ready = false; }

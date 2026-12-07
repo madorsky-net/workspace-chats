@@ -60,6 +60,7 @@ for (const box of checks) box.checked = (saved.filters || []).includes(box.value
 const collapsed = new Set(saved.groups || []);
 const selected = new Set(saved.selected || []);
 let focusId = saved.focusId;
+let lastEditorChat;
 let anchor;
 let gesture;
 let suppressClick = false;
@@ -418,12 +419,26 @@ window.addEventListener('message', ({ data }) => {
     listHtml = data.html;
     tree.setAttribute('aria-label', data.title);
     renderList();
+    const followEditor = data.activeChatId !== lastEditorChat;
+    let activeRow;
+    if (followEditor) {
+      lastEditorChat = data.activeChatId;
+      selected.clear();
+      anchor = focusId = data.activeChatId;
+      if (focusId) {
+        selected.add(focusId);
+        activeRow = rows().find((r) => r.dataset.id === focusId);
+        if (activeRow) collapsed.delete(activeRow.dataset.group);
+      }
+      paint();
+    }
     if (heldFocus) {
       const row = tree.querySelector('[tabindex="0"]');
       row?.focus({ preventScroll: true });
-      if (action && row?.dataset.id === focusId) row.querySelector('[data-action="' + action + '"]')?.focus({ preventScroll: true });
+      if (!followEditor && action && row?.dataset.id === focusId) row.querySelector('[data-action="' + action + '"]')?.focus({ preventScroll: true });
     }
     tree.scrollTop = scroll;
+    if (followEditor) { activeRow?.scrollIntoView({ block: 'nearest' }); save(); }
     if (gesture?.point) {
       rows().filter((row) => gesture.ids.includes(row.dataset.id)).forEach((row) => row.classList.add('moving'));
       showDestination(gesture.point);
