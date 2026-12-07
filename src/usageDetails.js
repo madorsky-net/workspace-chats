@@ -3,7 +3,7 @@
 const { usageRows, resetCountdown, compactTokens } = require('./catalog');
 const { escapeHtml: esc } = require('./usage');
 
-const dashboard = 'https://chatgpt.com/codex/settings/usage';
+const dashboard = 'https://chatgpt.com/settings/usage?tab=overview';
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 const date = (ms) => new Date(ms).toLocaleString(undefined, {
   weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
@@ -30,7 +30,7 @@ function calendarDay(ms) {
 function activityHtml(activity, rows, now) {
   const total = activity?.summary?.lifetimeTokens;
   const peak = activity?.summary?.peakDailyTokens;
-  const facts = [[total, 'Lifetime tokens', number], [peak, 'Peak tokens in a day', compactTokens]].filter(([n]) => Number.isFinite(n));
+  const facts = [[total, 'Lifetime tokens (all workspaces)'], [peak, 'Peak tokens in a day']].filter(([n]) => Number.isFinite(n));
   const buckets = activity?.dailyUsageBuckets;
   if (!Array.isArray(buckets) && !facts.length) return '<p>Token activity is unavailable for this account.</p>';
   const today = calendarDay(now);
@@ -61,7 +61,7 @@ function activityHtml(activity, rows, now) {
       ' tokens"></progress><span title="' + number.format(count) + ' tokens">' + compactTokens.format(count) + '</span>') +
     '</div>').join('') + '</div>' + (days.some((d) => d.count === undefined) ? '<p>— No count reported</p>' : '') : '';
   return chart +
-    facts.map(([n, label, format]) => '<div class="usage-fact"><span>' + label + '</span><b title="' + number.format(n) + ' tokens">' + format.format(n) + '</b></div>').join('');
+    facts.map(([n, label]) => '<div class="usage-fact"><span>' + label + '</span><b title="' + number.format(n) + ' tokens">' + compactTokens.format(n) + '</b></div>').join('');
 }
 
 function detailsHtml({ limits, activity, checked, loading, notice, busy }, now = Date.now()) {
