@@ -12,6 +12,7 @@ const { editorType, ChatTree, openEditor, activeChat, openChatIds, newUri, sessi
 const { loadMarkers, showStatusKey } = require('./markers');
 
 const stateKey = 'workspaceChats.organizer.v1';
+const lastChatKey = 'workspaceChats.lastViewedChat';
 const defaults = () => ({ groups: [], assignments: {}, pins: [], sort: 'updated', archived: false, seen: {} });
 
 function workspaceScope() {
@@ -50,6 +51,7 @@ class Sidebar {
         this.tree.event.fire();
       }
       void this.recordActive();
+      void this.rememberChat(active);
     };
     const syncLook = () => { this.icons = loadMarkers(); this.tree.event.fire(); };
     this.disposables = [
@@ -68,10 +70,55 @@ class Sidebar {
     ];
     this.poll = setInterval(refreshVisible, 7000);
     this.changeScope();
+    void this.restoreLastChat();
+  }
+
+  async rememberChat(id) {
+    if (!id || this.restoringChat || !this.scope?.folders.length || this.lastCandidate === id) return;
+    this.lastCandidate = id;
+    const epoch = this.epoch;
+    try {
+      const row = this.rows.get(id) ?? await this.member(id, false);
+      if (row && !row.archived && epoch === this.epoch && this.lastCandidate === id &&
+          this.context.workspaceState.get(lastChatKey) !== id) {
+        await this.context.workspaceState.update(lastChatKey, id);
+      }
+    } catch {
+      if (this.lastCandidate === id && this.epoch === epoch) this.lastCandidate = undefined;
+    }
+  }
+
+  async restoreLastChat() {
+    const id = this.context.workspaceState.get(lastChatKey);
+    const settings = vscode.workspace.getConfiguration('codexChats');
+    if (!this.scope.folders.length || !validId(id) || !settings.get('restoreLastChatOnStartup') || activeChat(false) === id) {
+      return this.rememberChat(activeChat(false));
+    }
+    const initialTab = vscode.window.tabGroups.activeTabGroup.activeTab;
+    const epoch = this.epoch;
+    this.restoringChat = true;
+    try {
+      const row = await this.member(id, false);
+      if (this.epoch !== epoch) return;
+      if (!row) {
+        await this.context.workspaceState.update(lastChatKey, undefined);
+      } else if ((!initialTab || initialTab === vscode.window.tabGroups.activeTabGroup.activeTab) &&
+          vscode.workspace.getConfiguration('codexChats').get('restoreLastChatOnStartup')) {
+        await openEditor(sessionUri(id));
+      }
+    } catch (error) {
+      console.warn('Codex Chats could not restore the last viewed chat.', error);
+      return;
+    } finally {
+      this.restoringChat = false;
+    }
+    await this.rememberChat(activeChat(false));
+    void this.recordActive();
   }
 
   changeScope() {
     this.epoch++;
+    this.lastCandidate = undefined;
     this.client?.close();
     this.client = undefined;
     this.activity.close();
@@ -298,6 +345,7 @@ class Sidebar {
   }
 
   async recordActive(opened) {
+    if (this.restoringChat && !opened) return;
     // An explicit Open selects an editor tab. Passive changes also require a focused window.
     const id = activeChat(!opened);
     if (opened && id !== opened.id) return;
