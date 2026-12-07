@@ -1,0 +1,148 @@
+'use strict';
+
+const { spawn } = require('node:child_process');
+const { EventEmitter } = require('node:events');
+const fs = require('node:fs');
+const path = require('node:path');
+const readline = require('node:readline');
+const { pathKey, validId, workspaceChat } = require('./catalog');
+
+const methods = new Set(['initialize', 'thread/list', 'thread/turns/list', 'thread/archive',
+  'thread/unarchive', 'account/rateLimits/read']);
+
+function executableAt(extensionRoot) {
+  const os = { win32: 'windows', linux: 'linux', darwin: 'macos' }[process.platform];
+  const arch = { x64: 'x86_64', arm64: 'arm64' }[process.arch];
+  if (!os || !arch) throw new Error('This platform has no configured Codex executable.');
+  const executable = process.platform === 'win32' ? 'codex.exe' : 'codex';
+  const file = path.join(extensionRoot, 'bin', os + '-' + arch, executable);
+  if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) throw new Error('The official OpenAI extension has no bundled Codex executable for this host.');
+  return file;
+}
+
+function environment() {
+  const allowed = /^(PATH|PATHEXT|SystemRoot|windir|SystemDrive|COMSPEC|ProgramFiles|ProgramFiles\(x86\)|ProgramData|CommonProgramFiles|CommonProgramFiles\(x86\)|HOMEDRIVE|HOMEPATH|HOME|USERPROFILE|USERNAME|USER|USERDOMAIN|APPDATA|LOCALAPPDATA|TEMP|TMP|TMPDIR|LANG|LC_ALL|HTTPS?_PROXY|ALL_PROXY|NO_PROXY|SSL_CERT_FILE|SSL_CERT_DIR|CODEX_HOME|XDG_CONFIG_HOME|XDG_DATA_HOME|XDG_RUNTIME_DIR)$/i;
+  return Object.fromEntries(Object.entries(process.env).filter(([key]) => allowed.test(key)));
+}
+
+class Codex extends EventEmitter {
+  constructor(extensionRoot, version) {
+    super();
+    this.pending = new Map();
+    this.sequence = 0;
+    // A workspace cannot choose the executable, its arguments or its launch directory.
+    this.child = spawn(executableAt(extensionRoot), ['app-server', '--listen', 'stdio://'], {
+      cwd: extensionRoot, env: environment(), shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    this.child.stderr.resume();
+    this.child.once('error', () => this.close('Could not start the bundled Codex app server.'));
+    this.child.once('close', () => this.close('The local Codex app server disconnected.'));
+    this.child.stdin.on('error', () => this.close('The local Codex app server disconnected.'));
+    this.lines = readline.createInterface({ input: this.child.stdout, crlfDelay: Infinity });
+    this.lines.on('line', (line) => this.receive(line));
+    this.ready = this.request('initialize', {
+      clientInfo: { name: 'workspace_chats', title: 'Workspace Chats', version },
+      capabilities: { experimentalApi: true },
+    }).then(() => this.write({ method: 'initialized' }));
+    this.ready.catch(() => this.close('Codex could not initialize.'));
+  }
+
+  write(message) {
+    if (this.closed || !this.child.stdin.writable) throw new Error('Codex is disconnected.');
+    this.child.stdin.write(JSON.stringify(message) + '\n');
+  }
+
+  receive(line) {
+    let message;
+    try { message = JSON.parse(line); } catch { this.close('Invalid response from Codex.'); return; }
+    if (!message || typeof message !== 'object') return;
+    if (message.method) {
+      if (message.id != null) {
+        // This observer never services approval, authentication or tool requests.
+        try { this.write({ id: message.id, error: { code: -32601, message: 'Unsupported by Workspace Chats' } }); } catch {}
+      } else if (message.method === 'thread/status/changed' && validId(message.params?.threadId)) {
+        this.emit('status', message.params.threadId, message.params.status);
+      } else if (message.method === 'account/rateLimits/updated') {
+        this.emit('limits', message.params);
+      }
+      return;
+    }
+    const pending = this.pending.get(message.id);
+    if (!pending) return;
+    this.pending.delete(message.id);
+    clearTimeout(pending.timer);
+    if (message.error) {
+      // Server text can contain account details, paths or parts of a transcript.
+      const err = new Error(pending.method + ' was declined by Codex (' + message.error.code + ').');
+      err.code = message.error.code;
+      pending.reject(err);
+    } else pending.resolve(message.result);
+  }
+
+  request(method, params) {
+    if (!methods.has(method)) throw new Error('Unsupported Codex operation.');
+    return new Promise((resolve, reject) => {
+      const id = ++this.sequence;
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error('Timed out waiting for ' + method + '.'));
+      }, 16000);
+      this.pending.set(id, { method, timer, resolve, reject });
+      try { this.write({ id, method, params }); }
+      catch (error) { clearTimeout(timer); this.pending.delete(id); reject(error); }
+    });
+  }
+
+  async list(folders, archived = false, onlyId) {
+    if (!folders.length || onlyId !== undefined && !validId(onlyId)) return [];
+    await this.ready;
+    const roots = new Set(folders.map((f) => pathKey(f)));
+    const seen = new Set(), chats = new Map();
+    let cursor = null;
+    do {
+      const page = await this.request('thread/list', {
+        cwd: folders, archived, currentAccountOnly: true, useStateDbOnly: true, sourceKinds: [],
+        limit: 60, sortKey: 'updated_at', cursor,
+      });
+      for (const row of page.data) {
+        const chat = workspaceChat(row, page.readStates?.[row.id], roots, archived);
+        if (chat && (!onlyId || chat.id === onlyId)) chats.set(chat.id, chat);
+      }
+      if (onlyId && chats.has(onlyId)) break;
+      cursor = page.nextCursor;
+      if (cursor && seen.has(cursor)) throw new Error('Codex returned a repeated history page.');
+      if (cursor) seen.add(cursor);
+    } while (cursor);
+    return [...chats.values()];
+  }
+
+  async usage() { await this.ready; return this.request('account/rateLimits/read', {}); }
+
+  async lastTurn(threadId) {
+    await this.ready;
+    const page = await this.request('thread/turns/list', { threadId, sortDirection: 'desc', limit: 1, itemsView: 'notLoaded' });
+    const turn = page.data[0];
+    // A second app-server may describe an unfinished, externally owned turn as interrupted.
+    return turn ? { turnId: turn.id, status: turn.status === 'interrupted' && turn.completedAt == null ? 'unconfirmed' : turn.status } : undefined;
+  }
+
+  async setArchived(threadId, archived) {
+    await this.ready;
+    return this.request(archived ? 'thread/archive' : 'thread/unarchive', { threadId });
+  }
+
+  close(reason = 'Workspace Chats closed.') {
+    if (this.closed) return;
+    this.closed = true;
+    this.lines?.close();
+    this.child.stdin.end();
+    this.child.stdout.resume();
+    const timer = setTimeout(() => { if (this.child.exitCode === null) this.child.kill(); }, 1800);
+    timer.unref();
+    this.child.once('close', () => clearTimeout(timer));
+    for (const p of this.pending.values()) { clearTimeout(p.timer); p.reject(new Error(reason)); }
+    this.pending.clear();
+  }
+}
+
+module.exports = { Codex, executableAt };

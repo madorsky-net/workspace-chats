@@ -1,0 +1,73 @@
+'use strict';
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { validId } = require('./catalog');
+
+// Each IDE window owns its live app-server. Read only the fields needed for
+// other windows, and only for IDs already returned by the account + folder query.
+class Activity {
+  constructor(home = process.env.CODEX_HOME || path.join(os.homedir(), '.codex')) {
+    this.home = path.isAbsolute(home) ? home : undefined;
+    this.retryAt = 0;
+  }
+
+  connect() {
+    if (this.db || !this.home || Date.now() < this.retryAt) return;
+    this.retryAt = Date.now() + 60000;
+    const file = path.join(this.home, 'thread_history_1.sqlite');
+    if (!fs.existsSync(file)) return;
+    const { DatabaseSync } = require('node:sqlite');
+    const db = new DatabaseSync(file, { readOnly: true, allowExtension: false });
+    try {
+      db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=100');
+      this.latest = db.prepare('SELECT turn_id, status FROM thread_turns WHERE thread_id = ? ORDER BY rollout_ordinal DESC LIMIT 1');
+      // A structured async question can outlive the tool call that posted it.
+      // Selecting only ordinal numbers keeps question text and tool arguments out of JS.
+      this.question = db.prepare(
+        "SELECT max(CASE WHEN item_type='userMessage' THEN rollout_ordinal END) AS answer, " +
+        "max(CASE WHEN item_type='agentMessage' AND json_array_length(item_json,'$.questions')>0 THEN rollout_ordinal END) AS question " +
+        "FROM thread_items WHERE thread_id=? AND turn_id=? AND item_type IN ('userMessage','agentMessage')");
+      this.db = db;
+    } catch (error) { db.close(); throw error; }
+  }
+
+  writer(id) {
+    if (process.platform !== 'win32') return 'unknown';
+    // Codex locks a byte range. Opening the file can succeed while a read in that range fails.
+    try {
+      const fd = fs.openSync(path.join(this.home, 'thread-writer-locks', id + '.lock'), 'r');
+      try { fs.readSync(fd, Buffer.alloc(1), 0, 1, 0); }
+      finally { fs.closeSync(fd); }
+      return 'gone';
+    } catch (err) {
+      if (err.code === 'ENOENT') return 'gone';
+      if (err.code === 'EBUSY') return 'present';
+      return 'unknown';
+    }
+  }
+
+  get(chats) {
+    const out = new Map();
+    try {
+      this.connect();
+      if (!this.db) return out;
+      for (const chat of chats) {
+        if (chat.archived || !validId(chat.id)) continue;
+        const turn = this.latest.get(chat.id);
+        if (!turn) continue;
+        const q = this.question.get(chat.id, turn.turn_id);
+        out.set(chat.id, {
+          turnId: turn.turn_id, status: turn.status,
+          pendingQuestion: q?.question != null && (q.answer == null || q.question > q.answer),
+          owner: turn.status === 'inProgress' ? this.writer(chat.id) : undefined,
+        });
+      }
+    } catch { this.close(); }
+    return out;
+  }
+
+  close() { if (this.db) this.db.close(); this.db = undefined; }
+}
+module.exports = { Activity };
