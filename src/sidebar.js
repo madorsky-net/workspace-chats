@@ -7,6 +7,18 @@ const { escapeHtml: esc, usageHtml } = require('./usage');
 const { detailsHtml, dashboard } = require('./usageDetails');
 const { sortChats } = require('./catalog');
 
+const toolbarActions = [
+  ['new', 'New chat', 'M8 2v12M2 8h12'],
+  ['newGroup', 'Create group', 'M1.5 12.5v-10h4l2 2h6v3M8 12h7m-3.5-3.5v7'],
+  ['refresh', 'Refresh chats and usage', 'M13.5 2v4h-4M13 6a5.5 5.5 0 1 0 .3 4'],
+  ['modelDefaults', 'Set default model and effort', 'M2 4h5m4 0h3M2 12h2m4 0h6M7 2v4h4V2zM4 10v4h4v-4z'],
+];
+const moreActions = [['sort', 'Sort chats'], ['showArchive', 'Show or hide archived chats'],
+  ['usageDetails', 'Usage details'], ['statusKey', 'Chat status key']];
+const toolbarCommands = new Set([...toolbarActions, ...moreActions].map(([id]) => id));
+const toolsHtml = toolbarActions.map(([id, label, path]) =>
+  `<button data-command="${id}" aria-label="${label}" title="${label}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${path}"/></svg></button>`).join('');
+
 const rowActions = '<span class="row-actions" title="">' + [
   ['rename', 'Rename session', '<path d="m2 10.7-.6 3.9 3.9-.7 8-8a1.5 1.5 0 0 0-3-3zM9.3 3.7l3 3"/>'],
   ['archive', 'Archive session', '<path d="M1.5 2.5h13v3h-13zM3 5.5v7.8h10V5.5M6.3 8h3.4"/>'],
@@ -49,6 +61,7 @@ class SidebarView {
           this.renderChats();
           this.renderUsage();
           if (this.searchPending) this.focusSearch();
+          if (this.defaultsPending) this.openModelDefaults();
         } else {
           void this.handleAction(message).catch((error) => vscode.window.showWarningMessage(error.message));
         }
@@ -56,6 +69,7 @@ class SidebarView {
       view.onDidChangeVisibility(() => {
         if (view.visible) {
           if (this.searchPending) this.focusSearch();
+          if (this.defaultsPending) this.openModelDefaults();
           void this.model.refresh();
         }
       }),
@@ -72,19 +86,33 @@ class SidebarView {
       <link rel="stylesheet" href="${asset('sidebar.css')}"></head><body>
       <div id="browse">
         <div class="browse-tools">
+          ${toolsHtml}
+          <details id="more-tools"><summary title="More actions" aria-label="More actions"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h1m4.5 0h1M13 8h1"/></svg></summary>
+            <div class="tools-menu">${[...toolbarActions.slice(1), ...moreActions].map(([id, label]) =>
+              `<button data-command="${id}">${label}</button>`).join('')}</div></details>
+          <span class="tool-spacer"></span>
+          <div id="search-box" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="m10 10 4 4"/></svg>
+            <input id="query" type="text" autocomplete="off" spellcheck="false" aria-label="Search chats" placeholder="Search chats">
+            <button id="clear-search" aria-label="Clear and close search" title="Clear and close search">×</button></div>
           <button id="filters-button" aria-label="Filter chats" title="Filter chats" aria-expanded="false" aria-controls="filter-panel">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 2.5h13L10 8v4.5L6.5 14V8z"/></svg></button>
           <button id="search-button" aria-label="Search chats" title="Search chats" aria-expanded="false" aria-controls="search-box">
             <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="m10 10 4 4"/></svg></button>
         </div>
-        <div id="search-box" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="m10 10 4 4"/></svg>
-          <input id="query" type="text" autocomplete="off" spellcheck="false" aria-label="Search chats" placeholder="Search chats">
-          <button id="clear-search" aria-label="Clear and close search" title="Clear and close search">×</button></div>
         <div id="filter-panel" role="group" aria-label="Chat filters" hidden>${filterFields}<button id="reset-filters" disabled>Clear filters</button></div>
       </div>
       <div id="no-matches" role="status" hidden>No matching chats</div>
       <div id="chats" role="tree" tabindex="0" aria-label="Codex chats" aria-multiselectable="true"></div>
       <details id="usage" open><summary>Usage</summary><div id="meters"></div></details>
+      <dialog id="model-dialog" aria-labelledby="model-title">
+        <form id="model-form">
+          <h2 id="model-title">New chat defaults</h2>
+          <label>Model<select id="model-choice" required></select></label>
+          <label>Reasoning effort<select id="effort-choice" required></select></label>
+          <p id="model-message" role="status"></p>
+          <div class="model-actions"><button type="button" id="cancel-model">Close</button><button id="save-model" disabled>Save defaults</button></div>
+        </form>
+      </dialog>
       <dialog id="usage-dialog" aria-labelledby="usage-title">
         <header><h2 id="usage-title">Usage details</h2><button id="close-usage" aria-label="Close usage details" autofocus>×</button></header>
         <div id="usage-report"></div>
@@ -102,6 +130,10 @@ class SidebarView {
   }
 
   async handleAction(message) {
+    if (message.type === 'loadModels' || message.type === 'saveModel') return this.handleModels(message);
+    if (message.type === 'toolbar' && toolbarCommands.has(message.command)) {
+      return vscode.commands.executeCommand('workspaceChats.' + message.command);
+    }
     if (message.type === 'closeDetails') return this.model.closeDetails();
     if (message.type === 'refreshDetails' && this.model.details && !this.model.detailsBusy) return this.model.loadDetails();
     if (message.type === 'redeemReset') return this.model.redeemReset();
@@ -112,6 +144,41 @@ class SidebarView {
     } else if (message.type === 'move' && Array.isArray(message.ids) && typeof message.group === 'string') {
       await this.model.assignChats(message.ids, message.group);
     }
+  }
+
+  openModelDefaults() {
+    this.defaultsPending = !this.ready || !this.visible;
+    if (!this.defaultsPending) void this.view.webview.postMessage({ type: 'openModelDefaults' });
+  }
+
+  async handleModels(message) {
+    const view = this.view;
+    const reply = (data) => view?.webview.postMessage({ type: 'modelOptions', request: message.request, ...data });
+    try {
+      if (!this.model.scope.folders.length) throw new Error(this.model.scope.message);
+      if (message.type === 'loadModels') {
+        this.modelSelection = undefined;
+        this.modelRequest = message.request;
+        const client = this.model.backend();
+        const defaults = await client.modelDefaults();
+        if (view !== this.view || client.closed || this.modelRequest !== message.request) return;
+        const models = defaults.models.map((m) => ({ id: m.model, label: m.displayName || m.model,
+          defaultEffort: m.defaultReasoningEffort, efforts: m.supportedReasoningEfforts.map((e) => e.reasoningEffort) }));
+        for (const m of models) if (!m.efforts.length && m.defaultEffort) m.efforts.push(m.defaultEffort);
+        if (!models.length) throw new Error('Codex has no available models for this provider.');
+        this.modelSelection = { client, models, request: message.request, version: defaults.version };
+        return reply({ models, current: defaults.model || defaults.models.find((m) => m.isDefault)?.model, effort: defaults.effort });
+      }
+      const state = this.modelSelection;
+      const choice = state?.models.find((m) => m.id === message.model);
+      if (!state || state.client.closed || state.request !== message.request || !choice?.efforts.includes(message.effort)) {
+        throw new Error('Reopen the settings to load the available models and efforts.');
+      }
+      this.modelSelection = undefined;
+      const result = await state.client.saveModelDefaults(choice.id, message.effort, state.version);
+      return reply({ saved: true, message: result.overriddenMetadata ? 'Saved. A higher-priority configuration overrides these defaults.' :
+        'Saved ' + choice.label + ' · ' + message.effort + ' for new chats.' });
+    } catch (error) { return reply({ error: error.message }); }
   }
 
   publish(type, html, extra = {}) {

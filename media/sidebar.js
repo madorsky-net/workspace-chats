@@ -38,6 +38,17 @@ const searchBox = document.getElementById('search-box');
 const searchButton = document.getElementById('search-button');
 const filterPanel = document.getElementById('filter-panel');
 const filterButton = document.getElementById('filters-button');
+const moreTools = document.getElementById('more-tools');
+document.querySelector('.browse-tools').addEventListener('click', (event) => {
+  const button = event.target.closest('button[data-command]');
+  if (!button) return;
+  if (moreTools.contains(button)) moreTools.querySelector('summary').focus();
+  moreTools.open = false;
+  api.postMessage({ type: 'toolbar', command: button.dataset.command });
+});
+for (const type of ['focusin', 'pointerdown']) document.addEventListener(type, (event) => {
+  if (!moreTools.contains(event.target)) moreTools.open = false;
+});
 const resetFilters = document.getElementById('reset-filters');
 const checks = [...filterPanel.querySelectorAll('input')];
 const empty = document.getElementById('no-matches');
@@ -128,6 +139,7 @@ function updateCriteria() {
   save();
 }
 function showFilters(open) {
+  if (open) moreTools.open = false;
   filterPanel.hidden = !open;
   filterButton.setAttribute('aria-expanded', String(open));
   if (open) checks[0].focus();
@@ -162,8 +174,9 @@ query.onkeydown = (event) => {
   event.preventDefault();
 };
 document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && moreTools.open) { moreTools.open = false; moreTools.querySelector('summary').focus(); }
   if (event.key === 'Escape' && !filterPanel.hidden) { showFilters(false); filterButton.focus(); }
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f' && !dialog.open) { event.preventDefault(); openSearch(); }
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f' && !document.querySelector('dialog[open]')) { event.preventDefault(); openSearch(); }
 });
 document.addEventListener('pointerdown', (event) => {
   if (!filterPanel.contains(event.target) && !filterButton.contains(event.target)) showFilters(false);
@@ -340,6 +353,28 @@ window.addEventListener('pointerup', endMove);
 window.addEventListener('pointercancel', endMove);
 tree.addEventListener('lostpointercapture', endMove);
 const dialog = document.getElementById('usage-dialog');
+const modelDialog = document.getElementById('model-dialog');
+const modelChoice = document.getElementById('model-choice');
+const effortChoice = document.getElementById('effort-choice');
+const saveModel = document.getElementById('save-model');
+const modelMessage = document.getElementById('model-message');
+let modelRequest = 0, modelOptions;
+function updateEfforts() {
+  const model = modelOptions.models.find((m) => m.id === modelChoice.value);
+  effortChoice.replaceChildren(...model.efforts.map((value) => new Option(value, value)));
+  const preferred = model.id === modelOptions.current && model.efforts.includes(modelOptions.effort) ? modelOptions.effort : model.defaultEffort;
+  if (model.efforts.includes(preferred)) effortChoice.value = preferred;
+  saveModel.disabled = !effortChoice.value;
+}
+modelChoice.onchange = updateEfforts;
+document.getElementById('cancel-model').onclick = () => modelDialog.close();
+document.getElementById('model-form').onsubmit = (event) => {
+  event.preventDefault();
+  if (saveModel.disabled) return;
+  saveModel.disabled = modelChoice.disabled = effortChoice.disabled = true;
+  modelMessage.textContent = 'Saving…';
+  api.postMessage({ type: 'saveModel', request: modelRequest, model: modelChoice.value, effort: effortChoice.value });
+};
 document.getElementById('close-usage').onclick = () => dialog.close();
 document.getElementById('refresh-usage').onclick = () => api.postMessage({ type: 'refreshDetails' });
 dialog.addEventListener('close', () => api.postMessage({ type: 'closeDetails' }));
@@ -347,6 +382,26 @@ dialog.addEventListener('click', (event) => {
   if (event.target.id === 'redeem-reset') api.postMessage({ type: 'redeemReset' });
 });
 window.addEventListener('message', ({ data }) => {
+  if (data.type === 'openModelDefaults') {
+    modelChoice.replaceChildren(); effortChoice.replaceChildren();
+    saveModel.disabled = modelChoice.disabled = effortChoice.disabled = true;
+    modelMessage.textContent = 'Loading Codex models…';
+    if (!modelDialog.open) modelDialog.showModal();
+    api.postMessage({ type: 'loadModels', request: ++modelRequest });
+    return;
+  }
+  if (data.type === 'modelOptions') {
+    if (data.request !== modelRequest || !modelDialog.open) return;
+    if (data.error || data.saved) { modelMessage.textContent = data.error || data.message; return; }
+    modelOptions = data;
+    modelChoice.replaceChildren(...data.models.map((m) => new Option(m.label, m.id)));
+    if (data.models.some((m) => m.id === data.current)) modelChoice.value = data.current;
+    modelChoice.disabled = effortChoice.disabled = false;
+    updateEfforts();
+    modelMessage.textContent = 'Applies to new local chats across workspaces.';
+    modelChoice.focus();
+    return;
+  }
   if (data.type === 'focusSearch') { openSearch(); query.select(); return; }
   if (data.type === 'details') {
     if (!data.open) { if (dialog.open) dialog.close(); return; }
