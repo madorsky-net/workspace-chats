@@ -114,17 +114,4 @@ function usageRows(response) {
   });
 }
 
-function usageLine(rows, now = Date.now()) {
-  const windows = rows.filter((row) => Number.isFinite(row.percent));
-  if (!windows.length) return rows[0]?.label || 'Usage unavailable';
-  const summaries = windows.map((row) => row.label.replace(/ limit$/, '') + ' ' + row.percent + '%');
-  let line = summaries.join(' · ') + ' used';
-  if (windows.length === 1 && windows[0].resetAt) {
-    const remaining = resetCountdown(windows[0].resetAt, now);
-    line += ' · ' + (remaining === 'Reset due' ? 'reset due' : 'resets ' + remaining);
-  }
-  // Keep the percentages first and keep the native banner one line wide even in a narrow sidebar.
-  return line.replaceAll(' ', '\u00a0');
-}
-
-module.exports = { validId, pathKey, plain, workspaceChat, displayState, sessionStatus, sortChats, usageRows, usageLine, resetCountdown };
+module.exports = { validId, pathKey, plain, workspaceChat, displayState, sessionStatus, sortChats, usageRows, resetCountdown };
