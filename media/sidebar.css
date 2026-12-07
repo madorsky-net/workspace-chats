@@ -28,6 +28,12 @@ body { margin: 0; padding: 0; display: flex; flex-direction: column;
 [role=treeitem] img, .folder { flex: none; width: 16px; height: 16px }
 .label, .meta { overflow: hidden; text-overflow: ellipsis }
 .label { flex-shrink: 0; max-width: 100% }
+[data-kind=chat] .label { flex-shrink: 1; min-width: 0 }
+[data-kind=chat] .meta { flex-shrink: 0; max-width: 65% }
+@media (max-width: 420px) {
+  [role=treeitem][data-kind=chat] { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 0 6px; height: 36px; align-content: center }
+  [data-kind=chat] .meta { grid-column: 2; max-width: 100% }
+}
 .meta { color: var(--vscode-descriptionForeground); font-size: .92em }
 [role=treeitem] { overflow: hidden }
 .caret { width: 6px; height: 6px; border-right: 1px solid; border-bottom: 1px solid; transform: rotate(-45deg); margin: 0 2px }

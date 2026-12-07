@@ -1,11 +1,10 @@
 'use strict';
 
-const { usageRows, resetCountdown } = require('./catalog');
+const { usageRows, resetCountdown, compactTokens } = require('./catalog');
 const { escapeHtml: esc } = require('./usage');
 
 const dashboard = 'https://chatgpt.com/codex/settings/usage';
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
-const dailyTokens = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 const date = (ms) => new Date(ms).toLocaleString(undefined, {
   weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
 });
@@ -31,7 +30,7 @@ function calendarDay(ms) {
 function activityHtml(activity, rows, now) {
   const total = activity?.summary?.lifetimeTokens;
   const peak = activity?.summary?.peakDailyTokens;
-  const facts = [[total, 'Lifetime tokens', number], [peak, 'Peak tokens in a day', dailyTokens]].filter(([n]) => Number.isFinite(n));
+  const facts = [[total, 'Lifetime tokens', number], [peak, 'Peak tokens in a day', compactTokens]].filter(([n]) => Number.isFinite(n));
   const buckets = activity?.dailyUsageBuckets;
   if (!Array.isArray(buckets) && !facts.length) return '<p>Token activity is unavailable for this account.</p>';
   const today = calendarDay(now);
@@ -59,7 +58,7 @@ function activityHtml(activity, rows, now) {
     '<div class="activity-day"><time datetime="' + key + '">' + esc(label) + '</time>' +
     (count === undefined ? '<span class="empty-day" aria-hidden="true"></span><span aria-label="Unreported">—</span>' :
       '<progress max="' + max + '" value="' + count + '" aria-label="Tokens on ' + key + '" aria-valuetext="' + number.format(count) +
-      ' tokens"></progress><span title="' + number.format(count) + ' tokens">' + dailyTokens.format(count) + '</span>') +
+      ' tokens"></progress><span title="' + number.format(count) + ' tokens">' + compactTokens.format(count) + '</span>') +
     '</div>').join('') + '</div>' + (days.some((d) => d.count === undefined) ? '<p>— No count reported</p>' : '') : '';
   return chart +
     facts.map(([n, label, format]) => '<div class="usage-fact"><span>' + label + '</span><b title="' + number.format(n) + ' tokens">' + format.format(n) + '</b></div>').join('');
