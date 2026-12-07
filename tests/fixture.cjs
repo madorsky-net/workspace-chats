@@ -43,9 +43,15 @@ async function makeFixture(parent, official) {
         { type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: title }] } },
         { type: 'event_msg', payload: { type: 'task_complete', turn_id: turn, last_agent_message: 'Fixture completed.', completed_at: unix } },
       ];
+      const tokenCount = i === 0 ? 10532 : i === 2 ? 987654 : 0;
+      if (tokenCount) {
+        const usage = { input_tokens: tokenCount - 32, cached_input_tokens: 0, output_tokens: 32, reasoning_output_tokens: 0, total_tokens: tokenCount };
+        lines.splice(-1, 0, { type: 'event_msg', payload: { type: 'token_count', info: { total_token_usage: usage, last_token_usage: usage, model_context_window: null }, rate_limits: null } });
+      }
       fs.writeFileSync(file, lines.map((event) => JSON.stringify({ timestamp: stamp, ...event })).join('\n') + '\n');
       db.prepare('INSERT OR REPLACE INTO threads (id,rollout_path,created_at,updated_at,source,model_provider,cwd,title,sandbox_policy,approval_mode,has_user_event,first_user_message,preview,name,recency_at,recency_at_ms,created_at_ms,updated_at_ms) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
         .run(id, file, unix, unix, 'vscode', 'openai', cwd, title, '{"type":"read-only"}', 'never', 1, title, title, title, unix, +date, +date, +date);
+      if (tokenCount) db.prepare('UPDATE threads SET tokens_used=? WHERE id=?').run(tokenCount, id);
     }
     db.close();
     const actual = await client.list([folders[0]]);

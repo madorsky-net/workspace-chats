@@ -68,6 +68,25 @@ class Activity {
     return out;
   }
 
+  tokenTotals(chats) {
+    const totals = new Map();
+    const ids = chats.map((chat) => chat.id).filter(validId);
+    if (!this.home || !ids.length) return totals;
+    let db;
+    try {
+      const { DatabaseSync } = require('node:sqlite');
+      db = new DatabaseSync(path.join(this.home, 'state_5.sqlite'), { readOnly: true, allowExtension: false });
+      db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=100');
+      // Zero is the state index's default before any token count has been recorded.
+      const query = db.prepare('SELECT id, tokens_used FROM threads WHERE id IN (SELECT value FROM json_each(?)) AND tokens_used > 0');
+      for (const row of query.all(JSON.stringify(ids))) {
+        if (Number.isSafeInteger(row.tokens_used)) totals.set(row.id, row.tokens_used);
+      }
+    } catch { /* Missing or incompatible state index: the list can still show tab and turn status. */ }
+    finally { db?.close(); }
+    return totals;
+  }
+
   close() { if (this.db) this.db.close(); this.db = undefined; }
 }
 module.exports = { Activity };

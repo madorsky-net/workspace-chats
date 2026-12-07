@@ -251,6 +251,24 @@ test('editable topic text controls approved emoji, matching and optional fallbac
   assert.equal(prefixedTitle('Coverage', '', 'wrong line\n🌈 Coverage\n🧪 Coverage'), '🌈 Coverage');
 });
 
+test('thread token totals come only from listed IDs, including archives, and tolerate missing data', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'workspace-chat-tokens-'));
+  const activity = new Activity(dir);
+  try {
+    const chats = [{id: ids[0], archived: true}, {id: ids[1]}];
+    assert.equal(activity.tokenTotals(chats).size, 0);
+    const db = new DatabaseSync(path.join(dir, 'state_5.sqlite'));
+    try {
+      db.exec('CREATE TABLE threads(id TEXT PRIMARY KEY, tokens_used INTEGER DEFAULT 0)');
+      const insert = db.prepare('INSERT INTO threads VALUES(?,?)');
+      insert.run(ids[0], 10532); insert.run(ids[1], 0); insert.run(ids[2], 800000);
+      assert.deepEqual([...activity.tokenTotals(chats)], [[ids[0], 10532]]);
+      db.prepare('UPDATE threads SET tokens_used=? WHERE id=?').run(22500,ids[0]);
+      assert.equal(activity.tokenTotals(chats).get(ids[0]), 22500);
+    } finally { db.close(); }
+  } finally { activity.close(); fs.rmSync(dir, {recursive: true, force: true}); }
+});
+
 test('read-only activity lookup returns status and question presence only, scoped to supplied IDs', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'workspace-chats-test-'));
   const file = path.join(dir, 'thread_history_1.sqlite');
