@@ -3,6 +3,7 @@
 const api = acquireVsCodeApi();
 const tree = document.getElementById('chats');
 const usage = document.getElementById('usage');
+const preview = document.getElementById('drag-preview');
 const saved = api.getState() || {};
 const collapsed = new Set(saved.groups || []);
 const selected = new Set(saved.selected || []);
@@ -116,34 +117,62 @@ function destination(event) {
   const element = document.elementFromPoint(event.clientX, event.clientY);
   if (!element || !tree.contains(element)) return;
   const row = element.closest('[role=treeitem]');
-  const group = row?.dataset.kind === 'group' ? row.dataset.id : row?.dataset.group || ':ungrouped';
-  if (group !== ':archived') return { row, group };
+  const section = row?.closest('.chat-group') || (!row && tree.querySelector('[data-id=":ungrouped"]')?.closest('.chat-group'));
+  const header = section?.firstElementChild;
+  if (!header || header.dataset.id === ':archived' || gesture.origins?.every((group) => group === header.dataset.id)) return;
+  return { section, group: header.dataset.id, label: header.querySelector('.label').textContent };
+}
+function showDestination(point) {
+  const target = destination(point);
+  const last = tree.querySelector('.drop');
+  if (last !== target?.section) {
+    last?.classList.remove('drop');
+    target?.section.classList.add('drop');
+  }
+  preview.lastElementChild.textContent = target ? 'Move to ' + target.label : '';
+  const x = Math.max(4, Math.min(point.clientX + 12, innerWidth - preview.offsetWidth - 4));
+  const y = point.clientY + preview.offsetHeight + 12 <= innerHeight ? point.clientY + 12 : Math.max(4, point.clientY - preview.offsetHeight - 8);
+  preview.style.transform = 'translate(' + x + 'px,' + y + 'px)';
 }
 window.addEventListener('pointermove', (event) => {
   if (!gesture || gesture.pointer !== event.pointerId) return;
   if (!gesture.ids) {
     if (Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY) < 5) return;
-    gesture.ids = selected.has(gesture.id) ? rows().filter((r) => r.dataset.movable && selected.has(r.dataset.id)).map((r) => r.dataset.id) : [gesture.id];
+    const moving = rows().filter((r) => r.dataset.movable && (selected.has(gesture.id) ? selected.has(r.dataset.id) : r.dataset.id === gesture.id));
+    const source = moving.find((r) => r.dataset.id === gesture.id);
+    if (!source) { gesture = undefined; return; }
+    gesture.ids = moving.map((r) => r.dataset.id);
+    gesture.origins = moving.map((r) => r.dataset.group || ':ungrouped');
+    moving.forEach((r) => r.classList.add('moving'));
+    preview.firstElementChild.textContent = source.querySelector('.label').textContent + (moving.length > 1 ? ' (+' + (moving.length - 1) + ')' : '');
+    preview.hidden = false;
+    tree.classList.add('dragging');
     tree.setPointerCapture(event.pointerId);
   }
   event.preventDefault();
-  tree.querySelector('.drop')?.classList.remove('drop');
-  destination(event)?.row?.classList.add('drop');
   const box = tree.getBoundingClientRect();
   if (event.clientY < box.top + 16) tree.scrollTop -= 14;
   if (event.clientY > box.bottom - 16) tree.scrollTop += 14;
+  gesture.point = { clientX: event.clientX, clientY: event.clientY };
+  showDestination(gesture.point);
 });
 function endMove(event) {
   if (!gesture || gesture.pointer !== event.pointerId) return;
   const ids = gesture.ids;
+  const target = ids && event.type === 'pointerup' ? destination(event) : undefined;
   gesture = undefined;
+  preview.hidden = true;
+  tree.classList.remove('dragging');
+  tree.querySelectorAll('.moving').forEach((row) => row.classList.remove('moving'));
   tree.querySelector('.drop')?.classList.remove('drop');
   if (!ids) return;
   suppressClick = true;
   if (tree.hasPointerCapture(event.pointerId)) tree.releasePointerCapture(event.pointerId);
-  const target = destination(event);
-  if (event.type === 'pointerup' && target) api.postMessage({ type: 'move', ids, group: target.group });
+  if (target) api.postMessage({ type: 'move', ids, group: target.group });
 }
+function cancelMove() { if (gesture) endMove({ pointerId: gesture.pointer, type: 'cancel' }); }
+window.addEventListener('blur', cancelMove);
+window.addEventListener('keydown', (event) => { if (event.key === 'Escape' && gesture) cancelMove(); });
 window.addEventListener('pointerup', endMove);
 window.addEventListener('pointercancel', endMove);
 tree.addEventListener('lostpointercapture', endMove);
@@ -156,6 +185,10 @@ window.addEventListener('message', ({ data }) => {
     paint();
     if (heldFocus) tree.querySelector('[tabindex="0"]')?.focus({ preventScroll: true });
     tree.scrollTop = scroll;
+    if (gesture?.point) {
+      rows().filter((row) => gesture.ids.includes(row.dataset.id)).forEach((row) => row.classList.add('moving'));
+      showDestination(gesture.point);
+    }
   } else if (data.type === 'usage') {
     const meters = document.getElementById('meters');
     const heldLink = meters.contains(document.activeElement);
