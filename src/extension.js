@@ -315,18 +315,21 @@ class Sidebar {
   }
 
   async applyTitleEmoji(row) {
-    if (!vscode.workspace.getConfiguration('codexChats').get('autoTitleEmoji')) return;
+    const settings = vscode.workspace.getConfiguration('codexChats');
+    if (!settings.get('autoTitleEmoji')) return;
+    const rules = settings.get('titleEmojiRules');
     const original = row.savedName;
     const completed = this.rows.get(row.id)?.observation?.status === 'completed';
-    const title = prefixedTitle(original || (completed && row.previewTitle), row.topic);
+    const title = prefixedTitle(original || (completed && row.previewTitle), row.topic, rules);
     if (!title || title === original) return;
     if (this.naming.has(row.id)) return this.naming.get(row.id).catch(() => {});
     const epoch = this.epoch;
     const naming = this.naming;
     const task = (async () => {
       const current = await this.member(row.id, false);
+      const latest = vscode.workspace.getConfiguration('codexChats');
       if (epoch !== this.epoch || !current || current.savedName !== original || !original && current.previewTitle !== row.previewTitle ||
-          !vscode.workspace.getConfiguration('codexChats').get('autoTitleEmoji')) return;
+          !latest.get('autoTitleEmoji') || latest.get('titleEmojiRules') !== rules) return;
       await this.backend().rename(row.id, title);
       const visible = this.rows.get(row.id);
       if (epoch === this.epoch && visible?.savedName === original) {
