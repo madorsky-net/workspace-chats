@@ -311,6 +311,7 @@ class Sidebar {
     const listed = [...active, ...archived];
     const totals = this.activity.tokenTotals(listed);
     for (const row of listed) {
+      row.externalWriter = this.rows.get(row.id)?.externalWriter;
       row.tokens = totals.get(row.id);
       row.observation = observations.get(row.id);
       row.display = displayState(row, row.observation, this.preferences.seen[row.id]);
@@ -337,6 +338,17 @@ class Sidebar {
     this.chatNotice = active.length || showArchive || this.preferences.groups.length ? undefined : 'No Codex chats in this workspace yet.';
     this.tree.event.fire();
     void this.recordActive();
+    const writers = await this.activity.externalWriters(active, this.openIds);
+    if (epoch !== this.epoch || rows !== this.rows) return;
+    let locksChanged = false;
+    for (const row of active) {
+      const owner = writers[row.id];
+      if (owner?.pid !== row.externalWriter?.pid || owner?.name !== row.externalWriter?.name) {
+        row.externalWriter = owner;
+        locksChanged = true;
+      }
+    }
+    if (locksChanged) this.tree.event.fire();
   }
 
   async save() {

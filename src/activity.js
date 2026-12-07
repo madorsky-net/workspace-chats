@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { validId } = require('./catalog');
+const { LockOwners } = require('./lockOwners');
 
 // Each IDE window owns its live app-server. Read only the fields needed for
 // other windows, and only for IDs already returned by the account + folder query.
@@ -11,6 +12,7 @@ class Activity {
   constructor(home = process.env.CODEX_HOME || path.join(os.homedir(), '.codex')) {
     this.home = path.isAbsolute(home) ? home : undefined;
     this.retryAt = 0;
+    this.lockOwners = new LockOwners();
   }
 
   connect() {
@@ -46,6 +48,16 @@ class Activity {
       if (err.code === 'EBUSY') return 'present';
       return 'unknown';
     }
+  }
+
+  async externalWriters(chats, openIds) {
+    if (process.platform !== 'win32' || !this.home) return {};
+    const ids = chats.map(chat => chat.id).filter(id => validId(id) && openIds.has(id) && this.writer(id) === 'present');
+    const owners = await this.lockOwners.query(path.join(this.home, 'thread-writer-locks'), ids);
+    for (const id of Object.keys(owners)) {
+      if (this.writer(id) !== 'present') delete owners[id];
+    }
+    return owners;
   }
 
   get(chats) {
@@ -87,6 +99,6 @@ class Activity {
     return totals;
   }
 
-  close() { if (this.db) this.db.close(); this.db = undefined; }
+  close() { this.lockOwners.close(); if (this.db) this.db.close(); this.db = undefined; }
 }
 module.exports = { Activity };
