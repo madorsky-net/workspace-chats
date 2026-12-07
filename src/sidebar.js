@@ -245,12 +245,18 @@ class SidebarView {
       const context = esc(JSON.stringify({ webviewSection: item.contextValue, id: node.id, preventDefaultContextMenuItems: true }));
       const icon = isGroup ? '<span class="caret"></span><svg class="folder" aria-hidden="true" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" d="M1.5 4h5l1.3 1.5h6.7v7.7h-13z"/></svg>' :
         '<img width="16" height="16" alt="" src="' + esc(item.iconPath.toString(true)) + '">';
+      const writer = chat && this.model.openIds.has(node.id) && chat.externalWriter;
+      const lockText = writer ? 'Locked by another process (' + writer.name + ', PID ' + writer.pid + ').' : '';
+      let title = '<span class="label">' + esc(item.label) + '</span>';
+      if (writer) title = '<span class="locked-title">' + title + '<span class="chat-lock" title="' + esc(lockText) +
+        '" aria-hidden="true"><svg viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="7.5" rx="1.5"/>' +
+        '<path d="M5 7V5a3 3 0 0 1 6 0v2M8 10v1.5"/></svg></span></span>';
       const row = '<div role="treeitem" tabindex="-1" aria-selected="false" aria-level="' + (group ? 2 : 1) +
         '" data-kind="' + node.kind + '" data-id="' + id + '" data-group="' + esc(group) +
         '"' + facets + ' data-vscode-context="' + context + '" title="' + esc(item.tooltip || item.label) +
-        '" aria-label="' + esc(item.accessibilityInformation?.label || item.label) + '"' +
+        '" aria-label="' + esc([item.accessibilityInformation?.label || item.label, lockText].filter(Boolean).join(', ')) + '"' +
         (isGroup ? ' aria-expanded="true"' : item.contextValue !== 'archivedChat' ? ' data-movable="true"' : '') +
-        '>' + icon + '<span class="label">' + esc(item.label) + '</span><span class="meta">' +
+        '>' + icon + title + '<span class="meta">' +
         esc(item.description) + '</span>' + (chat && !chat.archived ? rowActions : '') + '</div>';
       return isGroup ? '<div class="chat-group" role="presentation">' + row + '<div role="group">' +
         tree.getChildren(node).map((child) => render(child, node.id)).join('') + '</div></div>' : row;

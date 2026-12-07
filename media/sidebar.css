@@ -77,6 +77,9 @@ body { margin: 0; padding: 0; display: flex; flex-direction: column;
 .label, .meta { overflow: hidden; text-overflow: ellipsis }
 .label { flex-shrink: 0; max-width: 100% }
 [data-kind=chat] .label { flex-shrink: 1; min-width: 0 }
+.locked-title { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden }
+.chat-lock { display: inline-flex; flex: none; color: var(--vscode-descriptionForeground) }
+.chat-lock svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round }
 [data-kind=chat] .meta { flex-shrink: 0; max-width: 65% }
 [data-movable] { position: relative }
 .row-actions { display: none; position: absolute; right: 5px; top: 50%; transform: translateY(-50%); gap: 1px }

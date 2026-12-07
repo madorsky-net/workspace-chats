@@ -64,6 +64,12 @@ Select the funnel to filter by status and by open or closed tabs. **Active** inc
 
 ## Read chat status
 
+On Windows, a small gray padlock after an open chat’s title means another process holds its write lock. Hover over the padlock for the executable name and process ID. Closing the chat in the other app releases it when that app lets go of the lock. The sidebar updates on refresh. If Windows cannot confirm an external owner, the sidebar omits the badge.
+
+![An open demo chat with a gray padlock immediately after its title](docs/screenshots/v0.15.0/locked-chat.png)
+
+**Figure: The padlock after “Review the demo toolbar” identifies the chat held by another writer.**
+
 Hover over a chat for turn details, or choose **… → Chat status key**. The default markers follow the Claude Code Sessions **New Look**, checked against version 2.1.337.
 
 ![Chat Status Key displaying each dot, ring and empty marker](docs/screenshots/v0.8.0/status-key.png)
@@ -125,6 +131,8 @@ Rules match words in the title and short opening preview locally. Earlier lines 
 **Figure: Workspace rules give one project its own topic emojis while other projects inherit the user defaults.**
 
 ## Runtime and data access
+
+To identify an external writer on Windows, a bundled PowerShell helper queries Windows Restart Manager for the open chat’s lock file and checks the holder’s process ancestry. This lookup is read-only. The sidebar keeps the resulting name and PID in memory.
 
 Codex Chats uses VS Code’s webview and editor APIs, Node built-ins and the Codex executable bundled with OpenAI’s extension. It has no npm runtime dependencies, telemetry or hosted assets. The sidebar sends no prompts and runs no workspace scripts. The bundled Codex process uses your existing local sign-in and can contact OpenAI for account data.
 
