@@ -7,6 +7,12 @@ const { escapeHtml: esc, usageHtml } = require('./usage');
 const { detailsHtml, dashboard } = require('./usageDetails');
 const { sortChats } = require('./catalog');
 
+const rowActions = '<span class="row-actions" title="">' + [
+  ['rename', 'Rename session', '<path d="m2 10.7-.6 3.9 3.9-.7 8-8a1.5 1.5 0 0 0-3-3zM9.3 3.7l3 3"/>'],
+  ['archive', 'Archive session', '<path d="M1.5 2.5h13v3h-13zM3 5.5v7.8h10V5.5M6.3 8h3.4"/>'],
+].map(([action, label, path]) => '<button type="button" data-action="' + action + '" aria-label="' + label +
+  '"><svg viewBox="0 0 16 16" aria-hidden="true">' + path + '</svg></button>').join('') + '</span>';
+
 const filters = [
   ['', [['active', 'Active']]],
   ['Status', [['waiting', 'Needs input'], ['working', 'Working'], ['completed', 'Completed']]],
@@ -85,6 +91,7 @@ class SidebarView {
         <div class="usage-actions"><a href="${dashboard}">Open usage online ↗</a><button id="refresh-usage">Refresh</button></div>
       </dialog>
       <div id="drag-preview" hidden aria-hidden="true"><strong></strong><span></span></div>
+      <div id="action-tip" role="tooltip" hidden></div>
       <script nonce="${nonce}" src="${asset('sidebar.js')}"></script></body></html>`;
     void this.model.refresh();
   }
@@ -98,7 +105,9 @@ class SidebarView {
     if (message.type === 'closeDetails') return this.model.closeDetails();
     if (message.type === 'refreshDetails' && this.model.details && !this.model.detailsBusy) return this.model.loadDetails();
     if (message.type === 'redeemReset') return this.model.redeemReset();
-    if (message.type === 'open' && this.model.rows.has(message.id)) {
+    if ((message.type === 'rename' || message.type === 'archive') && this.model.rows.get(message.id)?.archived === false) {
+      await vscode.commands.executeCommand('workspaceChats.' + message.type, { id: message.id });
+    } else if (message.type === 'open' && this.model.rows.has(message.id)) {
       await vscode.commands.executeCommand('workspaceChats.open', { id: message.id });
     } else if (message.type === 'move' && Array.isArray(message.ids) && typeof message.group === 'string') {
       await this.model.assignChats(message.ids, message.group);
@@ -160,7 +169,7 @@ class SidebarView {
         '" aria-label="' + esc(item.accessibilityInformation?.label || item.label) + '"' +
         (isGroup ? ' aria-expanded="true"' : item.contextValue !== 'archivedChat' ? ' data-movable="true"' : '') +
         '>' + icon + '<span class="label">' + esc(item.label) + '</span><span class="meta">' +
-        esc(item.description) + '</span></div>';
+        esc(item.description) + '</span>' + (chat && !chat.archived ? rowActions : '') + '</div>';
       return isGroup ? '<div class="chat-group" role="presentation">' + row + '<div role="group">' +
         tree.getChildren(node).map((child) => render(child, node.id)).join('') + '</div></div>' : row;
     };

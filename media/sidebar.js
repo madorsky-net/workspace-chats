@@ -2,6 +2,34 @@
 
 const api = acquireVsCodeApi();
 const tree = document.getElementById('chats');
+const actionTip = document.getElementById('action-tip');
+let tipTimer;
+function hideActionTip() {
+  clearTimeout(tipTimer);
+  actionTip.hidden = true;
+}
+function showActionTip(event) {
+  const button = event.target.closest('[data-action]');
+  if (!button || button.contains(event.relatedTarget)) return;
+  hideActionTip();
+  tipTimer = setTimeout(() => {
+    if (!button.isConnected || !button.matches(':hover,:focus-visible')) return;
+    const rect = button.getBoundingClientRect();
+    actionTip.textContent = button.getAttribute('aria-label');
+    actionTip.hidden = false;
+    actionTip.style.left = Math.max(3, Math.min(rect.right - actionTip.offsetWidth, innerWidth - actionTip.offsetWidth - 3)) + 'px';
+    const below = rect.bottom + 5;
+    actionTip.style.top = (below + actionTip.offsetHeight <= innerHeight ? below : Math.max(0, rect.top - actionTip.offsetHeight - 5)) + 'px';
+  }, 350);
+}
+tree.addEventListener('pointerover', showActionTip);
+tree.addEventListener('focusin', showActionTip);
+for (const type of ['pointerout', 'focusout']) tree.addEventListener(type, (event) => {
+  const button = event.target.closest('[data-action]');
+  if (button && !button.contains(event.relatedTarget)) hideActionTip();
+});
+tree.addEventListener('scroll', hideActionTip);
+window.addEventListener('blur', hideActionTip);
 const usage = document.getElementById('usage');
 const preview = document.getElementById('drag-preview');
 const saved = api.getState() || {};
@@ -48,6 +76,7 @@ function highlight(label, pattern) {
 }
 
 function renderList() {
+  hideActionTip();
   tree.innerHTML = listHtml;
   const text = query.value.trim();
   const folded = text.toLowerCase();
@@ -193,6 +222,12 @@ tree.addEventListener('click', (event) => {
   if (suppressClick) { suppressClick = false; return; }
   const row = event.target.closest('[role=treeitem]');
   if (!row) return;
+  const action = event.target.closest('button[data-action]');
+  if (action) {
+    hideActionTip();
+    if (event.detail < 2) api.postMessage({ type: action.dataset.action, id: row.dataset.id });
+    return;
+  }
   select(row, event);
   if (!event.ctrlKey && !event.metaKey && !event.shiftKey) activate(row);
 });
@@ -204,6 +239,10 @@ tree.addEventListener('keydown', (event) => {
   const list = visibleRows();
   const row = event.target.closest('[role=treeitem]') || list[0];
   if (!row) return;
+  if (event.target.closest('button[data-action]')) {
+    if (event.key === 'Escape') { hideActionTip(); focus(row); }
+    return;
+  }
   const index = list.indexOf(row);
   let next;
   switch (event.key) {
@@ -232,6 +271,7 @@ tree.addEventListener('keydown', (event) => {
 // Keep moves inside the sidebar. Electron can take ownership of native HTML drags.
 tree.addEventListener('pointerdown', (event) => {
   suppressClick = false;
+  if (event.target.closest('[data-action]')) return;
   const row = event.target.closest('[data-movable]');
   if (!row || query.value.trim() || event.button !== 0 || event.pointerType === 'touch') return;
   gesture = { pointer: event.pointerId, startX: event.clientX, startY: event.clientY, id: row.dataset.id };
@@ -317,11 +357,17 @@ window.addEventListener('message', ({ data }) => {
   }
   if (data.type === 'chats') {
     const heldFocus = tree.contains(document.activeElement);
+    const action = document.activeElement?.dataset.action;
+    if (action) focusId = document.activeElement.closest('[data-id]').dataset.id;
     const scroll = tree.childElementCount ? tree.scrollTop : saved.scroll || 0;
     listHtml = data.html;
     tree.setAttribute('aria-label', data.title);
     renderList();
-    if (heldFocus) tree.querySelector('[tabindex="0"]')?.focus({ preventScroll: true });
+    if (heldFocus) {
+      const row = tree.querySelector('[tabindex="0"]');
+      row?.focus({ preventScroll: true });
+      if (action && row?.dataset.id === focusId) row.querySelector('[data-action="' + action + '"]')?.focus({ preventScroll: true });
+    }
     tree.scrollTop = scroll;
     if (gesture?.point) {
       rows().filter((row) => gesture.ids.includes(row.dataset.id)).forEach((row) => row.classList.add('moving'));
