@@ -1,0 +1,180 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vscode = require('vscode');
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+
+exports.run = async function () {
+  const fixture = JSON.parse(fs.readFileSync(process.env.WORKSPACE_CHATS_TEST_FIXTURE, 'utf8'));
+  const report = { vscode: vscode.version, checks: [] };
+  const save = () => fs.writeFileSync(path.join(fixture.dir, 'host-result.json'), JSON.stringify(report, null, 2));
+  const pass = (label) => { report.checks.push(label); save(); };
+  const command = (name, ...args) => vscode.commands.executeCommand('workspaceChats.' + name, ...args);
+  const wait = async (fn, label) => {
+    for (let i = 0; i < 120; i++) { if (await fn()) return; await pause(100); }
+    throw new Error(label);
+  };
+  try {
+    const official = vscode.extensions.getExtension('openai.chatgpt');
+    const candidate = vscode.extensions.getExtension('local-workspace-tools.workspace-chats');
+    assert.ok(official && candidate, 'Both packaged extensions are registered');
+    assert.equal(path.dirname(candidate.extensionPath).toLowerCase(), path.join(fixture.dir, 'extensions').toLowerCase());
+    assert.equal(process.env.CODEX_HOME, fixture.home);
+    report.codex = official.packageJSON.version;
+    pass('Installed VSIX discovered in isolated extension directory');
+    // Observe the actual registered tree model while all commands use real VS Code and Codex.
+    const { Sidebar } = require(path.join(candidate.extensionPath, 'src/extension.js'));
+    await candidate.activate();
+    const modules = Object.values(require.cache).filter((m) => m.filename.toLowerCase().endsWith(('workspace-chats-' + candidate.packageJSON.version) + path.sep + 'src' + path.sep + 'extension.js'));
+    // VS Code and the test runner can cache the same module under different Windows drive casing.
+    assert.ok(require(path.join(candidate.extensionPath, 'src/extension.js')).workspaceScope().folders.length);
+    save();
+    let sidebar;
+    for (const proto of new Set([Sidebar.prototype, ...modules.map((m) => m.exports.Sidebar.prototype)])) {
+      const refresh = proto.refresh;
+      proto.refresh = function (...args) { sidebar = this; return refresh.apply(this, args); };
+    }
+    await vscode.commands.executeCommand('workspaceChats.sessions.focus');
+    await command('refresh');
+    assert.equal(typeof process.getBuiltinModule('node:sqlite')?.DatabaseSync, 'function');
+    await wait(() => sidebar?.rows.size === 2, 'Expected exactly two chats from the open fixture workspace');
+    assert.deepEqual([...sidebar.rows.keys()].sort(), fixture.ids.slice(0, 2).sort());
+    assert.equal(sidebar.sessions.title, '2 chats');
+    pass('Real folder-scoped history omitted the neighboring project');
+    // Publish a receipt only in the disposable fixture as if a result just finished.
+    assert.equal(path.resolve(fixture.home), path.resolve(fixture.dir, 'codex-home'));
+    const { DatabaseSync } = require('node:sqlite');
+    const { randomUUID } = require('node:crypto');
+    const sampleDb = new DatabaseSync(path.join(fixture.home, 'state_5.sqlite'));
+    try {
+      for (const id of fixture.ids.slice(0, 2)) {
+        const file = sampleDb.prepare('SELECT rollout_path FROM threads WHERE id=?').get(id).rollout_path;
+        assert.ok(path.resolve(file).startsWith(path.resolve(fixture.home) + path.sep));
+        const events = fs.readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+        const turn = events.find((e) => e.payload?.type === 'task_complete').payload.turn_id;
+        sampleDb.prepare('INSERT OR REPLACE INTO thread_read_receipts (thread_id,first_unread_turn,revision,last_published_turn) VALUES (?,?,?,?)')
+          .run(id, turn, randomUUID(), turn);
+      }
+      await command('refresh');
+      assert.equal(sidebar.rows.get(fixture.ids[0]).display, 'unseen');
+    } finally { sampleDb.close(); }
+    const viewList = candidate.packageJSON.contributes.views['workspace-chats'];
+    assert.deepEqual(viewList.map((v) => v.id), ['workspaceChats.limitsTop', 'workspaceChats.sessions', 'workspaceChats.limits']);
+    await vscode.commands.executeCommand('workspaceChats.limits.focus');
+    const footer = () => sidebar.usageViews.get('workspaceChats.limits');
+    await wait(() => footer()?.visible, 'Usage footer must be visible');
+    const reset = Math.floor(Date.now() / 1000) + 7200;
+    sidebar.applyUsage({ rateLimits: { primary: { windowDurationMins: 10080, usedPercent: 31, resetsAt: reset } } });
+    assert.match(footer().webview.html, /<progress max="100" value="31"/);
+    assert.match(footer().webview.html, /in [12]h/);
+    assert.ok(!sidebar.sessions.message);
+    sidebar.applyUsage({ rateLimits: { primary: { windowDurationMins: 300, usedPercent: 14 }, secondary: { windowDurationMins: 10080, usedPercent: 31 } } });
+    assert.equal((footer().webview.html.match(/<progress /g) || []).length, 2);
+    const setting = vscode.workspace.getConfiguration('codexChats');
+    await setting.update('usagePosition', 'top', vscode.ConfigurationTarget.Global);
+    await vscode.commands.executeCommand('workspaceChats.limitsTop.focus');
+    await wait(() => sidebar.usageViews.get('workspaceChats.limitsTop')?.visible && !footer()?.visible, 'Only the top Usage view should be visible');
+    await setting.update('usagePosition', 'bottom', vscode.ConfigurationTarget.Global);
+    await vscode.commands.executeCommand('workspaceChats.limits.focus');
+    await wait(() => footer()?.visible && !sidebar.usageViews.get('workspaceChats.limitsTop')?.visible, 'Only the bottom Usage view should be visible');
+    assert.equal(candidate.packageJSON.displayName, 'Codex Chats');
+    await sidebar.backend().accountLabel();
+    pass('Usage Position switched between top and bottom in VS Code, and the packaged account-label request succeeded');
+    assert.equal(sidebar.tree.getChildren().length, 2);
+    const item = sidebar.tree.getTreeItem({ kind: 'chat', id: fixture.ids[0] });
+    assert.equal(item.iconPath, sidebar.icons.unread);
+    assert.match(item.tooltip, /reply you haven’t read/);
+    const commands = await vscode.commands.getCommands(true);
+    assert.ok(commands.includes('workspaceChats.usageDetails') && commands.includes('workspaceChats.statusKey'));
+    pass('Usage footer shows one or two real progress bars and leaves the chat tree free of usage text');
+    pass('The unread reply icon has a plain-language tooltip and the status key is available');
+    const tabs = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => t.input?.viewType === 'chatgpt.conversationEditor');
+    await command('new');
+    await command('new');
+    await wait(() => tabs().filter((t) => t.input.uri.path === '/extension/panel/new').length === 2, 'Two different Codex draft tabs must be open');
+    const drafts = tabs().filter((t) => t.input.uri.path === '/extension/panel/new');
+    assert.notEqual(drafts[0].input.uri.toString(), drafts[1].input.uri.toString());
+    assert.ok(drafts.every((t) => !t.isPreview));
+    pass('Two new chats opened two distinct permanent official Codex editor tabs');
+    await command('open', { id: fixture.ids[0] });
+    const savedReceipt = async (id) => (await sidebar.backend().list(fixture.folders.slice(0, 1), false, id))[0].receipt;
+    await wait(async () => !(await savedReceipt(fixture.ids[0])).firstUnread, 'Opening the selected chat should acknowledge its saved result');
+    assert.equal((await savedReceipt(fixture.ids[1])).firstUnread.type, 'turn');
+    await command('markUnread', { id: fixture.ids[0] });
+    await command('refresh');
+    assert.equal((await savedReceipt(fixture.ids[0])).firstUnread.type, 'threadStart');
+    const marked = sidebar.tree.getTreeItem({ kind: 'chat', id: fixture.ids[0] });
+    assert.equal(marked.iconPath, sidebar.icons.unread);
+    assert.match(marked.tooltip, /Open in this window/);
+    pass('Opening a chat acknowledged its durable receipt, preserved the background receipt and respected a manual unread mark');
+    await command('open', { id: fixture.ids[1] });
+    await command('open', { id: fixture.ids[0] });
+    await wait(async () => !(await savedReceipt(fixture.ids[0])).firstUnread, 'Revisiting a manually marked chat should clear its unread state');
+    const route = (id) => '/local/' + id;
+    await wait(() => vscode.window.tabGroups.activeTabGroup.activeTab?.input?.uri?.path === route(fixture.ids[0]), 'Existing chat should regain focus');
+    assert.equal(tabs().filter((t) => t.input.uri.path === route(fixture.ids[0])).length, 1);
+    assert.ok(tabs().some((t) => t.input.uri.path === route(fixture.ids[1]) && !t.isPreview));
+    const before = tabs().length;
+    await command('open', { id: fixture.ids[2] });
+    await command('archive', { id: fixture.ids[2] });
+    assert.equal(tabs().length, before);
+    assert.ok((await sidebar.backend().list([fixture.folders[1]])).some((r) => r.id === fixture.ids[2]));
+    pass('Existing chats opened in separate permanent tabs, refocused without duplication and rejected a foreign chat');
+    await command('pin', { id: fixture.ids[0] });
+    assert.ok(sidebar.preferences.pins.includes(fixture.ids[0]));
+    assert.equal(sidebar.tree.getTreeItem({ kind: 'chat', id: fixture.ids[0] }).contextValue, 'pinnedChat');
+    await command('unpin', { id: fixture.ids[0] });
+    assert.ok(!sidebar.preferences.pins.includes(fixture.ids[0]));
+    pass('Workspace pins persisted and updated native tree actions');
+    const group = { id: 'fixture-group', label: 'Sample group' };
+    sidebar.preferences.groups.push(group);
+    const transfer = new vscode.DataTransfer();
+    sidebar.tree.handleDrag([{kind: 'chat', id: fixture.ids[0]}], transfer);
+    await sidebar.tree.handleDrop({kind: 'group', id: group.id}, transfer, {isCancellationRequested: false});
+    assert.equal(sidebar.preferences.assignments[fixture.ids[0]], group.id);
+    await sidebar.save();
+    assert.equal(sidebar.context.workspaceState.get('workspaceChats.organizer.v1').groups[0].label, group.label);
+    const groupNode = sidebar.tree.getChildren().find((n) => n.id === group.id);
+    assert.deepEqual(sidebar.tree.getChildren(groupNode).map((n) => n.id), [fixture.ids[0]]);
+    await command('removeGroup', { id: group.id });
+    assert.ok(sidebar.rows.has(fixture.ids[0]));
+    pass('Native tree grouped the selected chat and saved its group in isolated workspace storage');
+    await command('markUnread', {id: fixture.ids[0]});
+    assert.equal(sidebar.rows.get(fixture.ids[0]).receipt.firstUnread.type, 'threadStart');
+    await command('markRead', {id: fixture.ids[0]});
+    assert.ok(!sidebar.rows.get(fixture.ids[0]).receipt.firstUnread);
+    await sidebar.backend().rename(fixture.ids[1], 'Renamed fixture chat');
+    await sidebar.reloadAfterChange();
+    assert.equal(sidebar.rows.get(fixture.ids[1]).title, 'Renamed fixture chat');
+    await command('reopen', {id: fixture.ids[1]});
+    await wait(() => vscode.window.tabGroups.activeTabGroup.activeTab?.input?.uri?.path === route(fixture.ids[1]), 'Recovery should reopen the same thread');
+    pass('Drag and drop, persisted Codex rename, and reopen worked on synthetic threads');
+    const closeTab = tabs().find((t) => t.input.uri.path === route(fixture.ids[1]));
+    await vscode.window.tabGroups.close(closeTab);
+    await wait(() => !sidebar.openIds.has(fixture.ids[1]) && sidebar.openIds.has(fixture.ids[0]), 'Tab close should update membership immediately');
+    const closedItem = sidebar.tree.getTreeItem({ kind: 'chat', id: fixture.ids[1] });
+    assert.equal(closedItem.iconPath, sidebar.icons.closed);
+    assert.match(closedItem.tooltip, /Closed in this window/);
+    assert.equal(sidebar.tree.getTreeItem({ kind: 'chat', id: fixture.ids[0] }).iconPath, sidebar.icons.open);
+    pass('Closing one actual Codex tab removed its idle dot, keeping the other open tab’s gray dot');
+    await command('archive', { id: fixture.ids[1] });
+    await wait(() => !sidebar.rows.has(fixture.ids[1]), 'Synthetic chat should disappear after archive');
+    await command('showArchive');
+    assert.equal(sidebar.rows.get(fixture.ids[1])?.display, 'archived');
+    assert.ok(sidebar.tree.getChildren().some((g) => g.id === ':archived'));
+    await command('restore', { id: fixture.ids[1] });
+    assert.equal(sidebar.rows.get(fixture.ids[1])?.archived, false);
+    pass('Official archive and restore round-tripped a disposable chat');
+    const scopes = await sidebar.backend().list(fixture.folders);
+    assert.deepEqual(scopes.map((r) => r.id).sort(), fixture.ids.slice().sort());
+    pass('Multi-root query returned both open roots');
+    report.passed = true;
+    save();
+  } catch (e) {
+    report.error = String(e?.stack || e);
+    save();
+    throw e;
+  }
+};
