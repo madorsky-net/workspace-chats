@@ -3,7 +3,7 @@
 const vscode = require('vscode');
 const { randomUUID } = require('node:crypto');
 const { Codex } = require('./rpc');
-const { usageHtml } = require('./usage');
+const { SidebarView } = require('./sidebar');
 const { Activity } = require('./activity');
 const { validId, plain, displayState, usageRows, resetCountdown, sessionStatus, sortChats } = require('./catalog');
 const { editorType, ChatTree, openEditor, activeChat, openChatIds, newUri, sessionUri } = require('./views');
@@ -35,18 +35,9 @@ class Sidebar {
     this.activity = new Activity();
     this.fallback = new Map();
     this.usageRows = [];
-    this.usageViews = new Map();
     this.reading = new Map();
-    this.sessions = vscode.window.createTreeView('workspaceChats.sessions', {
-      treeDataProvider: this.tree, dragAndDropController: this.tree, canSelectMany: true,
-    });
-    const refreshVisible = () => {
-      if (this.sessions.visible) void this.refresh();
-      else if ([...this.usageViews.values()].some((view) => view.visible) && this.scope.folders.length) {
-        this.renderUsage();
-        void this.refreshUsage(false);
-      }
-    };
+    this.sessions = new SidebarView(this, context.extensionUri);
+    const refreshVisible = () => { if (this.sessions.visible) void this.refresh(); };
     const syncTab = () => {
       const ids = openChatIds(vscode.window.tabGroups.all);
       if (ids.size !== this.openIds.size || [...ids].some((id) => !this.openIds.has(id))) {
@@ -57,21 +48,13 @@ class Sidebar {
     };
     const syncLook = () => { this.icons = loadMarkers(); this.tree.event.fire(); };
     this.disposables = [
-      ...['workspaceChats.limitsTop', 'workspaceChats.limits'].map((id) => vscode.window.registerWebviewViewProvider(id, {
-        resolveWebviewView: (view) => {
-          this.usageViews.set(id, view);
-          view.webview.options = { enableScripts: false, localResourceRoots: [], enableCommandUris: ['workspaceChats.usageDetails'] };
-          view.onDidDispose(() => { if (this.usageViews.get(id) === view) this.usageViews.delete(id); });
-          view.onDidChangeVisibility(() => { this.renderUsage(); refreshVisible(); });
-          this.renderUsage();
-          refreshVisible();
-        },
-      })),
-      this.sessions.onDidChangeVisibility(refreshVisible),
+      vscode.window.registerWebviewViewProvider('workspaceChats.sessions', this.sessions),
+      this.tree.onDidChangeTreeData(() => this.sessions.renderChats()),
       vscode.workspace.onDidChangeWorkspaceFolders(() => this.changeScope()),
       vscode.workspace.onDidGrantWorkspaceTrust(() => this.changeScope()),
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (e.affectsConfiguration('chatgpt.runCodexInWindowsSubsystemForLinux')) this.changeScope();
+        if (e.affectsConfiguration('codexChats.usagePosition')) this.renderUsage();
         if (e.affectsConfiguration('claudeCode.newLook')) syncLook();
       }),
       vscode.window.onDidChangeActiveColorTheme(syncLook),
@@ -133,13 +116,7 @@ class Sidebar {
   }
 
   renderUsage() {
-    if (!this.usageViews.size) return;
-    const rows = this.scope.folders.length ? this.usageRows : [{ label: this.scope.message }];
-    for (const [id, view] of this.usageViews) {
-      if (!view.visible) continue;
-      const html = usageHtml(rows, this.accountLabel, this.scope.folders.length > 0, Date.now(), id === 'workspaceChats.limitsTop');
-      if (view.webview.html !== html) view.webview.html = html;
-    }
+    this.sessions.renderUsage();
   }
 
   async usageDetails() {

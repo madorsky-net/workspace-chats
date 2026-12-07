@@ -1,0 +1,105 @@
+'use strict';
+
+const vscode = require('vscode');
+const { randomBytes } = require('node:crypto');
+const { escapeHtml: esc, usageHtml } = require('./usage');
+
+class SidebarView {
+  constructor(model, extensionUri) {
+    this.model = model;
+    this.media = vscode.Uri.joinPath(extensionUri, 'media');
+    this.title = 'Codex Chats';
+  }
+
+  set title(value) { this.countTitle = value; if (this.view) this.view.title = value; }
+  get title() { return this.countTitle; }
+  get visible() { return !!this.view?.visible; }
+
+  resolveWebviewView(view) {
+    this.view = view;
+    view.title = this.title;
+    this.ready = false;
+    const web = view.webview;
+    web.options = { enableScripts: true, localResourceRoots: [this.media], enableCommandUris: ['workspaceChats.usageDetails'] };
+    const listeners = [
+      web.onDidReceiveMessage((message) => {
+        if (view !== this.view || !message) return;
+        if (message.type === 'ready') {
+          this.ready = true;
+          this.last = {};
+          this.renderChats();
+          this.renderUsage();
+        } else {
+          void this.handleAction(message).catch((error) => vscode.window.showWarningMessage(error.message));
+        }
+      }),
+      view.onDidChangeVisibility(() => { if (view.visible) void this.model.refresh(); }),
+    ];
+    view.onDidDispose(() => {
+      for (const listener of listeners) listener.dispose();
+      if (this.view === view) { this.view = undefined; this.ready = false; }
+    });
+    const nonce = randomBytes(18).toString('base64');
+    const asset = (name) => esc(web.asWebviewUri(vscode.Uri.joinPath(this.media, name)).toString());
+    web.html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+      <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src ${web.cspSource}; script-src 'nonce-${nonce}'">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <link rel="stylesheet" href="${asset('sidebar.css')}"></head><body>
+      <div id="chats" role="tree" tabindex="0" aria-label="Codex chats" aria-multiselectable="true"></div>
+      <details id="usage" open><summary>Usage</summary><div id="meters"></div></details>
+      <script nonce="${nonce}" src="${asset('sidebar.js')}"></script></body></html>`;
+    void this.model.refresh();
+  }
+
+  async handleAction(message) {
+    if (message.type === 'open' && this.model.rows.has(message.id)) {
+      await vscode.commands.executeCommand('workspaceChats.open', { id: message.id });
+    } else if (message.type === 'move' && Array.isArray(message.ids) && typeof message.group === 'string') {
+      await this.model.assignChats(message.ids, message.group);
+    }
+  }
+
+  publish(type, html, extra = {}) {
+    if (!this.ready || !this.visible) return;
+    const message = { type, html, ...extra };
+    const key = JSON.stringify(message);
+    if (key === this.last[type]) return;
+    this.last[type] = key;
+    void this.view.webview.postMessage(message);
+  }
+
+  renderUsage() {
+    if (!this.ready || !this.visible) return;
+    const { scope, usageRows, accountLabel } = this.model;
+    const enabled = scope.folders.length > 0;
+    this.publish('usage', usageHtml(enabled ? usageRows : [{ label: scope.message }], accountLabel, enabled),
+      { top: vscode.workspace.getConfiguration('codexChats').get('usagePosition') === 'top' });
+  }
+
+  renderChats() {
+    if (!this.ready || !this.visible) return;
+    const tree = this.model.tree;
+    const render = (node, group = '') => {
+      const item = tree.getTreeItem(node);
+      if (node.kind === 'notice') return '<div class="notice">' + esc(item.label) + '</div>';
+      const isGroup = node.kind === 'group';
+      const id = esc(node.id);
+      const context = esc(JSON.stringify({ webviewSection: item.contextValue, id: node.id, preventDefaultContextMenuItems: true }));
+      const icon = isGroup ? '<span class="caret"></span><svg class="folder" aria-hidden="true" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" d="M1.5 4h5l1.3 1.5h6.7v7.7h-13z"/></svg>' :
+        '<img width="16" height="16" alt="" src="' + esc(item.iconPath.toString(true)) + '">';
+      const row = '<div role="treeitem" tabindex="-1" aria-selected="false" aria-level="' + (group ? 2 : 1) +
+        '" data-kind="' + node.kind + '" data-id="' + id + '" data-group="' + esc(group) +
+        '" data-vscode-context="' + context + '" title="' + esc(item.tooltip || item.label) +
+        '" aria-label="' + esc(item.accessibilityInformation?.label || item.label) + '"' +
+        (isGroup ? ' aria-expanded="true"' : item.contextValue !== 'archivedChat' ? ' data-movable="true"' : '') +
+        '>' + icon + '<span class="label">' + esc(item.label) + '</span><span class="meta">' +
+        esc(item.description) + '</span></div>';
+      return isGroup ? row + '<div role="group">' + tree.getChildren(node).map((child) => render(child, node.id)).join('') + '</div>' : row;
+    };
+    this.publish('chats', tree.getChildren().map((node) => render(node)).join(''), { title: this.title });
+  }
+
+  dispose() { this.view = undefined; this.ready = false; }
+}
+
+module.exports = { SidebarView };
