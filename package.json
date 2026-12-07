@@ -2,7 +2,7 @@
   "name": "workspace-chats",
   "displayName": "Codex Chats",
   "description": "Browse Codex chats for the folders open in this VS Code window.",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "publisher": "local-workspace-tools",
   "private": true,
   "engines": { "vscode": "^1.149.0" },
@@ -33,9 +33,7 @@
     },
     "views": {
       "workspace-chats": [
-        { "id": "workspaceChats.limitsTop", "name": "Usage", "type": "webview", "initialSize": 1, "when": "config.codexChats.usagePosition == top" },
-        { "id": "workspaceChats.sessions", "name": "Codex Chats", "initialSize": 12 },
-        { "id": "workspaceChats.limits", "name": "Usage", "type": "webview", "initialSize": 1, "when": "config.codexChats.usagePosition != top" }
+        { "id": "workspaceChats.sessions", "name": "Codex Chats", "type": "webview" }
       ]
     },
     "commands": [
@@ -71,19 +69,19 @@
         { "command": "workspaceChats.usageDetails", "when": "view == workspaceChats.sessions", "group": "details@1" },
         { "command": "workspaceChats.statusKey", "when": "view == workspaceChats.sessions", "group": "details@2" }
       ],
-      "view/item/context": [
-        { "command": "workspaceChats.rename", "when": "view == workspaceChats.sessions && (viewItem == chat || viewItem == pinnedChat)", "group": "organize@0" },
-        { "command": "workspaceChats.markUnread", "when": "view == workspaceChats.sessions && (viewItem == chat || viewItem == pinnedChat)", "group": "organize@3" },
-        { "command": "workspaceChats.markRead", "when": "view == workspaceChats.sessions && (viewItem == chat || viewItem == pinnedChat)", "group": "organize@4" },
-        { "command": "workspaceChats.copyId", "when": "view == workspaceChats.sessions && (viewItem == chat || viewItem == pinnedChat)", "group": "organize@5" },
-        { "command": "workspaceChats.reopen", "when": "view == workspaceChats.sessions && (viewItem == chat || viewItem == pinnedChat)", "group": "recovery@1" },
-        { "command": "workspaceChats.move", "when": "view == workspaceChats.sessions && (viewItem == chat || viewItem == pinnedChat)", "group": "organize@1" },
-        { "command": "workspaceChats.pin", "when": "view == workspaceChats.sessions && viewItem == chat", "group": "organize@2" },
-        { "command": "workspaceChats.unpin", "when": "view == workspaceChats.sessions && viewItem == pinnedChat", "group": "organize@2" },
-        { "command": "workspaceChats.archive", "when": "view == workspaceChats.sessions && (viewItem == chat || viewItem == pinnedChat)", "group": "archive@1" },
-        { "command": "workspaceChats.restore", "when": "view == workspaceChats.sessions && viewItem == archivedChat", "group": "inline" },
-        { "command": "workspaceChats.renameGroup", "when": "view == workspaceChats.sessions && viewItem == customGroup", "group": "organize@1" },
-        { "command": "workspaceChats.removeGroup", "when": "view == workspaceChats.sessions && viewItem == customGroup", "group": "organize@2" }
+      "webview/context": [
+        { "command": "workspaceChats.rename", "when": "webviewId == workspaceChats.sessions && (webviewSection == chat || webviewSection == pinnedChat)", "group": "organize@0" },
+        { "command": "workspaceChats.markUnread", "when": "webviewId == workspaceChats.sessions && (webviewSection == chat || webviewSection == pinnedChat)", "group": "organize@3" },
+        { "command": "workspaceChats.markRead", "when": "webviewId == workspaceChats.sessions && (webviewSection == chat || webviewSection == pinnedChat)", "group": "organize@4" },
+        { "command": "workspaceChats.copyId", "when": "webviewId == workspaceChats.sessions && (webviewSection == chat || webviewSection == pinnedChat)", "group": "organize@5" },
+        { "command": "workspaceChats.reopen", "when": "webviewId == workspaceChats.sessions && (webviewSection == chat || webviewSection == pinnedChat)", "group": "recovery@1" },
+        { "command": "workspaceChats.move", "when": "webviewId == workspaceChats.sessions && (webviewSection == chat || webviewSection == pinnedChat)", "group": "organize@1" },
+        { "command": "workspaceChats.pin", "when": "webviewId == workspaceChats.sessions && webviewSection == chat", "group": "organize@2" },
+        { "command": "workspaceChats.unpin", "when": "webviewId == workspaceChats.sessions && webviewSection == pinnedChat", "group": "organize@2" },
+        { "command": "workspaceChats.archive", "when": "webviewId == workspaceChats.sessions && (webviewSection == chat || webviewSection == pinnedChat)", "group": "archive@1" },
+        { "command": "workspaceChats.restore", "when": "webviewId == workspaceChats.sessions && webviewSection == archivedChat", "group": "inline" },
+        { "command": "workspaceChats.renameGroup", "when": "webviewId == workspaceChats.sessions && webviewSection == customGroup", "group": "organize@1" },
+        { "command": "workspaceChats.removeGroup", "when": "webviewId == workspaceChats.sessions && webviewSection == customGroup", "group": "organize@2" }
       ],
       "commandPalette": [
         { "command": "workspaceChats.rename", "when": "false" },

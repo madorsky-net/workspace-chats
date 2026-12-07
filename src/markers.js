@@ -2,7 +2,7 @@
 
 const vscode = require('vscode');
 
-// The native tree and the key share these original 16 px images. Empty images
+// The chat list and the key share these original 16 px images. Empty images
 // reserve the same icon column for closed sessions without painting a marker.
 function markerImages(modern, light, highContrast) {
   const unread = modern && light ? '#c6613f' : '#d97757';
