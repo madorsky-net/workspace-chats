@@ -24,7 +24,7 @@ The list includes every page of local Codex history for the signed-in account wh
 
 Click **Create Group** (the folder with a plus beside **New Chat**) and enter a name. The **…** menu lets you change the sort order or show archived chats. Drag one or more chats onto a group or Ungrouped. The floating label shows the chat title and destination, and a dashed outline marks the receiving group. Release to move, or press Escape to cancel. Right-click a chat to rename it in Codex, mark it read or unread, copy its ID, move it, pin it, or archive it. If an editor shows “Codex could not start”, right-click the chat and choose **Reopen Chat Editor** to recreate that tab. Expand **Archived** and use **Restore Chat** to bring it back. Archive and restore update Codex’s own archive. Removing a group leaves its chats in the workspace. Group names, membership, pins, sort order and the archive toggle are saved in VS Code’s local workspace state.
 
-![Model configuration in More Actions](docs/screenshots/v0.13.0/model-menu.png)
+![More actions menu with sort, archive, refresh, model configuration and status key icons beside their labels](docs/screenshots/v0.13.1/menu-icons.png)
 
 ![Dragging a demo chat onto a group with a dashed drop target and destination label](docs/screenshots/v0.4.3/drag-feedback.png)
 

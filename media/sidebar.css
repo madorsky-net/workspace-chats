@@ -27,12 +27,13 @@ body { margin: 0; padding: 0; display: flex; flex-direction: column;
   background: var(--vscode-menu-background, var(--vscode-editorWidget-background)); color: var(--vscode-menu-foreground, var(--vscode-foreground));
   border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, var(--vscode-descriptionForeground))); box-shadow: 0 3px 10px var(--vscode-widget-shadow);
   max-height: calc(100vh - 34px); overflow: auto }
-.tools-menu { left: 5px; right: auto }
-#browse .tools-menu button { width: 100%; height: auto; display: block; text-align: left; padding: 5px 7px }
+.tools-menu { left: 5px; right: auto; width: min(220px, calc(100% - 10px)) }
+#browse .tools-menu button { width: 100%; height: auto; display: grid; grid-template-columns: 16px 1fr;
+  place-items: center start; column-gap: 8px; text-align: left; padding: 5px 7px }
 #browse .tools-menu button[data-command=newGroup] { display: none }
 @media (max-width: 340px) {
   .browse-tools:has(#search-box:not([hidden])) > button[data-command=newGroup] { display: none }
-  #browse:has(#search-box:not([hidden])) .tools-menu button[data-command] { display: block }
+  #browse:has(#search-box:not([hidden])) .tools-menu button[data-command=newGroup] { display: grid }
 }
 .browse-tools:has(#search-box:not([hidden])) #search-button { display: none }
 #filter-panel fieldset { margin: 0 0 4px; padding: 0 0 4px; border: 0; border-bottom: 1px solid var(--vscode-menu-separatorBackground) }
