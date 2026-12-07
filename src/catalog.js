@@ -26,6 +26,8 @@ function workspaceChat(raw, receipt, roots, archived) {
   if (!validId(raw?.id) || !roots.has(pathKey(raw.cwd))) return undefined;
   return {
     id: raw.id, cwd: raw.cwd, archived,
+    savedName: raw.name, topic: plain(raw.preview, 400),
+    previewTitle: raw.preview && raw.preview === plain(raw.preview) ? raw.preview : undefined,
     title: plain(raw.name) || plain(raw.preview) || 'Untitled chat',
     updated: raw.recencyAt ?? raw.updatedAt ?? raw.createdAt ?? 0,
     created: raw.createdAt ?? 0, status: raw.status?.type ?? 'notLoaded',

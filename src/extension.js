@@ -5,6 +5,7 @@ const { randomUUID } = require('node:crypto');
 const { Codex } = require('./rpc');
 const { SidebarView } = require('./sidebar');
 const { availableReset } = require('./usageDetails');
+const { prefixedTitle } = require('./titleEmoji');
 const { Activity } = require('./activity');
 const { validId, plain, displayState, usageRows, sessionStatus, sortChats } = require('./catalog');
 const { editorType, ChatTree, openEditor, activeChat, openChatIds, newUri, sessionUri } = require('./views');
@@ -74,6 +75,10 @@ class Sidebar {
     this.fallback.clear();
     this.rows.clear();
     this.reading.clear();
+    this.naming = new Map();
+    this.scopeStarted = Math.floor(Date.now() / 1000);
+    this.hasChatSnapshot = false;
+    this.untitledActivity = new Set();
     this.activeId = undefined;
     this.activeTurn = undefined;
     this.inFlight = undefined;
@@ -258,7 +263,20 @@ class Sidebar {
       row.display = displayState(row, row.observation, this.preferences.seen[row.id]);
       rows.set(row.id, row);
     }
+    const previousRows = this.rows;
     this.rows = rows;
+    for (const row of active) {
+      const prior = previousRows.get(row.id);
+      const turn = row.observation?.turnId;
+      const newHere = this.hasChatSnapshot && !prior && row.created >= this.scopeStarted;
+      const newTurn = prior?.observation?.turnId && turn && prior.observation.turnId !== turn;
+      if (newHere || newTurn || this.untitledActivity.has(row.id)) {
+        if (!row.savedName && !(row.previewTitle && row.observation?.status === 'completed')) this.untitledActivity.add(row.id);
+        else this.untitledActivity.delete(row.id);
+        void this.applyTitleEmoji(row);
+      }
+    }
+    this.hasChatSnapshot = true;
     for (const id of this.fallback.keys()) if (!rows.has(id)) this.fallback.delete(id);
     // VS Code merges a lone view into its container and hides its title description.
     const title = active.length + (active.length === 1 ? ' chat' : ' chats');
@@ -278,6 +296,7 @@ class Sidebar {
     const id = activeChat(!opened);
     if (opened && id !== opened.id) return;
     const row = opened ?? this.rows.get(id);
+    if (row && !row.archived) void this.applyTitleEmoji(row);
     const observation = this.rows.get(id)?.observation;
     const turn = observation?.status === 'completed' ? observation.turnId : undefined;
     const entered = !!opened || this.activeId !== id;
@@ -293,6 +312,32 @@ class Sidebar {
     this.reading.set(key, task);
     try { await task; }
     finally { if (this.reading.get(key) === task) this.reading.delete(key); }
+  }
+
+  async applyTitleEmoji(row) {
+    if (!vscode.workspace.getConfiguration('codexChats').get('autoTitleEmoji')) return;
+    const original = row.savedName;
+    const completed = this.rows.get(row.id)?.observation?.status === 'completed';
+    const title = prefixedTitle(original || (completed && row.previewTitle), row.topic);
+    if (!title || title === original) return;
+    if (this.naming.has(row.id)) return this.naming.get(row.id).catch(() => {});
+    const epoch = this.epoch;
+    const naming = this.naming;
+    const task = (async () => {
+      const current = await this.member(row.id, false);
+      if (epoch !== this.epoch || !current || current.savedName !== original || !original && current.previewTitle !== row.previewTitle ||
+          !vscode.workspace.getConfiguration('codexChats').get('autoTitleEmoji')) return;
+      await this.backend().rename(row.id, title);
+      const visible = this.rows.get(row.id);
+      if (epoch === this.epoch && visible?.savedName === original) {
+        visible.savedName = title;
+        visible.title = plain(title);
+        this.tree.event.fire();
+      }
+    })();
+    naming.set(row.id, task);
+    try { await task; } catch { /* A later visit retries a declined or disconnected rename. */ }
+    finally { naming.delete(row.id); }
   }
 
   async readVisible(id, revision, turn, explicit) {
@@ -330,6 +375,7 @@ class Sidebar {
   async open(node) {
     const row = await this.member(node?.id, false);
     if (!row) return;
+    await this.applyTitleEmoji(row);
     await openEditor(sessionUri(row.id));
     await this.recordActive(row);
   }
@@ -341,6 +387,7 @@ class Sidebar {
     const tab = vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((t) =>
       t.input?.viewType === editorType && t.input.uri?.toString() === uri.toString());
     if (tab && (tab.isDirty || !await vscode.window.tabGroups.close(tab, true))) return;
+    await this.applyTitleEmoji(row);
     await openEditor(uri);
     await this.recordActive(row);
   }
@@ -422,6 +469,8 @@ class Sidebar {
     const validate = (s) => !s.trim() || plain(s, 180) !== s.trim() ? 'Enter a single-line title of up to 180 characters.' : undefined;
     const name = await vscode.window.showInputBox({ title: 'Rename chat', value: previous.title, validateInput: validate });
     if (name === undefined || validate(name) || epoch !== this.epoch || !await this.member(node.id, false)) return;
+    await this.naming.get(node.id)?.catch(() => {});
+    if (epoch !== this.epoch) return;
     await this.backend().rename(node.id, name.trim());
     await this.reloadAfterChange();
   }
