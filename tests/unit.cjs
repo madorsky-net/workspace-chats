@@ -315,6 +315,29 @@ test('usage details show remaining allowance, daily activity, pacing, and eligib
   assert.doesNotMatch(detailsHtml({ checked: now, limits: null }), /id="redeem-reset"/);
 });
 
+test('usage dates follow the current cycle through today and preserve unreported days', () => {
+  const { detailsHtml } = require('../src/usageDetails');
+  const local = (day, hour) => +new Date(2026, 11, day, hour);
+  const weekly = (reset) => ({ usedPercent: 20, windowDurationMins: 10080, resetsAt: reset / 1000 });
+  const five = (reset) => ({ usedPercent: 5, windowDurationMins: 300, resetsAt: reset / 1000 });
+  const chart = (now, primary, secondary) => detailsHtml({ limits: { rateLimits: { primary, secondary } }, checked: now,
+    activity: { dailyUsageBuckets: [{startDate:'2026-12-02',tokens:99999},{startDate:'2026-12-04',tokens:0},
+      {startDate:'2026-12-06',tokens:123},{startDate:'2026-12-08',tokens:99999}] } }, now);
+  const dates = (html) => [...html.matchAll(/<time datetime="([^"]+)"/g)].map((m) => m[1]);
+  const reset = local(10, 20);
+  const week = chart(local(7, 15), five(local(7, 18)), weekly(reset));
+  assert.deepEqual(dates(week), [3,4,5,6,7].map((n) => '2026-12-0' + n));
+  assert.match(week, /Mon, Dec 7/);
+  assert.match(week, /value="0" aria-label="Tokens on 2026-12-04"/);
+  assert.match(week, /No count reported/);
+  assert.doesNotMatch(week, /99,999/);
+  assert.equal(dates(chart(local(3, 21), weekly(reset))).length, 1);
+  assert.equal(dates(chart(local(10, 19), weekly(reset))).length, 7);
+  assert.equal(dates(chart(local(10, 21), weekly(local(17, 20)))).length, 1);
+  assert.equal(dates(chart(local(7, 1), five(local(7, 3)))).length, 2);
+  assert.match(chart(local(7, 15), weekly(local(6, 20))), /last 7 days/);
+});
+
 test('reset redemption requires confirmation and rechecks the same account and credit', async () => {
   const credit = { id: 'fixture-credit', resetType: 'codexRateLimits', status: 'available' };
   const limits = { accountId: 'fixture', rateLimitResetCredits: { availableCount: 1, credits: [credit] } };
