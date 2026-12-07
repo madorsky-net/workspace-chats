@@ -233,6 +233,15 @@ exports.run = async function () {
       assert.deepEqual((await visible(restored)).sort(), baseline.models.map((m) => m.model).sort());
     } finally { restored.close(); }
     pass('Native model/list shows only the two checked models after restart; selecting all restores the original catalog');
+    await sidebar.groupName(undefined, 'Design reviews');
+    const draftGroup = sidebar.preferences.groups.find((g) => g.label === 'Design reviews');
+    await sidebar.groupName(draftGroup.id, 'Design backlog');
+    assert.equal(draftGroup.label, 'Design backlog');
+    const groupedDraft = await sidebar.newGroupChat(draftGroup.id);
+    await wait(() => tabs().some((t) => t.input.uri.path === route(groupedDraft)), 'Open the exact grouped conversation');
+    assert.equal(sidebar.context.workspaceState.get('workspaceChats.organizer.v1').assignments[groupedDraft], draftGroup.id);
+    assert.equal(await sidebar.newGroupChat('missing'), undefined);
+    pass('A group draft opened in its own native editor with its exact session ID saved to the renamed group');
     report.passed = true;
     save();
   } catch (e) {

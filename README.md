@@ -48,6 +48,14 @@ Open **…** to see the current order beside **Sort chats**. Check **Show archiv
 
 Select **Create group** (the folder-plus button), enter a name, then drag one or more chats onto the group or **Ungrouped**. Release to move them or press **Escape** to cancel. Removing a group leaves its chats in the workspace.
 
+Hover over a custom group or focus its row. Click the pencil to rename the group in place. Click **+** on the group to open a new native Codex editor assigned to that group. In a multi-root workspace, choose the folder for the chat. The group assignment is saved immediately and the row appears when Codex lists the conversation after its first message. The toolbar **+** starts an ungrouped chat.
+
+VS Code stores group names and chat-to-group assignments in this extension’s workspace storage. They are local to this workspace and profile. The standalone Codex app does not display these groups.
+
+![A custom group row showing the plus and pencil beside its name](docs/screenshots/v0.17.0/group-actions.png)
+
+**Figure: The plus starts a chat in Design reviews and the pencil edits the group name.**
+
 ![A chat being dragged over a group outlined with a dashed border](docs/screenshots/v0.4.3/drag-feedback.png)
 
 **Figure: The dashed outline marks the destination group before you drop the selected chat.**
