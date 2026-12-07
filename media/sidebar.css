@@ -29,9 +29,9 @@ body { margin: 0; padding: 0; display: flex; flex-direction: column;
   max-height: calc(100vh - 34px); overflow: auto }
 .tools-menu { left: 5px; right: auto }
 #browse .tools-menu button { width: 100%; height: auto; display: block; text-align: left; padding: 5px 7px }
-#browse .tools-menu button:is([data-command=newGroup],[data-command=refresh],[data-command=modelDefaults]) { display: none }
+#browse .tools-menu button:is([data-command=newGroup],[data-command=refresh]) { display: none }
 @media (max-width: 340px) {
-  .browse-tools:has(#search-box:not([hidden])) > button:is([data-command=newGroup],[data-command=refresh],[data-command=modelDefaults]) { display: none }
+  .browse-tools:has(#search-box:not([hidden])) > button:is([data-command=newGroup],[data-command=refresh]) { display: none }
   #browse:has(#search-box:not([hidden])) .tools-menu button[data-command] { display: block }
 }
 .browse-tools:has(#search-box:not([hidden])) #search-button { display: none }
