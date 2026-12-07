@@ -4,8 +4,9 @@ const vscode = require('vscode');
 const { randomUUID } = require('node:crypto');
 const { Codex } = require('./rpc');
 const { Activity } = require('./activity');
-const { validId, plain, displayState, usageRows, states, sortChats } = require('./catalog');
-const { editorType, usageHtml, ChatTree, openEditor, activeChat, newUri, sessionUri } = require('./views');
+const { validId, plain, displayState, usageRows, usageLine, resetCountdown, sessionStatus, sortChats } = require('./catalog');
+const { editorType, ChatTree, openEditor, activeChat, openChatIds, newUri, sessionUri } = require('./views');
+const { loadMarkers, showStatusKey } = require('./markers');
 
 const stateKey = 'workspaceChats.organizer.v1';
 const defaults = () => ({ groups: [], assignments: {}, pins: [], sort: 'updated', archived: false, seen: {} });
@@ -26,40 +27,42 @@ class Sidebar {
     this.context = context;
     this.preferences = Object.assign(defaults(), context.workspaceState.get(stateKey));
     this.tree = new ChatTree(this);
+    this.icons = loadMarkers();
+    this.openIds = openChatIds(vscode.window.tabGroups.all);
     this.rows = new Map();
     this.epoch = 0;
     this.activity = new Activity();
     this.fallback = new Map();
     this.usageRows = [];
-    this.reading = new Set();
+    this.reading = new Map();
     this.sessions = vscode.window.createTreeView('workspaceChats.sessions', {
       treeDataProvider: this.tree, dragAndDropController: this.tree, canSelectMany: true,
     });
-    this.usageProvider = vscode.window.registerWebviewViewProvider('workspaceChats.usage', {
-      resolveWebviewView: (view) => {
-        this.usageView = view;
-        view.webview.options = { enableScripts: false, localResourceRoots: [] };
-        view.onDidDispose(() => { if (this.usageView === view) this.usageView = undefined; });
-        view.onDidChangeVisibility(() => { if (view.visible) { this.renderUsage(); void this.refresh(); } });
-        this.renderUsage();
-        void this.refresh();
-      },
-    });
-    const refreshVisible = () => { if (this.visible()) void this.refresh(); };
-    const syncTab = () => { void this.recordActive(); };
+    const refreshVisible = () => { if (this.sessions.visible) void this.refresh(); };
+    const syncTab = () => {
+      const ids = openChatIds(vscode.window.tabGroups.all);
+      if (ids.size !== this.openIds.size || [...ids].some((id) => !this.openIds.has(id))) {
+        this.openIds = ids;
+        this.tree.event.fire();
+      }
+      void this.recordActive();
+    };
+    const syncLook = () => { this.icons = loadMarkers(); this.tree.event.fire(); };
     this.disposables = [
       this.sessions.onDidChangeVisibility(refreshVisible),
       vscode.workspace.onDidChangeWorkspaceFolders(() => this.changeScope()),
       vscode.workspace.onDidGrantWorkspaceTrust(() => this.changeScope()),
-      vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration('chatgpt.runCodexInWindowsSubsystemForLinux')) this.changeScope(); }),
+      vscode.workspace.onDidChangeConfiguration((e) => {
+        if (e.affectsConfiguration('chatgpt.runCodexInWindowsSubsystemForLinux')) this.changeScope();
+        if (e.affectsConfiguration('claudeCode.newLook')) syncLook();
+      }),
+      vscode.window.onDidChangeActiveColorTheme(syncLook),
       vscode.window.tabGroups.onDidChangeTabs(syncTab), vscode.window.tabGroups.onDidChangeTabGroups(syncTab),
-      vscode.window.onDidChangeWindowState((s) => { if (s.focused) { syncTab(); refreshVisible(); } }),
+      vscode.window.onDidChangeWindowState((s) => { syncTab(); if (s.focused) refreshVisible(); }),
     ];
     this.poll = setInterval(refreshVisible, 7000);
     this.changeScope();
   }
-
-  visible() { return this.sessions.visible || this.usageView?.visible; }
 
   changeScope() {
     this.epoch++;
@@ -69,17 +72,18 @@ class Sidebar {
     this.fallback.clear();
     this.rows.clear();
     this.reading.clear();
+    this.activeId = undefined;
+    this.activeTurn = undefined;
     this.inFlight = undefined;
     this.usageFlight = undefined;
-    this.usageUpdated = undefined;
     this.nextUsage = 0;
     this.scope = workspaceScope();
-    this.usageRows = [{ label: this.scope.message || 'Loading account usage…' }];
-    this.sessions.message = this.scope.message || 'Loading workspace chats…';
-    this.sessions.description = undefined;
+    this.usageRows = [{ label: 'Loading usage…' }];
+    this.chatNotice = this.scope.message || 'Loading workspace chats…';
+    this.sessions.title = 'Workspace Chats';
     this.renderUsage();
     this.tree.event.fire();
-    if (this.visible()) void this.refresh();
+    if (this.sessions.visible) void this.refresh();
   }
 
   backend() {
@@ -105,15 +109,27 @@ class Sidebar {
 
   applyUsage(result) {
     const entries = usageRows(result);
-    this.usageRows = entries.length ? entries : [{ label: 'No usage window reported by Codex' }];
-    this.usageUpdated = new Date();
+    this.usageRows = entries.length ? entries : [{ label: 'No usage data', detail: 'Codex did not report an account limit.' }];
     this.renderUsage();
   }
 
   renderUsage() {
-    if (!this.usageView?.visible) return;
-    const html = usageHtml(this.usageRows);
-    if (this.usageView.webview.html !== html) this.usageView.webview.html = html;
+    // TreeView.message sits above the scrolling tree and reserves only its own line.
+    const line = this.scope.folders.length ? usageLine(this.usageRows) : undefined;
+    if (this.sessions.message !== line) this.sessions.message = line;
+  }
+
+  async usageDetails() {
+    if (!this.scope.folders.length) throw new Error(this.scope.message);
+    const epoch = this.epoch;
+    await this.refreshUsage(false);
+    if (this.epoch !== epoch) return;
+    const items = this.usageRows.map((row) => ({
+      label: row.label,
+      description: Number.isFinite(row.percent) ? row.percent + '% used' : undefined,
+      detail: row.resetAt ? 'Resets ' + new Date(row.resetAt).toLocaleString() + ' (' + resetCountdown(row.resetAt) + ')' : row.detail,
+    }));
+    return vscode.window.showQuickPick(items, { title: 'Codex Usage Details', placeHolder: 'Account limits and local reset times' });
   }
 
   refreshUsage(force) {
@@ -127,7 +143,6 @@ class Sidebar {
       } catch {
         if (epoch !== this.epoch) return;
         this.usageRows = [{ label: 'Usage unavailable', detail: 'Check Codex sign-in or refresh' }];
-        this.usageUpdated = undefined;
         this.renderUsage();
       }
     })();
@@ -142,7 +157,10 @@ class Sidebar {
     const usage = this.refreshUsage(force);
     if (!this.inFlight) {
       const task = this.load(this.epoch).catch((error) => {
-        if (this.inFlight === task) this.sessions.message = 'Could not refresh workspace chats. ' + error.message;
+        if (this.inFlight === task) {
+          this.chatNotice = 'Could not refresh workspace chats. ' + error.message;
+          this.tree.event.fire();
+        }
       });
       this.inFlight = task;
       void task.finally(() => { if (this.inFlight === task) this.inFlight = undefined; });
@@ -185,10 +203,12 @@ class Sidebar {
     }
     this.rows = rows;
     for (const id of this.fallback.keys()) if (!rows.has(id)) this.fallback.delete(id);
-    this.sessions.description = String(active.length);
-    this.sessions.message = active.length || showArchive || this.preferences.groups.length ? undefined : 'No Codex chats in this workspace yet.';
+    // VS Code merges a lone view into its container and hides its title description.
+    const title = active.length + (active.length === 1 ? ' chat' : ' chats');
+    if (this.sessions.title !== title) this.sessions.title = title;
+    this.chatNotice = active.length || showArchive || this.preferences.groups.length ? undefined : 'No Codex chats in this workspace yet.';
     this.tree.event.fire();
-    await this.recordActive();
+    void this.recordActive();
   }
 
   async save() {
@@ -196,24 +216,51 @@ class Sidebar {
     await this.context.workspaceState.update(stateKey, structuredClone(this.preferences));
   }
 
-  async recordActive() {
-    const id = activeChat();
-    const row = this.rows.get(id);
-    if (!row || row.archived || this.reading.has(id)) return;
-    // The official editor owns the durable receipt and knows when it displayed a result.
-    if (row.receipt || row.observation?.status !== 'completed' || !row.observation.turnId || this.preferences.seen[id] === row.observation.turnId) return;
-    this.reading.add(id);
+  async recordActive(opened) {
+    // An explicit Open selects an editor tab. Passive changes also require a focused window.
+    const id = activeChat(!opened);
+    if (opened && id !== opened.id) return;
+    const row = opened ?? this.rows.get(id);
+    const observation = this.rows.get(id)?.observation;
+    const turn = observation?.status === 'completed' ? observation.turnId : undefined;
+    const entered = !!opened || this.activeId !== id;
+    const completedHere = turn && turn !== this.activeTurn && row?.receipt?.firstUnread?.type !== 'threadStart';
+    this.activeId = row ? id : undefined;
+    this.activeTurn = turn;
+    if (!row || row.archived || !entered && !completedHere) return;
+    if (row.receipt ? !row.receipt.firstUnread : !turn || this.preferences.seen[id] === turn) return;
+    const key = id + '/' + (row.receipt?.revision ?? turn);
+    const pending = this.reading.get(key);
+    if (pending) return pending;
+    const task = this.readVisible(id, row.receipt?.revision, turn, !!opened);
+    this.reading.set(key, task);
+    try { await task; }
+    finally { if (this.reading.get(key) === task) this.reading.delete(key); }
+  }
+
+  async readVisible(id, revision, turn, explicit) {
     const epoch = this.epoch;
     try {
-      this.preferences.seen[id] = row.observation.turnId;
-      await this.save();
-      if (epoch === this.epoch && this.rows.has(id)) {
-        const current = this.rows.get(id);
-        current.display = displayState(current, current.observation, this.preferences.seen[id]);
-        this.tree.event.fire();
+      const member = await this.member(id, false);
+      if (!member || epoch !== this.epoch || activeChat(!explicit) !== id) return;
+      let receipt = member.receipt;
+      // A concurrent completion or unread mark has its own revision and needs a fresh look.
+      if (receipt?.firstUnread && receipt.revision === revision) {
+        try { receipt = await this.backend().updateReadState(id, revision, 'read'); }
+        catch { receipt = (await this.member(id, false))?.receipt; }
+      } else if (!receipt && !revision && turn) {
+        this.preferences.seen[id] = turn;
+        await this.save();
       }
-    } catch { /* A disposed workspace can no longer persist a local read marker. */ }
-    finally { if (epoch === this.epoch) this.reading.delete(id); }
+      // A list request started before this write may still be publishing its older snapshot.
+      if (this.inFlight) await this.inFlight;
+      if (epoch !== this.epoch) return;
+      const current = this.rows.get(id);
+      if (!current || current.receipt?.revision !== revision) return;
+      if (receipt) current.receipt = receipt;
+      current.display = displayState(current, current.observation, this.preferences.seen[id]);
+      this.tree.event.fire();
+    } catch { /* A disconnected server leaves the last confirmed read state in the list. */ }
   }
 
   async member(id, archived) {
@@ -226,7 +273,8 @@ class Sidebar {
   async open(node) {
     const row = await this.member(node?.id, false);
     if (!row) return;
-    return openEditor(sessionUri(row.id));
+    await openEditor(sessionUri(row.id));
+    await this.recordActive(row);
   }
 
   async reopen(node) {
@@ -236,7 +284,8 @@ class Sidebar {
     const tab = vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((t) =>
       t.input?.viewType === editorType && t.input.uri?.toString() === uri.toString());
     if (tab && (tab.isDirty || !await vscode.window.tabGroups.close(tab, true))) return;
-    return openEditor(uri);
+    await openEditor(uri);
+    await this.recordActive(row);
   }
 
   newChat() {
@@ -248,7 +297,10 @@ class Sidebar {
     const epoch = this.epoch;
     await this.refresh();
     const options = sortChats([...this.rows.values()].filter((r) => !r.archived), this.preferences)
-      .map((r) => ({ label: r.title, description: states[r.display][0], id: r.id }));
+      .map((r) => {
+        const status = sessionStatus(r, this.openIds.has(r.id));
+        return { label: r.title, description: status.label, detail: status.location, iconPath: this.icons[status.mark], id: r.id };
+      });
     const selected = await vscode.window.showQuickPick(options, { title: 'Find a chat in this workspace', matchOnDescription: true });
     if (selected && epoch === this.epoch) return this.open(selected);
   }
@@ -266,8 +318,8 @@ class Sidebar {
     if (input === undefined || epoch !== this.epoch || validate(input)) return;
     if (group) group.label = input.trim();
     else this.preferences.groups.push({ id: randomUUID(), label: input.trim() });
+    if (this.chatNotice === 'No Codex chats in this workspace yet.') this.chatNotice = undefined;
     await this.save();
-    if (this.preferences.groups.length) this.sessions.message = undefined;
   }
 
   async removeGroup(node) {
@@ -300,7 +352,7 @@ class Sidebar {
     if (!await this.member(node?.id, false)) return;
     if (!revision) throw new Error('Read status is unavailable for this chat. Refresh and try again.');
     try {
-      await this.backend().request('thread/readState/update', { threadId: node.id, expectedRevision: revision, operation: { type } });
+      await this.backend().updateReadState(node.id, revision, type);
     } finally {
       await this.reloadAfterChange();
     }
@@ -357,7 +409,7 @@ class Sidebar {
     this.closed = true;
     this.epoch++;
     clearInterval(this.poll);
-    for (const sub of [...this.disposables, this.sessions, this.tree, this.usageProvider]) sub.dispose();
+    for (const sub of [...this.disposables, this.sessions, this.tree]) sub.dispose();
     this.activity.close();
     this.client?.close();
     this.rows.clear();
@@ -368,6 +420,7 @@ function activate(context) {
   const sidebar = new Sidebar(context);
   const handlers = {
     new: () => sidebar.newChat(), open: (n) => sidebar.open(n), find: () => sidebar.find(), refresh: () => sidebar.refresh(true),
+    usageDetails: () => sidebar.usageDetails(), statusKey: () => showStatusKey(sidebar.icons),
     newGroup: () => sidebar.groupName(), renameGroup: (n) => n?.id && sidebar.groupName(n.id), removeGroup: (n) => sidebar.removeGroup(n),
     markRead: (n) => sidebar.mark(n, 'read'), markUnread: (n) => sidebar.mark(n, 'unread'),
     copyId: (n) => sidebar.rows.has(n?.id) && vscode.env.clipboard.writeText(n.id),

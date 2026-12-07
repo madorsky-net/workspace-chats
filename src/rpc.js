@@ -123,6 +123,12 @@ class Codex extends EventEmitter {
     return this.request('thread/name/set', { threadId, name });
   }
 
+  async updateReadState(threadId, expectedRevision, type) {
+    await this.ready;
+    const result = await this.request('thread/readState/update', { threadId, expectedRevision, operation: { type } });
+    return result.readState;
+  }
+
   async lastTurn(threadId) {
     await this.ready;
     const page = await this.request('thread/turns/list', { threadId, sortDirection: 'desc', limit: 1, itemsView: 'notLoaded' });

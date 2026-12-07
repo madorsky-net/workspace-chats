@@ -54,20 +54,34 @@ function displayState(chat, observation, seen) {
 }
 
 const states = {
-  approval: ['Waiting for approval', 'shield', 'list.warningForeground'],
-  waiting: ['Waiting for you', 'question', 'list.warningForeground'],
-  question: ['Question for you', 'question', 'list.warningForeground'],
-  running: ['Running', 'sync~spin', 'progressBar.background'],
-  recorded: ['Last seen running', 'history', 'descriptionForeground'],
-  unseen: ['New reply', 'circle-filled', 'list.highlightForeground'],
-  unread: ['Unread', 'circle-filled', 'list.highlightForeground'],
-  finished: ['Finished', 'circle-small', 'descriptionForeground'],
-  idle: ['Ready', 'circle-outline', 'descriptionForeground'],
-  stopped: ['Interrupted', 'debug-stop', 'descriptionForeground'],
-  failed: ['Failed', 'error', 'list.errorForeground'],
-  unknown: ['Status unavailable', 'circle-dashed', 'descriptionForeground'],
-  archived: ['Archived', 'archive', 'descriptionForeground'],
+  unseen: { mark: 'unread', detail: 'Codex finished a reply you haven’t read yet.' },
+  unread: { mark: 'unread', detail: 'The chat was manually marked unread.' },
+  running: { mark: 'working', detail: 'Codex is working on the current turn.' },
+  waiting: { mark: 'waiting', detail: 'Codex is waiting for your input to continue.' },
+  question: { mark: 'waiting', detail: 'Codex asked a question and has no recorded reply from you yet.' },
+  approval: { mark: 'waiting', detail: 'Open the chat to review a permission request.' },
+  finished: { detail: 'The latest turn finished.' },
+  idle: { detail: 'Codex reports that the chat is idle.' },
+  stopped: { detail: 'The last turn stopped before finishing.' },
+  failed: { detail: 'Codex reported an error. Open the chat for details.' },
+  recorded: { detail: 'The last saved turn was working. Its current activity is unknown.' },
+  unknown: { detail: 'Codex has not supplied a turn status.' },
+  archived: { detail: 'The chat is in the Codex archive.' },
 };
+
+const markerLabels = {
+  open: 'Open', closed: 'Closed', working: 'Working', waiting: 'Needs input', unread: 'Unread',
+  workingElsewhere: 'Working', waitingElsewhere: 'Needs input',
+};
+
+function sessionStatus(row, open) {
+  const state = states[row.display] ?? states.unknown;
+  let mark = state.mark;
+  if (!mark && row.receipt?.firstUnread) mark = 'unread';
+  if (!mark) mark = open ? 'open' : 'closed';
+  if (!open && (mark === 'waiting' || mark === 'working') && row.observation?.owner === 'present') mark += 'Elsewhere';
+  return { mark, label: markerLabels[mark], location: open ? 'Open in this window' : 'Closed in this window', detail: state.detail };
+}
 
 function sortChats(chats, preferences) {
   return chats.slice().sort((a, b) =>
@@ -100,4 +114,17 @@ function usageRows(response) {
   });
 }
 
-module.exports = { validId, pathKey, plain, workspaceChat, displayState, states, sortChats, usageRows, resetCountdown };
+function usageLine(rows, now = Date.now()) {
+  const windows = rows.filter((row) => Number.isFinite(row.percent));
+  if (!windows.length) return rows[0]?.label || 'Usage unavailable';
+  const summaries = windows.map((row) => row.label.replace(/ limit$/, '') + ' ' + row.percent + '%');
+  let line = summaries.join(' · ') + ' used';
+  if (windows.length === 1 && windows[0].resetAt) {
+    const remaining = resetCountdown(windows[0].resetAt, now);
+    line += ' · ' + (remaining === 'Reset due' ? 'reset due' : 'resets ' + remaining);
+  }
+  // Keep the percentages first and keep the native banner one line wide even in a narrow sidebar.
+  return line.replaceAll(' ', '\u00a0');
+}
+
+module.exports = { validId, pathKey, plain, workspaceChat, displayState, sessionStatus, sortChats, usageRows, usageLine, resetCountdown };

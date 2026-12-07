@@ -1,6 +1,8 @@
 # Workspace Chats for Codex
 
-Open **Workspace Chats** (the two overlapping speech bubbles in the Activity Bar). **Usage** folds at the bottom. Each limit has one meter, its percentage used and the time until reset. Hover over the countdown for the local reset date and time. The **+** on the chat list opens a new editor tab that stays open. Select a chat to open it in the official OpenAI Codex editor. Selecting it again focuses its existing tab. Search and refresh are beside **+**.
+Open **Workspace Chats** (the two overlapping speech bubbles in the Activity Bar). One line above the scrolling chats shows account usage. With one limit it also shows the reset countdown. Choose **… → Usage Details** for each limit’s percentage, countdown and exact local reset time.
+
+Click **+** to open a new editor tab that stays open. Select a chat to open it in the official OpenAI Codex editor. Selecting it again focuses its existing tab. Opening a chat or switching to its tab marks its visible result as read. Background tabs keep their unread indicators. If you explicitly mark the current chat unread, it stays marked until you revisit it. Keep the official OpenAI extension enabled for its editor and runtime. You can use Workspace Chats as your only visible chat sidebar.
 
 The list includes every page of local Codex history for the signed-in account whose recorded starting folder matches an open VS Code workspace root. Multi-root workspaces include each open root. A neighboring project, a nested project opened separately, and a separate Git worktree have their own histories. An empty window, remote window, WSL Codex installation or untrusted workspace cannot display the local list. A blank draft appears in the history after Codex saves a thread with a starting folder.
 
@@ -8,23 +10,28 @@ Use the **…** menu on the chat list to create a group, change the sort order, 
 
 ## Status and usage
 
-| Label | What the sidebar observed |
-| --- | --- |
-| Running | Codex reports an active turn, or a current saved turn has an active Windows writer. |
-| Waiting for you / Waiting for approval | The connected Codex server reported the corresponding active flag. |
-| Question for you | The latest turn contains a structured Codex question with no later user reply recorded in that turn. |
-| New reply | Codex’s read receipt identifies a completed turn to read. When receipts are unavailable, a newer completion is compared with the last turn seen here. |
-| Unread | The chat was explicitly marked unread. |
-| Finished / Interrupted / Failed | The latest turn’s recorded outcome. |
-| Last seen running / Status unavailable | A live owner could not be confirmed or no turn status was available. |
+The markers follow Anthropic’s Claude Code Sessions list, checked against version 2.1.337. With Claude’s **New Look** enabled, the list uses these markers. Hover over a chat for its turn details or open **… → Chat Status Key**.
 
-Each VS Code window runs its own Codex backend. A transient permission prompt in another backend can appear as **Running** until the user opens that tab. The Codex editor handles all approval decisions and read receipts. The sidebar refreshes about every seven seconds while visible. Usage refreshes about every 90 seconds and shows the windows and reset times that OpenAI returns for the account. Times are local.
+| Marker | Meaning |
+| --- | --- |
+| Small gray dot | The chat has an open editor tab in this window and needs no attention. |
+| Empty space | The chat is closed here and has no unread result or pending activity. |
+| Three orange dots | **Working**. Codex is running a turn. |
+| Blue dot with a halo | **Needs input**. Codex has a question or permission request for you. |
+| Solid orange dot | **Unread**. A reply finished, or you explicitly marked the chat unread. |
+| Dotted orange ring or hollow blue ring | A live chat is working or needs input outside an identified session tab in this window. |
+
+Needs input takes priority over working, then unread, then the open or closed marker. Attention rows also say **open** or **closed**. All editor groups count, including background tabs. The tab indicators update on VS Code’s open and close events. A blank draft has no session ID for the sidebar to associate until Codex exposes one. The sidebar can detect a live writer outside its identified tabs. The specific other window or process is unavailable.
+
+With Claude’s classic look, working uses a solid green dot and needs input uses a solid blue dot. The extension follows the user-level `claudeCode.newLook` setting when available. It uses the new look if Claude is absent. Claude Code is an optional visual reference. The installed OpenAI Codex extension supplies the editor and runtime.
+
+Each VS Code window runs its own Codex backend. A transient permission prompt in another backend can appear as **Running** in the sidebar. Open the chat to see and respond to the prompt. The sidebar checks the saved read-state revision before updating it so a newer reply can stay unread. If Codex has no durable receipt, the sidebar remembers the last completed turn seen here. Chats refresh about every seven seconds while the list is visible. Usage refreshes about every 90 seconds.
 
 ## What runs
 
-This private, locally built extension uses Microsoft’s built-in tree view and editor APIs, Node built-ins, and the Codex executable bundled with the installed `openai.chatgpt` extension. It has no npm packages, install scripts, hosted assets, telemetry, or separate network client. The usage footer renders local HTML with scripts and resource access disabled. The bundled Codex process uses the existing local sign-in and can contact OpenAI for account usage. The sidebar sends no prompts and never runs workspace scripts.
+This private, locally built extension uses Microsoft’s built-in tree view and editor APIs, Node built-ins, and the Codex executable bundled with the installed `openai.chatgpt` extension. It has no npm packages, install scripts, hosted assets, telemetry, or separate network client. Usage and the status key use native VS Code controls. The bundled Codex process uses the existing local sign-in and can contact OpenAI for account usage. The sidebar sends no prompts and never runs workspace scripts.
 
-The app-server operations are limited to initialization, folder-scoped thread listing, latest-turn metadata, quota, chat rename, explicit read/unread marks, archive and restore. The optional read-only SQLite query asks Codex’s local history index for turn status and the order of structured questions and replies for matched IDs. Chat titles are shown in the list. Group storage retains IDs, local group names and display preferences. No transcript is copied into workspace storage. The history index and editor routes are version-specific and may need updating when OpenAI changes them. The local VSIX is privately built and unsigned.
+The app-server operations are limited to initialization, folder-scoped thread listing, latest-turn metadata, quota, chat rename, read/unread marks, archive and restore. The optional read-only SQLite query asks Codex’s local history index for turn status and the order of structured questions and replies for matched IDs. Chat titles are shown in the list. Group storage retains IDs, local group names and display preferences. No transcript is copied into workspace storage. The history index and editor routes are version-specific and may need updating when OpenAI changes them. The local VSIX is privately built and unsigned.
 
 Based on the official [Microsoft Tree View API](https://code.visualstudio.com/api/extension-guides/tree-view) and [OpenAI Codex app-server protocol](https://developers.openai.com/codex/app-server/).
 
