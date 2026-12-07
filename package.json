@@ -2,7 +2,7 @@
   "name": "workspace-chats",
   "displayName": "Codex Chats",
   "description": "Browse Codex chats for the folders open in this VS Code window.",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "publisher": "local-workspace-tools",
   "private": true,
   "engines": { "vscode": "^1.149.0" },
@@ -61,9 +61,9 @@
     "menus": {
       "view/title": [
         { "command": "workspaceChats.new", "when": "view == workspaceChats.sessions", "group": "navigation@1" },
-        { "command": "workspaceChats.find", "when": "view == workspaceChats.sessions", "group": "navigation@2" },
-        { "command": "workspaceChats.refresh", "when": "view == workspaceChats.sessions", "group": "navigation@3" },
-        { "command": "workspaceChats.newGroup", "when": "view == workspaceChats.sessions", "group": "organize@1" },
+        { "command": "workspaceChats.newGroup", "when": "view == workspaceChats.sessions", "group": "navigation@2" },
+        { "command": "workspaceChats.find", "when": "view == workspaceChats.sessions", "group": "navigation@3" },
+        { "command": "workspaceChats.refresh", "when": "view == workspaceChats.sessions", "group": "navigation@4" },
         { "command": "workspaceChats.sort", "when": "view == workspaceChats.sessions", "group": "organize@2" },
         { "command": "workspaceChats.showArchive", "when": "view == workspaceChats.sessions", "group": "organize@3" },
         { "command": "workspaceChats.usageDetails", "when": "view == workspaceChats.sessions", "group": "details@1" },
