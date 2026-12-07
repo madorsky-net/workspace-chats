@@ -4,6 +4,36 @@ body { margin: 0; padding: 0; display: flex; flex-direction: column;
   background: var(--vscode-sideBar-background); color: var(--vscode-sideBar-foreground, var(--vscode-foreground));
   font: var(--vscode-font-size) var(--vscode-font-family) }
 #chats { flex: 1 1 0; min-height: 0; overflow: auto; padding-block: 2px; outline: none }
+#browse { position: relative; flex: none; z-index: 2; border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border) }
+.browse-tools { display: flex; justify-content: flex-end; gap: 2px; padding: 2px 5px }
+#browse button { font: inherit; color: inherit; background: transparent; border: 0; cursor: pointer; border-radius: 4px }
+.browse-tools button, #clear-search { width: 26px; height: 24px; display: grid; place-items: center }
+#browse svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round }
+#search-box svg { margin-left: 5px; color: var(--vscode-descriptionForeground) }
+#browse button:hover, #browse button[aria-expanded=true] { background: var(--vscode-toolbar-hoverBackground) }
+#browse .applied { color: var(--vscode-inputOption-activeForeground); background: var(--vscode-inputOption-activeBackground); outline: 1px solid var(--vscode-inputOption-activeBorder) }
+#browse :focus-visible { outline: 1px solid var(--vscode-focusBorder) }
+#search-box { margin: 0 5px 5px; display: flex; align-items: center; border: 1px solid var(--vscode-input-border, transparent); border-radius: 3px; background: var(--vscode-input-background) }
+#search-box:focus-within { border-color: var(--vscode-focusBorder) }
+#query { flex: 1; min-width: 0; color: var(--vscode-input-foreground); padding: 4px 6px; background: transparent; font: inherit; border: 0 }
+#browse #query:focus { outline: none }
+#filter-panel { position: absolute; top: 27px; right: 5px; width: min(185px, calc(100% - 10px)); padding: 4px; border-radius: 6px;
+  background: var(--vscode-menu-background, var(--vscode-editorWidget-background)); color: var(--vscode-menu-foreground, var(--vscode-foreground));
+  border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, var(--vscode-descriptionForeground))); box-shadow: 0 3px 10px var(--vscode-widget-shadow);
+  max-height: calc(100vh - 34px); overflow: auto }
+#filter-panel fieldset { margin: 0 0 4px; padding: 0 0 4px; border: 0; border-bottom: 1px solid var(--vscode-menu-separatorBackground) }
+#filter-panel legend { padding: 4px 6px; font-size: .9em; color: var(--vscode-descriptionForeground) }
+#filter-panel label { display: flex; align-items: center; gap: 7px; border-radius: 3px; padding: 4px 6px; cursor: pointer }
+#filter-panel label:hover { background: var(--vscode-list-hoverBackground) }
+#filter-panel input { appearance: none; margin: 0; width: 14px; height: 14px; display: grid; place-content: center; border-radius: 3px;
+  background: var(--vscode-checkbox-background); border: 1px solid var(--vscode-checkbox-border, var(--vscode-descriptionForeground)); color: var(--vscode-checkbox-foreground) }
+#filter-panel input:checked::after { content: ''; width: 7px; height: 4px; border: solid currentColor; border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg) }
+#filter-panel small { margin-left: auto; font-variant-numeric: tabular-nums }
+#reset-filters { padding: 4px 6px }
+#reset-filters:disabled { display: none }
+#browse [hidden] { display: none }
+#no-matches { padding: 9px 12px; color: var(--vscode-descriptionForeground) }
+.label mark { background: var(--vscode-editor-findMatchHighlightBackground, var(--vscode-list-filterMatchBackground)); color: inherit; font-weight: 600 }
 #chats::-webkit-scrollbar { width: 8px; height: 8px }
 #chats::-webkit-scrollbar-thumb { background: var(--vscode-scrollbarSlider-background) }
 #chats::-webkit-scrollbar-thumb:hover { background: var(--vscode-scrollbarSlider-hoverBackground) }

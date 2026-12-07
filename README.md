@@ -2,7 +2,7 @@
 
 Browse and organize workspace chats in a VS Code sidebar, then open them in the official Codex editor. The screenshots below use a disposable demo workspace.
 
-![Demo sidebar showing open and closed editors, chat token totals, recent activity and usage limits](docs/screenshots/v0.8.0/chat-rows.png)
+![Demo sidebar showing search and filter controls, workspace chats and usage limits](docs/screenshots/v0.9.0/chat-list.png)
 
 Open **Codex Chats** (the two overlapping speech bubbles in the Activity Bar). The collapsible **Usage** section shows a thin bar, percentage used and reset countdown for each limit Codex reports. The account line shows your signed-in email when available. Choose **View details** for remaining allowances, local reset times, pacing guidance and reported account-wide token activity. **Open usage online** opens the signed-in Codex usage dashboard. If Codex identifies an available banked reset, **Use one reset…** asks for confirmation before spending that credit. In Settings, **Codex Chats › Usage Position** moves the section to the top or bottom (default). Five-hour and weekly limits appear together when the account reports both.
 
@@ -13,6 +13,16 @@ The list includes every page of local Codex history for the signed-in account wh
 Click **Create Group** (the folder with a plus beside **New Chat**) and enter a name. The **…** menu lets you change the sort order or show archived chats. Drag one or more chats onto a group or Ungrouped. The floating label shows the chat title and destination, and a dashed outline marks the receiving group. Release to move, or press Escape to cancel. Right-click a chat to rename it in Codex, mark it read or unread, copy its ID, move it, pin it, or archive it. If an editor shows “Codex could not start”, right-click the chat and choose **Reopen Chat Editor** to recreate that tab. Expand **Archived** and use **Restore Chat** to bring it back. Archive and restore update Codex’s own archive. Removing a group leaves its chats in the workspace. Group names, membership, pins, sort order and the archive toggle are saved in VS Code’s local workspace state.
 
 ![Dragging a demo chat onto a group with a dashed drop target and destination label](docs/screenshots/v0.4.3/drag-feedback.png)
+
+## Search and filter chats
+
+Select the **magnifying glass** in the sidebar, or run **Codex Chats: Find Chat in This Workspace**. Type part of a title to see matching chats across groups, including collapsed groups. Matches in titles are highlighted. Click a result or press **Enter** to open the first result in its Codex editor. **Escape** clears the search and restores the group layout.
+
+![Inline search highlighting matching text in two demo chat titles](docs/screenshots/v0.9.0/sidebar-search.png)
+
+Select the **funnel** to filter by status or by open and closed tabs in this window. **Active** includes chats that are working or need input. Checking two statuses includes either. Adding a tab filter narrows those results. The counts update as you search or change filters. **Clear filters** keeps your search text.
+
+![Sidebar filter menu showing Active, status and tab options alongside their counts](docs/screenshots/v0.9.0/sidebar-filters.png)
 
 ## Status and usage
 
