@@ -237,18 +237,19 @@ function finishRename(restoreFocus) {
 }
 
 function beginRename(row) {
-  if (!row?.dataset.movable || editingTitle?.saving) return;
+  if (!row?.querySelector('[data-action=rename]') || editingTitle?.saving) return;
   if (editingTitle) {
     const id = row.dataset.id;
     finishRename(false);
     row = visibleRows().find((item) => item.dataset.id === id);
-    if (!row?.dataset.movable) return;
+    if (!row?.querySelector('[data-action=rename]')) return;
   }
   hideActionTip();
   const label = row.querySelector('.label');
   const input = document.createElement('input');
   input.className = 'chat-title-input';
-  input.setAttribute('aria-label', 'Rename chat');
+  const group = row.dataset.kind === 'group';
+  input.setAttribute('aria-label', group ? 'Rename group' : 'Rename chat');
   input.title = 'Enter to save, Escape to cancel';
   input.value = label.textContent;
   editingTitle = { row, input, label, saving: false };
@@ -270,10 +271,10 @@ function beginRename(row) {
     } else if (event.key === 'Enter') {
       event.preventDefault();
       const name = input.value.trim();
-      if (!name) { input.setCustomValidity('Enter a chat title.'); input.reportValidity(); return; }
+      if (!name) { input.setCustomValidity(group ? 'Enter a group name.' : 'Enter a chat title.'); input.reportValidity(); return; }
       if (name === label.textContent) { finishRename(true); return; }
       editingTitle.saving = input.readOnly = true;
-      api.postMessage({ type: 'saveRename', id: row.dataset.id, name });
+      api.postMessage({ type: group ? 'saveGroupRename' : 'saveRename', id: row.dataset.id, name });
     }
   };
 }

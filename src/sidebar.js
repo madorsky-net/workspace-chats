@@ -25,11 +25,15 @@ const actionIcon = (path) => `<svg viewBox="0 0 16 16" aria-hidden="true" focusa
 const toolsHtml = toolbarActions.map(([id, label, path]) =>
   `<button data-command="${id}" aria-label="${label}" title="${label}">${actionIcon(path)}</button>`).join('');
 
-const rowActions = '<span class="row-actions" title="">' + [
-  ['rename', 'Rename session', '<path d="m2 10.7-.6 3.9 3.9-.7 8-8a1.5 1.5 0 0 0-3-3zM9.3 3.7l3 3"/>'],
-  ['archive', 'Archive session', '<path d="M1.5 2.5h13v3h-13zM3 5.5v7.8h10V5.5M6.3 8h3.4"/>'],
-].map(([action, label, path]) => '<button type="button" data-action="' + action + '" aria-label="' + label +
+const actionButtons = (actions) => '<span class="row-actions" title="">' + actions.map(([action, label, path]) =>
+  '<button type="button" data-action="' + action + '" aria-label="' + label +
   '"><svg viewBox="0 0 16 16" aria-hidden="true">' + path + '</svg></button>').join('') + '</span>';
+const renameIcon = '<path d="m2 10.7-.6 3.9 3.9-.7 8-8a1.5 1.5 0 0 0-3-3zM9.3 3.7l3 3"/>';
+const groupActions = actionButtons([['newGroupChat', 'New chat in group', '<path d="M8 2v12M2 8h12"/>'], ['rename', 'Rename group', renameIcon]]);
+const rowActions = actionButtons([
+  ['rename', 'Rename session', renameIcon],
+  ['archive', 'Archive session', '<path d="M1.5 2.5h13v3h-13zM3 5.5v7.8h10V5.5M6.3 8h3.4"/>'],
+]);
 
 const filters = [
   ['', [['active', 'Active']]],
@@ -137,7 +141,9 @@ class SidebarView {
   }
 
   beginRename(id) {
-    if (this.model.rows.get(id)?.archived === false) return this.view?.webview.postMessage({ type: 'beginRename', id });
+    if (this.model.rows.get(id)?.archived === false || this.model.preferences.groups.some((g) => g.id === id)) {
+      return this.view?.webview.postMessage({ type: 'beginRename', id });
+    }
   }
 
   async handleAction(message) {
@@ -148,10 +154,16 @@ class SidebarView {
     if (message.type === 'closeDetails') return this.model.closeDetails();
     if (message.type === 'refreshDetails' && this.model.details && !this.model.detailsBusy) return this.model.loadDetails();
     if (message.type === 'redeemReset') return this.model.redeemReset();
-    if (message.type === 'saveRename') {
+    if (message.type === 'newGroupChat') return this.model.newGroupChat(message.id);
+    if (message.type === 'saveRename' || message.type === 'saveGroupRename') {
       const web = this.view?.webview;
       let error;
-      try { await this.model.rename(message.id, message.name); }
+      try {
+        if (message.type === 'saveGroupRename') {
+          if (!this.model.preferences.groups.some((g) => g.id === message.id) || typeof message.name !== 'string') throw new Error('Invalid group.');
+          await this.model.groupName(message.id, message.name);
+        } else await this.model.rename(message.id, message.name);
+      }
       catch (cause) { error = cause.message; }
       return web?.postMessage({ type: 'renameResult', id: message.id, error });
     }
@@ -268,7 +280,7 @@ class SidebarView {
         '" aria-label="' + esc([item.accessibilityInformation?.label || item.label, lockText].filter(Boolean).join(', ')) + '"' +
         (isGroup ? ' aria-expanded="true"' : item.contextValue !== 'archivedChat' ? ' data-movable="true"' : '') +
         '>' + icon + title + '<span class="meta">' +
-        esc(item.description) + '</span>' + (chat && !chat.archived ? rowActions : '') + '</div>';
+        esc(item.description) + '</span>' + (item.contextValue === 'customGroup' ? groupActions : chat && !chat.archived ? rowActions : '') + '</div>';
       return isGroup ? '<div class="chat-group" role="presentation">' + row + '<div role="group">' +
         tree.getChildren(node).map((child) => render(child, node.id)).join('') + '</div></div>' : row;
     };
