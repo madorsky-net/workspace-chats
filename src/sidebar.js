@@ -5,7 +5,7 @@ const { randomBytes } = require('node:crypto');
 const { escapeHtml: esc, usageHtml } = require('./usage');
 
 const { detailsHtml, dashboard } = require('./usageDetails');
-const { sortChats } = require('./catalog');
+const { sortChats, sortOptions } = require('./catalog');
 const { Codex } = require('./rpc');
 
 const toolbarActions = [
@@ -14,7 +14,7 @@ const toolbarActions = [
 ];
 const moreActions = [
   ['sort', 'Sort chats', 'M3.5 2v11m-2.5-3 2.5 3 2.5-3M7 3h7M7 6.5h5M7 10h3'],
-  ['showArchive', 'Show or hide archived chats', 'M1.5 2.5h13v3h-13zM3 5.5v7.8h10V5.5M6.3 8h3.4'],
+  ['showArchive', 'Show archived chats', 'M1.5 2.5h13v3h-13zM3 5.5v7.8h10V5.5M6.3 8h3.4'],
   ['refresh', 'Refresh chats and usage', 'M13.5 2v4h-4M13 6a5.5 5.5 0 1 0 .3 4'],
   ['modelDefaults', 'Model configuration', 'M2 4h5m4 0h3M2 12h2m4 0h6M7 2v4h4V2zM4 10v4h4v-4z'],
   ['statusKey', 'Chat status key', 'M14 8a6 6 0 1 1-12 0 6 6 0 0 1 12 0zM8 7.5v3.5M8 5v.2'],
@@ -95,7 +95,7 @@ class SidebarView {
           ${toolsHtml}
           <details id="more-tools"><summary title="More actions" aria-label="More actions"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h1m4.5 0h1M13 8h1"/></svg></summary>
             <div class="tools-menu">${[...compactActions, ...moreActions].map(([id, label, path]) =>
-              `<button data-command="${id}">${actionIcon(path)}<span>${label}</span></button>`).join('')}</div></details>
+              `<button data-command="${id}"${id === 'showArchive' ? ' role="checkbox" aria-checked="false"' : ''}>${actionIcon(path)}<span>${label}</span></button>`).join('')}</div></details>
           <span class="tool-spacer"></span>
           <div id="search-box" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="m10 10 4 4"/></svg>
             <input id="query" type="text" autocomplete="off" spellcheck="false" aria-label="Search chats" placeholder="Search chats">
@@ -256,8 +256,11 @@ class SidebarView {
         tree.getChildren(node).map((child) => render(child, node.id)).join('') + '</div></div>' : row;
     };
     const active = this.model.editorChatId;
+    const { sort, archived } = this.model.preferences;
     this.publish('chats', tree.getChildren().map((node) => render(node)).join(''), {
       title: this.title, activeChatId: this.model.rows.has(active) ? active : null,
+      sortLabel: (sortOptions.find((option) => option.sort === sort) || sortOptions[0]).label,
+      showArchived: !!archived,
     });
   }
 

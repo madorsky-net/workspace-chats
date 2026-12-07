@@ -7,7 +7,7 @@ const { SidebarView } = require('./sidebar');
 const { availableReset } = require('./usageDetails');
 const { prefixedTitle } = require('./titleEmoji');
 const { Activity } = require('./activity');
-const { validId, pathKey, plain, displayState, usageRows } = require('./catalog');
+const { validId, pathKey, plain, displayState, usageRows, sortOptions } = require('./catalog');
 const { editorType, ChatTree, openEditor, activeChat, openChatIds, newUri, sessionUri } = require('./views');
 const { loadMarkers, showStatusKey } = require('./markers');
 
@@ -494,9 +494,8 @@ class Sidebar {
   }
 
   async sort() {
-    const options = [{ label: 'Last updated', sort: 'updated' }, { label: 'Date created', sort: 'created' }, { label: 'Title', sort: 'title' }];
     const epoch = this.epoch;
-    const selection = await vscode.window.showQuickPick(options, { title: 'Sort Codex chats' });
+    const selection = await vscode.window.showQuickPick(sortOptions, { title: 'Sort Codex chats' });
     if (selection && epoch === this.epoch) { this.preferences.sort = selection.sort; await this.save(); }
   }
 
