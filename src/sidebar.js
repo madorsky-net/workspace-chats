@@ -47,6 +47,7 @@ class SidebarView {
       <link rel="stylesheet" href="${asset('sidebar.css')}"></head><body>
       <div id="chats" role="tree" tabindex="0" aria-label="Codex chats" aria-multiselectable="true"></div>
       <details id="usage" open><summary>Usage</summary><div id="meters"></div></details>
+      <div id="drag-preview" hidden aria-hidden="true"><strong></strong><span></span></div>
       <script nonce="${nonce}" src="${asset('sidebar.js')}"></script></body></html>`;
     void this.model.refresh();
   }
@@ -94,7 +95,8 @@ class SidebarView {
         (isGroup ? ' aria-expanded="true"' : item.contextValue !== 'archivedChat' ? ' data-movable="true"' : '') +
         '>' + icon + '<span class="label">' + esc(item.label) + '</span><span class="meta">' +
         esc(item.description) + '</span></div>';
-      return isGroup ? row + '<div role="group">' + tree.getChildren(node).map((child) => render(child, node.id)).join('') + '</div>' : row;
+      return isGroup ? '<div class="chat-group" role="presentation">' + row + '<div role="group">' +
+        tree.getChildren(node).map((child) => render(child, node.id)).join('') + '</div></div>' : row;
     };
     this.publish('chats', tree.getChildren().map((node) => render(node)).join(''), { title: this.title });
   }
