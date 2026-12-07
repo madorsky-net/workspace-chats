@@ -64,6 +64,21 @@ test('empty, remote, virtual, untrusted and WSL windows never query local histor
   }
 });
 
+test('emoji selection uses the chat folder in a multi-root workspace', async () => {
+  const first = { fsPath: project }, second = { fsPath: neighbor };
+  const workspace = vs.workspace;
+  vs.workspace = { workspaceFolders: [{ uri: first }, { uri: second }],
+    getConfiguration: (_, uri) => ({ get: (key) => key === 'autoTitleEmoji' || (uri === second ? '📚 Otherwise' : '🔑 Otherwise') }) };
+  const chat = { id: ids[0], cwd: path.toNamespacedPath(neighbor), savedName: 'Example' };
+  const names = [];
+  const sidebar = { rows: new Map(), naming: new Map(), member: async () => chat,
+    backend: () => ({ rename: async (_, name) => names.push(name) }) };
+  try {
+    await Sidebar.prototype.applyTitleEmoji.call(sidebar, chat);
+    assert.deepEqual(names, ['📚 Example']);
+  } finally { vs.workspace = workspace; }
+});
+
 test('every history page is scoped to the account and the roots, foreign rows are rejected independently', async () => {
   let call = 0;
   const client = Object.create(Codex.prototype);

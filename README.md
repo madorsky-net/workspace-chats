@@ -36,9 +36,9 @@ Daily totals, the daily peak, and **Lifetime tokens (all workspaces)** use compa
 
 ![Usage details with a compact all-workspace lifetime total, daily token counts and a demo banked reset](docs/screenshots/v0.10.1/account-lifetime.png)
 
-**Auto Title Emoji** is enabled in user settings. Visiting a saved chat in its Codex editor or opening it from this list adds one leading topic emoji to the saved Codex thread name. While visible, the sidebar also watches for newly created chats and new turns in the workspace. Existing names keep their wording, including any personal prefix. To override a choice, rename the chat with any approved emoji. Other clients reading the same local thread can retrieve the name on refresh.
+**Auto Title Emoji** is on by default. Visiting a saved chat in its Codex editor or opening it from this list adds one leading topic emoji to the saved Codex thread name. While visible, the sidebar also watches for newly created chats and new turns in the workspace. Existing names keep their wording, including any personal prefix. To override a choice, rename the chat with any approved emoji. Codex Chats saves the name through Codex’s `thread/name/set` operation. Another client reading the same local thread can retrieve that name. The desktop app controls the title displayed in its own search results.
 
-Open User Settings and search for `codexChats.titleEmojiRules` to edit **Title Emoji Rules**. The multiline field starts with the eleven topic categories and a fallback. Write one emoji and its topics per line, for example:
+Press **Ctrl+,** and search for `codexChats.titleEmojiRules`. Choose **User** to set your defaults or **Workspace** to give this project its own list. In a multi-root workspace you can also select a folder. Each override replaces the entire list for that scope. **Auto Title Emoji** supports the same scopes, so you can turn it off for one project. Enter one emoji and its topics per line.
 
 ```text
 🧪 Tests, QA and coverage
@@ -46,9 +46,9 @@ Open User Settings and search for `codexChats.titleEmojiRules` to edit **Title E
 🛠️ Otherwise
 ```
 
-The extension matches words in the title and short opening preview locally. Built-in topics also recognize common terms such as SSO for security and README for documentation. Earlier lines win ties. An optional **Otherwise** line supplies a fallback. Without one, unmatched chats keep their name. A prefix still listed in your rules is preserved. Removing a prefix makes that chat eligible for a new one the next time it is visited or has new activity. **Reset Setting** restores the built-in rules. **Auto Title Emoji** turns automatic renaming on or off.
+The extension matches words in the title and short opening preview locally. Built-in topics also recognize common terms such as SSO for security and README for documentation. Earlier lines win ties. An optional **Otherwise** line supplies a fallback. Without one, unmatched chats keep their name. A prefix still listed in your rules is preserved. Removing a prefix makes that chat eligible for a new one the next time it is visited or has new activity. **Reset Setting** on the Workspace tab restores the inherited rules for that project.
 
-![Editable multiline Title Emoji Rules field in VS Code User Settings](docs/screenshots/v0.7.0/emoji-settings.png)
+![User and Workspace tabs with three project-specific emoji rules in Workspace Settings](docs/screenshots/v0.11.0/workspace-emoji.png)
 
 The markers follow Anthropic’s Claude Code Sessions list, checked against version 2.1.337. With Claude’s **New Look** enabled, the list uses these markers. Hover over a chat for its turn details or open **… → Chat Status Key**.
 

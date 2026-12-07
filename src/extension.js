@@ -7,7 +7,7 @@ const { SidebarView } = require('./sidebar');
 const { availableReset } = require('./usageDetails');
 const { prefixedTitle } = require('./titleEmoji');
 const { Activity } = require('./activity');
-const { validId, plain, displayState, usageRows } = require('./catalog');
+const { validId, pathKey, plain, displayState, usageRows } = require('./catalog');
 const { editorType, ChatTree, openEditor, activeChat, openChatIds, newUri, sessionUri } = require('./views');
 const { loadMarkers, showStatusKey } = require('./markers');
 
@@ -318,7 +318,10 @@ class Sidebar {
   }
 
   async applyTitleEmoji(row) {
-    const settings = vscode.workspace.getConfiguration('codexChats');
+    const cwd = pathKey(row.cwd);
+    const folder = vscode.workspace.workspaceFolders?.find((f) => pathKey(f.uri.fsPath) === cwd);
+    if (!folder) return;
+    const settings = vscode.workspace.getConfiguration('codexChats', folder.uri);
     if (!settings.get('autoTitleEmoji')) return;
     const rules = settings.get('titleEmojiRules');
     const original = row.savedName;
@@ -330,7 +333,7 @@ class Sidebar {
     const naming = this.naming;
     const task = (async () => {
       const current = await this.member(row.id, false);
-      const latest = vscode.workspace.getConfiguration('codexChats');
+      const latest = vscode.workspace.getConfiguration('codexChats', folder.uri);
       if (epoch !== this.epoch || !current || current.savedName !== original || !original && current.previewTitle !== row.previewTitle ||
           !latest.get('autoTitleEmoji') || latest.get('titleEmojiRules') !== rules) return;
       await this.backend().rename(row.id, title);
