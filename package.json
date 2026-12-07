@@ -1,0 +1,73 @@
+{
+  "name": "workspace-chats",
+  "displayName": "Workspace Chats",
+  "description": "Browse Codex chats for the folders open in this VS Code window.",
+  "version": "0.1.0",
+  "publisher": "local-workspace-tools",
+  "private": true,
+  "engines": { "vscode": "^1.149.0" },
+  "categories": ["Other"],
+  "main": "./src/extension.js",
+  "extensionKind": ["ui"],
+  "extensionDependencies": ["openai.chatgpt"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": false },
+    "virtualWorkspaces": { "supported": false }
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        { "id": "workspace-chats", "title": "Workspace Chats", "icon": "media/chats.svg" }
+      ]
+    },
+    "views": {
+      "workspace-chats": [
+        { "id": "workspaceChats.usage", "name": "Codex Usage", "initialSize": 1 },
+        { "id": "workspaceChats.sessions", "name": "Workspace Chats", "initialSize": 6 }
+      ]
+    },
+    "commands": [
+      { "command": "workspaceChats.new", "category": "Workspace Chats", "title": "New Chat in Editor", "icon": "$(add)" },
+      { "command": "workspaceChats.find", "category": "Workspace Chats", "title": "Find Chat in This Workspace", "icon": "$(search)" },
+      { "command": "workspaceChats.refresh", "category": "Workspace Chats", "title": "Refresh Chats and Usage", "icon": "$(refresh)" },
+      { "command": "workspaceChats.newGroup", "category": "Workspace Chats", "title": "Create Group", "icon": "$(new-folder)" },
+      { "command": "workspaceChats.sort", "category": "Workspace Chats", "title": "Sort Chats" },
+      { "command": "workspaceChats.showArchive", "category": "Workspace Chats", "title": "Show or Hide Archived Chats", "icon": "$(archive)" },
+      { "command": "workspaceChats.move", "category": "Workspace Chats", "title": "Move to Group…" },
+      { "command": "workspaceChats.pin", "category": "Workspace Chats", "title": "Pin Chat", "icon": "$(pin)" },
+      { "command": "workspaceChats.unpin", "category": "Workspace Chats", "title": "Unpin Chat", "icon": "$(pinned)" },
+      { "command": "workspaceChats.archive", "category": "Workspace Chats", "title": "Archive Chat", "icon": "$(archive)" },
+      { "command": "workspaceChats.restore", "category": "Workspace Chats", "title": "Restore Chat", "icon": "$(discard)" },
+      { "command": "workspaceChats.renameGroup", "category": "Workspace Chats", "title": "Rename Group…" },
+      { "command": "workspaceChats.removeGroup", "category": "Workspace Chats", "title": "Remove Group" }
+    ],
+    "menus": {
+      "view/title": [
+        { "command": "workspaceChats.new", "when": "view == workspaceChats.sessions", "group": "navigation@1" },
+        { "command": "workspaceChats.find", "when": "view == workspaceChats.sessions", "group": "navigation@2" },
+        { "command": "workspaceChats.refresh", "when": "view == workspaceChats.sessions", "group": "navigation@3" },
+        { "command": "workspaceChats.newGroup", "when": "view == workspaceChats.sessions", "group": "organize@1" },
+        { "command": "workspaceChats.sort", "when": "view == workspaceChats.sessions", "group": "organize@2" },
+        { "command": "workspaceChats.showArchive", "when": "view == workspaceChats.sessions", "group": "organize@3" }
+      ],
+      "view/item/context": [
+        { "command": "workspaceChats.move", "when": "view == workspaceChats.sessions && (viewItem == chat || viewItem == pinnedChat)", "group": "organize@1" },
+        { "command": "workspaceChats.pin", "when": "view == workspaceChats.sessions && viewItem == chat", "group": "organize@2" },
+        { "command": "workspaceChats.unpin", "when": "view == workspaceChats.sessions && viewItem == pinnedChat", "group": "organize@2" },
+        { "command": "workspaceChats.archive", "when": "view == workspaceChats.sessions && (viewItem == chat || viewItem == pinnedChat)", "group": "archive@1" },
+        { "command": "workspaceChats.restore", "when": "view == workspaceChats.sessions && viewItem == archivedChat", "group": "inline" },
+        { "command": "workspaceChats.renameGroup", "when": "view == workspaceChats.sessions && viewItem == customGroup", "group": "organize@1" },
+        { "command": "workspaceChats.removeGroup", "when": "view == workspaceChats.sessions && viewItem == customGroup", "group": "organize@2" }
+      ],
+      "commandPalette": [
+        { "command": "workspaceChats.move", "when": "false" },
+        { "command": "workspaceChats.pin", "when": "false" },
+        { "command": "workspaceChats.unpin", "when": "false" },
+        { "command": "workspaceChats.archive", "when": "false" },
+        { "command": "workspaceChats.restore", "when": "false" },
+        { "command": "workspaceChats.renameGroup", "when": "false" },
+        { "command": "workspaceChats.removeGroup", "when": "false" }
+      ]
+    }
+  }
+}
