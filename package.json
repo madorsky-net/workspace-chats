@@ -2,13 +2,14 @@
   "name": "workspace-chats",
   "displayName": "Codex Chats",
   "description": "Browse Codex chats for the folders open in this VS Code window.",
-  "version": "0.13.4",
+  "version": "0.14.0",
   "license": "MIT",
   "publisher": "local-workspace-tools",
   "private": true,
   "engines": { "vscode": "^1.149.0" },
   "categories": ["Other"],
   "main": "./src/extension.js",
+  "activationEvents": ["onStartupFinished"],
   "extensionKind": ["ui"],
   "extensionDependencies": ["openai.chatgpt"],
   "capabilities": {
@@ -19,6 +20,12 @@
     "configuration": {
       "title": "Codex Chats",
       "properties": {
+        "codexChats.restoreLastChatOnStartup": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Open the last saved Codex chat you viewed in this workspace when VS Code starts or reloads."
+        },
         "codexChats.autoTitleEmoji": {
           "type": "boolean",
           "default": true,
