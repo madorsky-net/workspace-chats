@@ -5,6 +5,19 @@ const tree = document.getElementById('chats');
 const usage = document.getElementById('usage');
 const preview = document.getElementById('drag-preview');
 const saved = api.getState() || {};
+const query = document.getElementById('query');
+const searchBox = document.getElementById('search-box');
+const searchButton = document.getElementById('search-button');
+const filterPanel = document.getElementById('filter-panel');
+const filterButton = document.getElementById('filters-button');
+const resetFilters = document.getElementById('reset-filters');
+const checks = [...filterPanel.querySelectorAll('input')];
+const empty = document.getElementById('no-matches');
+let listHtml = '';
+query.value = saved.query || '';
+searchBox.hidden = !saved.searchOpen && !query.value;
+searchButton.setAttribute('aria-expanded', String(!searchBox.hidden));
+for (const box of checks) box.checked = (saved.filters || []).includes(box.value);
 const collapsed = new Set(saved.groups || []);
 const selected = new Set(saved.selected || []);
 let focusId = saved.focusId;
@@ -14,11 +27,121 @@ let suppressClick = false;
 usage.open = saved.usageOpen !== false;
 
 function save() {
-  api.setState({ groups: [...collapsed], selected: [...selected], focusId, usageOpen: usage.open, scroll: tree.scrollTop });
+  api.setState({ groups: [...collapsed], selected: [...selected], focusId, usageOpen: usage.open, scroll: tree.scrollTop,
+    query: query.value, searchOpen: !searchBox.hidden, filters: checks.filter((box) => box.checked).map((box) => box.value) });
 }
 usage.addEventListener('toggle', save);
 const rows = () => [...tree.querySelectorAll('[role=treeitem]')];
 function visibleRows() { return rows().filter((row) => !row.closest('[hidden]')); }
+
+function highlight(label, pattern) {
+  const title = label.textContent;
+  let start = 0;
+  const parts = [];
+  for (const hit of title.matchAll(pattern)) {
+    const mark = document.createElement('mark');
+    mark.textContent = hit[0];
+    parts.push(title.slice(start, hit.index), mark);
+    start = hit.index + hit[0].length;
+  }
+  if (parts.length) label.replaceChildren(...parts, title.slice(start));
+}
+
+function renderList() {
+  tree.innerHTML = listHtml;
+  const text = query.value.trim();
+  const folded = text.toLowerCase();
+  const pattern = text && new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+  const flags = new Set(checks.filter((box) => box.checked).map((box) => box.value));
+  const counts = new Map(checks.map((box) => [box.value, 0]));
+  const statuses = ['working', 'waiting', 'completed'].filter((key) => flags.has(key));
+  const tabs = ['open', 'closed'].filter((key) => flags.has(key));
+  const results = [];
+  for (const row of tree.querySelectorAll('[data-kind=chat]')) {
+    const { status, tab } = row.dataset;
+    const label = row.querySelector('.label');
+    const searchable = [label.textContent, status === 'waiting' ? 'Needs input' : status, tab + ' in this window',
+      row.querySelector('.meta').textContent].join(' ').toLowerCase();
+    if (!searchable.includes(folded)) { row.remove(); continue; }
+    const active = status === 'working' || status === 'waiting';
+    const activeOK = !flags.has('active') || active;
+    const statusOK = !statuses.length || statuses.includes(status);
+    const tabOK = !tabs.length || tabs.includes(tab);
+    if (active && statusOK && tabOK) counts.set('active', counts.get('active') + 1);
+    if (status && activeOK && tabOK) counts.set(status, counts.get(status) + 1);
+    if (activeOK && statusOK) counts.set(tab, counts.get(tab) + 1);
+    if (!activeOK || !statusOK || !tabOK) { row.remove(); continue; }
+    results.push(row);
+    if (pattern) highlight(label, pattern);
+  }
+  if (text && results.length) {
+    results.sort((a, b) => Number(a.dataset.rank) - Number(b.dataset.rank));
+    for (const row of results) row.setAttribute('aria-level', '1');
+    tree.replaceChildren(...results);
+  } else if (text || flags.size) {
+    for (const section of tree.querySelectorAll('.chat-group')) {
+      const count = section.querySelectorAll('[data-kind=chat]').length;
+      if (count) section.querySelector('.meta').textContent = String(count);
+      else section.remove();
+    }
+  }
+  for (const box of checks) box.closest('label').querySelector('small').textContent = counts.get(box.value);
+  empty.hidden = !(text || flags.size) || results.length !== 0 || !!tree.querySelector('.notice');
+  filterButton.classList.toggle('applied', flags.size > 0);
+  resetFilters.disabled = !flags.size;
+  paint();
+}
+
+function updateCriteria() {
+  cancelMove();
+  tree.scrollTop = 0;
+  renderList();
+  save();
+}
+function showFilters(open) {
+  filterPanel.hidden = !open;
+  filterButton.setAttribute('aria-expanded', String(open));
+  if (open) checks[0].focus();
+}
+function openSearch() {
+  showFilters(false);
+  searchBox.hidden = false;
+  searchButton.setAttribute('aria-expanded', 'true');
+  query.focus();
+  save();
+}
+function closeSearch() {
+  query.value = '';
+  searchBox.hidden = true;
+  searchButton.setAttribute('aria-expanded', 'false');
+  searchButton.focus();
+  updateCriteria();
+}
+searchButton.onclick = () => searchBox.hidden ? openSearch() : closeSearch();
+document.getElementById('clear-search').onclick = closeSearch;
+filterButton.onclick = () => showFilters(filterPanel.hidden);
+filterPanel.onchange = updateCriteria;
+resetFilters.onclick = () => { for (const box of checks) box.checked = false; updateCriteria(); checks[0].focus(); };
+query.oninput = updateCriteria;
+query.onkeydown = (event) => {
+  if (event.isComposing) return;
+  if (event.key === 'Escape') closeSearch();
+  else if (event.key === 'ArrowDown' || event.key === 'Enter') {
+    const first = visibleRows().find((row) => row.dataset.kind === 'chat');
+    if (first) { focus(first); if (event.key === 'Enter') activate(first); }
+  } else return;
+  event.preventDefault();
+};
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !filterPanel.hidden) { showFilters(false); filterButton.focus(); }
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f' && !dialog.open) { event.preventDefault(); openSearch(); }
+});
+document.addEventListener('pointerdown', (event) => {
+  if (!filterPanel.contains(event.target) && !filterButton.contains(event.target)) showFilters(false);
+});
+document.addEventListener('focusin', (event) => {
+  if (!filterPanel.contains(event.target) && event.target !== filterButton) showFilters(false);
+});
 function paint() {
   for (const row of rows()) {
     row.setAttribute('aria-selected', String(selected.has(row.dataset.id)));
@@ -110,7 +233,7 @@ tree.addEventListener('keydown', (event) => {
 tree.addEventListener('pointerdown', (event) => {
   suppressClick = false;
   const row = event.target.closest('[data-movable]');
-  if (!row || event.button !== 0 || event.pointerType === 'touch') return;
+  if (!row || query.value.trim() || event.button !== 0 || event.pointerType === 'touch') return;
   gesture = { pointer: event.pointerId, startX: event.clientX, startY: event.clientY, id: row.dataset.id };
 });
 function destination(event) {
@@ -184,6 +307,7 @@ dialog.addEventListener('click', (event) => {
   if (event.target.id === 'redeem-reset') api.postMessage({ type: 'redeemReset' });
 });
 window.addEventListener('message', ({ data }) => {
+  if (data.type === 'focusSearch') { openSearch(); query.select(); return; }
   if (data.type === 'details') {
     if (!data.open) { if (dialog.open) dialog.close(); return; }
     document.getElementById('usage-report').innerHTML = data.html;
@@ -194,9 +318,9 @@ window.addEventListener('message', ({ data }) => {
   if (data.type === 'chats') {
     const heldFocus = tree.contains(document.activeElement);
     const scroll = tree.childElementCount ? tree.scrollTop : saved.scroll || 0;
-    tree.innerHTML = data.html;
+    listHtml = data.html;
     tree.setAttribute('aria-label', data.title);
-    paint();
+    renderList();
     if (heldFocus) tree.querySelector('[tabindex="0"]')?.focus({ preventScroll: true });
     tree.scrollTop = scroll;
     if (gesture?.point) {

@@ -7,7 +7,7 @@ const { SidebarView } = require('./sidebar');
 const { availableReset } = require('./usageDetails');
 const { prefixedTitle } = require('./titleEmoji');
 const { Activity } = require('./activity');
-const { validId, plain, displayState, usageRows, sessionStatus, sortChats } = require('./catalog');
+const { validId, plain, displayState, usageRows } = require('./catalog');
 const { editorType, ChatTree, openEditor, activeChat, openChatIds, newUri, sessionUri } = require('./views');
 const { loadMarkers, showStatusKey } = require('./markers');
 
@@ -404,15 +404,8 @@ class Sidebar {
   }
 
   async find() {
-    const epoch = this.epoch;
-    await this.refresh();
-    const options = sortChats([...this.rows.values()].filter((r) => !r.archived), this.preferences)
-      .map((r) => {
-        const status = sessionStatus(r, this.openIds.has(r.id));
-        return { label: r.title, description: status.label, detail: status.location, iconPath: this.icons[status.mark], id: r.id };
-      });
-    const selected = await vscode.window.showQuickPick(options, { title: 'Find a chat in this workspace', matchOnDescription: true });
-    if (selected && epoch === this.epoch) return this.open(selected);
+    await vscode.commands.executeCommand('workspaceChats.sessions.focus');
+    this.sessions.focusSearch();
   }
 
   async groupName(id) {
