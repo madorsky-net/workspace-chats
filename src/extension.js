@@ -469,6 +469,25 @@ class Sidebar {
     return openEditor(newUri());
   }
 
+  async newGroupChat(groupId) {
+    const exists = () => this.preferences.groups.some((g) => g.id === groupId);
+    if (!this.scope.folders.length || !exists()) return;
+    const epoch = this.epoch;
+    const folders = vscode.workspace.workspaceFolders;
+    const folder = folders.length === 1 ? folders[0] : await vscode.window.showWorkspaceFolderPick({ placeHolder: 'Choose a folder for this chat' });
+    if (!folder || epoch !== this.epoch || !exists()) return;
+    const official = vscode.extensions.getExtension('openai.chatgpt');
+    if (!official) throw new Error('The official OpenAI Codex extension is required.');
+    const id = await Codex.createGroupDraft(official.extensionPath, this.context.extension.packageJSON.version, folder.uri.fsPath);
+    if (epoch !== this.epoch) return;
+    if (exists()) {
+      this.preferences.assignments[id] = groupId;
+      await this.save();
+    }
+    await openEditor(sessionUri(id));
+    return id;
+  }
+
   async chooseModelDefaults() {
     if (!this.scope.folders.length) throw new Error(this.scope.message);
     await vscode.commands.executeCommand('workspaceChats.sessions.focus');
@@ -480,17 +499,18 @@ class Sidebar {
     this.sessions.focusSearch();
   }
 
-  async groupName(id) {
+  async groupName(id, name) {
     const epoch = this.epoch;
     const group = this.preferences.groups.find((g) => g.id === id);
-    if (id && !group) return;
+    if (id && !group) throw new Error('This group no longer exists.');
     const validate = (label) => {
       if (!plain(label, 60) || label.trim() !== plain(label, 60)) return 'Enter a group name of 1 to 60 characters.';
       if (this.preferences.groups.some((g) => g.id !== id && g.label.toLowerCase() === label.trim().toLowerCase())) return 'That group already exists.';
     };
-    const input = await vscode.window.showInputBox({ title: id ? 'Rename group' : 'Create a workspace chat group',
-      value: group?.label, validateInput: validate });
-    if (input === undefined || epoch !== this.epoch || validate(input)) return;
+    const input = name ?? await vscode.window.showInputBox({ title: 'Create a workspace chat group', validateInput: validate });
+    if (input === undefined || epoch !== this.epoch) return;
+    const error = typeof input === 'string' ? validate(input) : 'Enter a group name.';
+    if (error) throw new Error(error);
     if (group) group.label = input.trim();
     else this.preferences.groups.push({ id: randomUUID(), label: input.trim() });
     if (this.chatNotice === 'No Codex chats in this workspace yet.') this.chatNotice = undefined;
@@ -597,7 +617,7 @@ function activate(context) {
     modelDefaults: () => sidebar.chooseModelDefaults(),
     new: () => sidebar.newChat(), open: (n) => sidebar.open(n), find: () => sidebar.find(), refresh: () => sidebar.refresh(true),
     usageDetails: () => sidebar.usageDetails(), statusKey: () => showStatusKey(sidebar.icons),
-    newGroup: () => sidebar.groupName(), renameGroup: (n) => n?.id && sidebar.groupName(n.id), removeGroup: (n) => sidebar.removeGroup(n),
+    newGroup: () => sidebar.groupName(), renameGroup: (n) => sidebar.sessions.beginRename(n?.id), removeGroup: (n) => sidebar.removeGroup(n),
     markRead: (n) => sidebar.mark(n, 'read'), markUnread: (n) => sidebar.mark(n, 'unread'),
     copyId: (n) => sidebar.rows.has(n?.id) && vscode.env.clipboard.writeText(n.id),
     reopen: (n) => sidebar.reopen(n), rename: (n) => sidebar.sessions.beginRename(n?.id), move: (n) => sidebar.move(n), pin: (n) => sidebar.pin(n, true), unpin: (n) => sidebar.pin(n, false), sort: () => sidebar.sort(),
