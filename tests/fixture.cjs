@@ -31,7 +31,7 @@ async function makeFixture(parent, official) {
     const logdir = path.join(home, 'sessions', ...ymd);
     fs.mkdirSync(logdir, { recursive: true });
     const ids = [];
-    const titles = ['First project chat', 'Second project chat', 'Different project chat'];
+    const titles = ['PAS - Investigate SSO', 'Investigate a load balancer spike', 'Different project chat'];
     for (let i = 0; i < titles.length; i++) {
       const cwd = path.toNamespacedPath(folders[i === 2 ? 1 : 0]), id = randomUUID(), turn = randomUUID(), title = titles[i];
       ids.push(id);

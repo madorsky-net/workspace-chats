@@ -2,7 +2,7 @@
   "name": "workspace-chats",
   "displayName": "Codex Chats",
   "description": "Browse Codex chats for the folders open in this VS Code window.",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "publisher": "local-workspace-tools",
   "private": true,
   "engines": { "vscode": "^1.149.0" },
@@ -18,6 +18,12 @@
     "configuration": {
       "title": "Codex Chats",
       "properties": {
+        "codexChats.autoTitleEmoji": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Prefix the saved Codex title with one topic emoji when you visit a chat or the sidebar observes new chat activity. Uses local title and preview rules."
+        },
         "codexChats.usagePosition": {
           "type": "string",
           "enum": ["bottom", "top"],
