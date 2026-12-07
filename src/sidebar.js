@@ -4,6 +4,8 @@ const vscode = require('vscode');
 const { randomBytes } = require('node:crypto');
 const { escapeHtml: esc, usageHtml } = require('./usage');
 
+const { detailsHtml, dashboard } = require('./usageDetails');
+
 class SidebarView {
   constructor(model, extensionUri) {
     this.model = model;
@@ -27,6 +29,7 @@ class SidebarView {
         if (message.type === 'ready') {
           this.ready = true;
           this.last = {};
+          this.renderDetails();
           this.renderChats();
           this.renderUsage();
         } else {
@@ -47,12 +50,20 @@ class SidebarView {
       <link rel="stylesheet" href="${asset('sidebar.css')}"></head><body>
       <div id="chats" role="tree" tabindex="0" aria-label="Codex chats" aria-multiselectable="true"></div>
       <details id="usage" open><summary>Usage</summary><div id="meters"></div></details>
+      <dialog id="usage-dialog" aria-labelledby="usage-title">
+        <header><h2 id="usage-title">Usage details</h2><button id="close-usage" aria-label="Close usage details" autofocus>×</button></header>
+        <div id="usage-report"></div>
+        <div class="usage-actions"><a href="${dashboard}">Open usage online ↗</a><button id="refresh-usage">Refresh</button></div>
+      </dialog>
       <div id="drag-preview" hidden aria-hidden="true"><strong></strong><span></span></div>
       <script nonce="${nonce}" src="${asset('sidebar.js')}"></script></body></html>`;
     void this.model.refresh();
   }
 
   async handleAction(message) {
+    if (message.type === 'closeDetails') return this.model.closeDetails();
+    if (message.type === 'refreshDetails' && this.model.details && !this.model.detailsBusy) return this.model.loadDetails();
+    if (message.type === 'redeemReset') return this.model.redeemReset();
     if (message.type === 'open' && this.model.rows.has(message.id)) {
       await vscode.commands.executeCommand('workspaceChats.open', { id: message.id });
     } else if (message.type === 'move' && Array.isArray(message.ids) && typeof message.group === 'string') {
@@ -67,6 +78,14 @@ class SidebarView {
     if (key === this.last[type]) return;
     this.last[type] = key;
     void this.view.webview.postMessage(message);
+  }
+
+  renderDetails() {
+    if (!this.ready || !this.visible) return;
+    const details = this.model.details;
+    this.publish('details', details ? detailsHtml({ ...details, busy: this.model.detailsBusy }) : '', {
+      open: !!details, busy: !!(details?.loading || this.model.detailsBusy),
+    });
   }
 
   renderUsage() {

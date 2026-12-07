@@ -1,0 +1,70 @@
+'use strict';
+
+const { usageRows, resetCountdown } = require('./catalog');
+const { escapeHtml: esc } = require('./usage');
+
+const dashboard = 'https://chatgpt.com/codex/settings/usage';
+const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+const date = (ms) => new Date(ms).toLocaleString(undefined, {
+  weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+});
+
+function availableReset(limits, now = Date.now()) {
+  const summary = limits?.rateLimitResetCredits;
+  if (!limits?.accountId || !(summary?.availableCount > 0)) return;
+  return summary.credits?.filter((credit) => credit.id && credit.resetType === 'codexRateLimits' &&
+    credit.status === 'available' && (credit.expiresAt == null || credit.expiresAt * 1000 > now))
+    .sort((a, b) => (a.expiresAt ?? Infinity) - (b.expiresAt ?? Infinity))[0];
+}
+
+function activityHtml(activity) {
+  const total = activity?.summary?.lifetimeTokens;
+  const peak = activity?.summary?.peakDailyTokens;
+  const facts = [[total, 'Lifetime tokens'], [peak, 'Peak tokens in a day']].filter(([n]) => Number.isFinite(n));
+  const days = (activity?.dailyUsageBuckets || []).filter((d) => /^\d{4}-\d{2}-\d{2}/.test(d.startDate) && Number.isFinite(d.tokens))
+    .sort((a, b) => a.startDate.localeCompare(b.startDate)).slice(-7);
+  if (!days.length && !facts.length) return '<p>Token activity is unavailable for this account.</p>';
+  const peakShown = Math.max(1, ...days.map((d) => d.tokens));
+  const chart = days.map((d) => {
+    const day = d.startDate.slice(0, 10);
+    return '<div class="activity-day"><time datetime="' + esc(day) + '">' + esc(day.slice(5)) + '</time>' +
+      '<progress max="' + peakShown + '" value="' + d.tokens + '" aria-label="Tokens on ' + esc(day) + '"></progress>' +
+      '<span>' + number.format(d.tokens) + '</span></div>';
+  }).join('');
+  return (chart ? '<p>Tokens per reported day</p>' + chart : '') +
+    facts.map(([n, label]) => '<div class="usage-fact"><span>' + label + '</span><b>' + number.format(n) + '</b></div>').join('');
+}
+
+function detailsHtml({ limits, activity, checked, loading, notice, busy }, now = Date.now()) {
+  if (loading) return '<p role="status">Checking account usage…</p>';
+  const rows = usageRows(limits);
+  const windows = rows.map((r) => {
+    const left = 100 - r.percent;
+    const reset = r.resetAt ? '<p>' + (r.resetAt > now ? 'Resets ' + esc(resetCountdown(r.resetAt, now)) : 'Reset due') +
+      ' · ' + esc(date(r.resetAt)) + '</p>' : '';
+    return '<div class="usage-window"><div class="usage-fact"><b>' + esc(r.label) + '</b><strong>' +
+      number.format(left) + '% left</strong></div><progress max="100" value="' + left +
+      '" aria-label="' + esc(r.label) + ' remaining"></progress>' + reset + '</div>';
+  }).join('');
+  const tightest = rows.filter((r) => r.resetAt > now).sort((a, b) => b.percent - a.percent)[0];
+  let tip = '';
+  if (tightest) {
+    const days = (tightest.resetAt - now) / 86400000;
+    const left = 100 - tightest.percent;
+    if (!left) tip = 'This window is fully used. Check the reset options below or wait for its scheduled reset.';
+    else if (days >= 1 / 24) tip = 'To spread the remaining ' + esc(tightest.label.replace(/ limit$/, '').toLowerCase()) +
+      ' allowance evenly until reset, budget about ' + number.format(left / (days >= 1 ? days : days * 24)) +
+      ' percentage points per ' + (days >= 1 ? 'day' : 'hour') + '.';
+  }
+  const count = limits?.rateLimitResetCredits?.availableCount;
+  const credit = availableReset(limits, now);
+  return (windows || '<p>Codex did not report current limits. Check usage online or refresh.</p>') +
+    (tip ? '<aside>' + tip + '</aside>' : '') + '<h3>Account activity</h3>' + activityHtml(activity) +
+    '<h3>Banked resets</h3><p>' + (Number.isSafeInteger(count) ? count + (count === 1 ? ' reset available.' : ' resets available.') :
+      'Check available resets on the usage dashboard.') + (credit?.expiresAt ? ' Next credit expires ' + esc(date(credit.expiresAt * 1000)) + '.' : '') + '</p>' +
+    (credit ? '<button id="redeem-reset"' + (busy ? ' disabled' : '') + '>Use one reset…</button>' : '') +
+    (notice ? '<p role="status">' + esc(notice) + '</p>' : '') +
+    '<p class="checked">Checked ' + esc(new Date(checked).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })) + '</p>';
+}
+
+module.exports = { dashboard, availableReset, detailsHtml };
