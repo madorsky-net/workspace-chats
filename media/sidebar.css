@@ -36,6 +36,30 @@ body { margin: 0; padding: 0; display: flex; flex-direction: column;
 .top #usage { order: -1; border-top: 0; border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border, var(--vscode-widget-border, transparent)) }
 summary { cursor: pointer; height: 22px; line-height: 22px; font-weight: 600; user-select: none }
 #meters { padding-bottom: 2px }
+#usage-dialog { width: min(410px, calc(100% - 16px)); max-height: calc(100% - 16px); padding: 0;
+  color: var(--vscode-foreground); background: var(--vscode-editorWidget-background, var(--vscode-sideBar-background));
+  border: 1px solid var(--vscode-widget-border, var(--vscode-descriptionForeground)); border-radius: 6px;
+  box-shadow: 0 4px 20px var(--vscode-widget-shadow) }
+#usage-dialog[open] { display: flex; flex-direction: column }
+#usage-dialog::backdrop { background: rgba(0,0,0,.35) }
+#usage-dialog header, .usage-actions, .usage-fact { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+#usage-dialog header { padding: 8px 12px }
+#usage-dialog h2 { font-size: 1.15em; margin: 0 }
+#usage-dialog h3 { margin: 16px 0 5px; font-size: 1em }
+#usage-dialog button { font: inherit; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground);
+  border: 1px solid var(--vscode-button-border, transparent); border-radius: 3px; padding: 3px 7px; cursor: pointer }
+#usage-dialog button:disabled { opacity: .55; cursor: default }
+#usage-dialog #close-usage { font-size: 18px; background: transparent; color: inherit; line-height: 1 }
+#usage-report { padding: 0 12px; overflow: auto; min-height: 0; font-variant-numeric: tabular-nums }
+#usage-report p { margin: 4px 0 8px; color: var(--vscode-descriptionForeground) }
+.usage-window { padding-top: 8px }
+#usage-report aside { border-left: 2px solid var(--vscode-focusBorder); padding-left: 8px; margin: 12px 0; line-height: 1.4 }
+.activity-day { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; min-height: 21px }
+.activity-day span { min-width: 5ch; text-align: right }
+.usage-fact { margin: 4px 0 }
+#usage-report .checked { margin-top: 12px; font-size: .92em }
+.usage-actions { padding: 8px 12px; border-top: 1px solid var(--vscode-widget-border, var(--vscode-sideBarSectionHeader-border)) }
+.usage-actions a { color: var(--vscode-textLink-foreground) }
 @media (max-width: 280px) { #usage { padding-inline: 6px } #usage .limits { column-gap: 6px } }
 .limits { display: grid; grid-template-columns: max-content minmax(18px,1fr) max-content max-content;
   align-items: center; gap: 0 10px; font-variant-numeric: tabular-nums }
