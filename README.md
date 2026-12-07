@@ -10,6 +10,8 @@ Click **Create Group** (the folder with a plus beside **New Chat**) and enter a 
 
 ## Status and usage
 
+In **View details**, daily token rows run from the current weekly allowance start through today, up to seven calendar dates. Labels include the weekday and abbreviated month. A dash means Codex has yet to report a count for that date. A reported zero displays as 0. With only a five-hour limit the chart shows the calendar dates touched so far by that window. If the reset schedule is unavailable, the chart shows the last seven dates. Codex supplies whole-day account totals, so a date containing a mid-day reset can include usage from both sides of the reset.
+
 **Auto Title Emoji** is enabled in user settings. Visiting a saved chat in its Codex editor or opening it from this list adds one leading topic emoji to the saved Codex thread name. While visible, the sidebar also watches for newly created chats and new turns in the workspace. A draft needs a saved title first. Existing names keep their wording, including personal prefixes like `PAS -`. To override a choice, rename the chat with any approved emoji. Other clients reading the same local thread can retrieve the name on refresh.
 
 The classifier uses local rules on the saved title and a short opening preview. The categories are ✨ features and UI, 🐛 bugs, 🏗️ architecture and discovery, 🚀 delivery and releases, 🧱 infrastructure and networking, 🔒️ security and access, 🔊 observability, 🧑‍💻 developer tools, 💬 wording and renames, 📝 documentation, and 📈 planning. For an unrecognized topic it uses 🏗️ as general discovery. Turning off **Codex Chats › Auto Title Emoji** stops future automatic changes.
