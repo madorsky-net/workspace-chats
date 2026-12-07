@@ -2,7 +2,7 @@
 
 const crypto = require('node:crypto');
 const vscode = require('vscode');
-const { states, sortChats, validId } = require('./catalog');
+const { states, sortChats, validId, resetCountdown } = require('./catalog');
 
 const editorType = 'chatgpt.conversationEditor';
 function sessionUri(id) {
@@ -42,28 +42,40 @@ function treeNodes(model, parent) {
   const output = p.groups.map((g) => ({ kind: 'group', id: g.id, label: g.label,
     count: active.filter((r) => p.assignments[r.id] === g.id).length }));
   const ungrouped = active.filter((row) => !p.groups.some((g) => g.id === p.assignments[row.id]));
-  if (p.groups.length && ungrouped.length) output.push({ kind: 'group', id: ':ungrouped', label: 'Ungrouped', count: ungrouped.length });
+  if (p.groups.length) output.push({ kind: 'group', id: ':ungrouped', label: 'Ungrouped', count: ungrouped.length });
   else output.push(...sortChats(ungrouped, p).map((row) => ({ kind: 'chat', id: row.id })));
   if (p.archived) output.push({ kind: 'group', id: ':archived', label: 'Archived', count: rows.filter((r) => r.archived).length });
   return output;
 }
 
 class ChatTree {
-  constructor(model, usage) {
+  constructor(model) {
     this.model = model;
-    this.usage = usage;
+    this.mime = 'application/vnd.code.tree.workspacechats.sessions';
+    this.dragMimeTypes = [this.mime];
+    this.dropMimeTypes = [this.mime];
     this.event = new vscode.EventEmitter();
     this.onDidChangeTreeData = this.event.event;
   }
-  getChildren(parent) { return this.usage ? (parent ? [] : this.model.usageRows) : treeNodes(this.model, parent); }
-  getTreeItem(node) {
-    if (this.usage) {
-      const item = new vscode.TreeItem(node.label);
-      item.description = node.detail;
-      item.tooltip = [node.label, node.detail, this.model.usageUpdated && 'Updated ' + this.model.usageUpdated.toLocaleTimeString()].filter(Boolean).join('\n');
-      item.iconPath = new vscode.ThemeIcon(node.percent === undefined ? 'info' : 'dashboard');
-      return item;
+  getChildren(parent) { return treeNodes(this.model, parent); }
+
+  handleDrag(nodes, transfer) {
+    const ids = nodes.filter((n) => n.kind === 'chat' && this.model.rows.get(n.id)?.archived === false).map((n) => n.id);
+    if (ids.length) transfer.set(this.mime, new vscode.DataTransferItem(ids));
+  }
+
+  async handleDrop(target, transfer, token) {
+    const ids = transfer.get(this.mime)?.value;
+    if (!Array.isArray(ids) || token.isCancellationRequested) return;
+    let group = target?.id;
+    if (target?.kind === 'chat') {
+      if (this.model.rows.get(target.id)?.archived !== false) return;
+      group = this.model.preferences.assignments[target.id];
     }
+    await this.model.assignChats(ids, group ?? ':ungrouped');
+  }
+
+  getTreeItem(node) {
     if (node.kind === 'group') {
       const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.Expanded);
       item.id = 'group/' + node.id;
@@ -80,7 +92,9 @@ class ChatTree {
     const item = new vscode.TreeItem(row.title);
     item.id = 'chat/' + row.id;
     item.contextValue = row.archived ? 'archivedChat' : pinned ? 'pinnedChat' : 'chat';
-    item.description = (pinned ? 'Pinned · ' : '') + label;
+    const minutes = Math.max(0, Math.floor((Date.now() / 1000 - row.updated) / 60));
+    const age = minutes < 1 ? 'now' : minutes < 60 ? minutes + 'm' : minutes < 1440 ? Math.floor(minutes / 60) + 'h' : Math.floor(minutes / 1440) + 'd';
+    item.description = [pinned && 'Pinned', label, row.updated && age].filter(Boolean).join(' · ');
     item.tooltip = [row.title, label, row.cwd, row.updated ? new Date(row.updated * 1000).toLocaleString() : ''].filter(Boolean).join('\n');
     item.accessibilityInformation = { label: row.title + ', ' + item.description };
     item.iconPath = new vscode.ThemeIcon(icon, new vscode.ThemeColor(color));
@@ -90,4 +104,23 @@ class ChatTree {
   dispose() { this.event.dispose(); }
 }
 
-module.exports = { ChatTree, treeNodes, activeChat, openEditor, newUri, sessionUri, editorType };
+// Only fixed markup and escaped labels are rendered. The footer has no scripts or local resource access.
+function usageHtml(rows, now = Date.now()) {
+  const escape = (v) => String(v).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+  const content = rows.map((row) => {
+    if (row.percent === undefined) return '<p>' + escape([row.label, row.detail].filter(Boolean).join(' · ')) + '</p>';
+    const reset = row.resetAt ? new Date(row.resetAt).toLocaleString() : '';
+    const label = escape(row.label);
+    return '<div class="row"><span>' + label + '</span><progress aria-label="' + label + ' used" max="100" value="' + row.percent + '"></progress><span>' + row.percent +
+      '%</span><span class="time" title="' + escape(reset && 'Resets ' + reset) + '">' + (reset ? resetCountdown(row.resetAt, now) : '') + '</span></div>';
+  }).join('');
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>
+    body{margin:0;padding:4px 12px;color:var(--vscode-foreground);font:var(--vscode-font-size) var(--vscode-font-family)}
+    .row{display:grid;grid-template-columns:auto minmax(12px,1fr) auto auto;gap:8px;align-items:center;min-height:23px;font-variant-numeric:tabular-nums}
+    progress{width:100%;height:4px;appearance:none} progress::-webkit-progress-bar{background:var(--vscode-scrollbarSlider-background);border-radius:3px}
+    progress::-webkit-progress-value{background:var(--vscode-progressBar-background);border-radius:3px}.time,p{color:var(--vscode-descriptionForeground)}
+    @media(forced-colors:active){progress{appearance:auto}}
+    </style></head><body>${content}</body></html>`;
+}
+
+module.exports = { usageHtml, ChatTree, treeNodes, activeChat, openEditor, newUri, sessionUri, editorType };

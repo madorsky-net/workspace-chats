@@ -2,7 +2,7 @@
   "name": "workspace-chats",
   "displayName": "Workspace Chats",
   "description": "Browse Codex chats for the folders open in this VS Code window.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "local-workspace-tools",
   "private": true,
   "engines": { "vscode": "^1.149.0" },
@@ -22,8 +22,8 @@
     },
     "views": {
       "workspace-chats": [
-        { "id": "workspaceChats.usage", "name": "Codex Usage", "initialSize": 1 },
-        { "id": "workspaceChats.sessions", "name": "Workspace Chats", "initialSize": 6 }
+        { "id": "workspaceChats.sessions", "name": "Workspace Chats", "initialSize": 12 },
+        { "id": "workspaceChats.usage", "name": "Usage", "type": "webview", "initialSize": 1 }
       ]
     },
     "commands": [
@@ -34,6 +34,11 @@
       { "command": "workspaceChats.sort", "category": "Workspace Chats", "title": "Sort Chats" },
       { "command": "workspaceChats.showArchive", "category": "Workspace Chats", "title": "Show or Hide Archived Chats", "icon": "$(archive)" },
       { "command": "workspaceChats.move", "category": "Workspace Chats", "title": "Move to Group…" },
+      { "command": "workspaceChats.rename", "category": "Workspace Chats", "title": "Rename Chat…" },
+      { "command": "workspaceChats.markUnread", "category": "Workspace Chats", "title": "Mark as Unread" },
+      { "command": "workspaceChats.markRead", "category": "Workspace Chats", "title": "Mark as Read" },
+      { "command": "workspaceChats.copyId", "category": "Workspace Chats", "title": "Copy Session ID" },
+      { "command": "workspaceChats.reopen", "category": "Workspace Chats", "title": "Reopen Chat Editor" },
       { "command": "workspaceChats.pin", "category": "Workspace Chats", "title": "Pin Chat", "icon": "$(pin)" },
       { "command": "workspaceChats.unpin", "category": "Workspace Chats", "title": "Unpin Chat", "icon": "$(pinned)" },
       { "command": "workspaceChats.archive", "category": "Workspace Chats", "title": "Archive Chat", "icon": "$(archive)" },
@@ -51,6 +56,11 @@
         { "command": "workspaceChats.showArchive", "when": "view == workspaceChats.sessions", "group": "organize@3" }
       ],
       "view/item/context": [
+        { "command": "workspaceChats.rename", "when": "view == workspaceChats.sessions && (viewItem == chat || viewItem == pinnedChat)", "group": "organize@0" },
+        { "command": "workspaceChats.markUnread", "when": "view == workspaceChats.sessions && (viewItem == chat || viewItem == pinnedChat)", "group": "organize@3" },
+        { "command": "workspaceChats.markRead", "when": "view == workspaceChats.sessions && (viewItem == chat || viewItem == pinnedChat)", "group": "organize@4" },
+        { "command": "workspaceChats.copyId", "when": "view == workspaceChats.sessions && (viewItem == chat || viewItem == pinnedChat)", "group": "organize@5" },
+        { "command": "workspaceChats.reopen", "when": "view == workspaceChats.sessions && (viewItem == chat || viewItem == pinnedChat)", "group": "recovery@1" },
         { "command": "workspaceChats.move", "when": "view == workspaceChats.sessions && (viewItem == chat || viewItem == pinnedChat)", "group": "organize@1" },
         { "command": "workspaceChats.pin", "when": "view == workspaceChats.sessions && viewItem == chat", "group": "organize@2" },
         { "command": "workspaceChats.unpin", "when": "view == workspaceChats.sessions && viewItem == pinnedChat", "group": "organize@2" },
@@ -60,6 +70,11 @@
         { "command": "workspaceChats.removeGroup", "when": "view == workspaceChats.sessions && viewItem == customGroup", "group": "organize@2" }
       ],
       "commandPalette": [
+        { "command": "workspaceChats.rename", "when": "false" },
+        { "command": "workspaceChats.markUnread", "when": "false" },
+        { "command": "workspaceChats.markRead", "when": "false" },
+        { "command": "workspaceChats.copyId", "when": "false" },
+        { "command": "workspaceChats.reopen", "when": "false" },
         { "command": "workspaceChats.move", "when": "false" },
         { "command": "workspaceChats.pin", "when": "false" },
         { "command": "workspaceChats.unpin", "when": "false" },
