@@ -12,12 +12,18 @@ const toolbarActions = [
   ['new', 'New chat', 'M8 2v12M2 8h12'],
   ['newGroup', 'Create group', 'M1.5 12.5v-10h4l2 2h6v3M8 12h7m-3.5-3.5v7'],
 ];
-const moreActions = [['sort', 'Sort chats'], ['showArchive', 'Show or hide archived chats'],
-  ['refresh', 'Refresh chats and usage'], ['modelDefaults', 'Model configuration'], ['statusKey', 'Chat status key']];
+const moreActions = [
+  ['sort', 'Sort chats', 'M3.5 2v11m-2.5-3 2.5 3 2.5-3M7 3h7M7 6.5h5M7 10h3'],
+  ['showArchive', 'Show or hide archived chats', 'M1.5 2.5h13v3h-13zM3 5.5v7.8h10V5.5M6.3 8h3.4'],
+  ['refresh', 'Refresh chats and usage', 'M13.5 2v4h-4M13 6a5.5 5.5 0 1 0 .3 4'],
+  ['modelDefaults', 'Model configuration', 'M2 4h5m4 0h3M2 12h2m4 0h6M7 2v4h4V2zM4 10v4h4v-4z'],
+  ['statusKey', 'Chat status key', 'M14 8a6 6 0 1 1-12 0 6 6 0 0 1 12 0zM8 7.5v3.5M8 5v.2'],
+];
 const compactActions = toolbarActions.filter(([id]) => id === 'newGroup');
 const toolbarCommands = new Set([...toolbarActions, ...moreActions].map(([id]) => id));
+const actionIcon = (path) => `<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
 const toolsHtml = toolbarActions.map(([id, label, path]) =>
-  `<button data-command="${id}" aria-label="${label}" title="${label}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="${path}"/></svg></button>`).join('');
+  `<button data-command="${id}" aria-label="${label}" title="${label}">${actionIcon(path)}</button>`).join('');
 
 const rowActions = '<span class="row-actions" title="">' + [
   ['rename', 'Rename session', '<path d="m2 10.7-.6 3.9 3.9-.7 8-8a1.5 1.5 0 0 0-3-3zM9.3 3.7l3 3"/>'],
@@ -88,8 +94,8 @@ class SidebarView {
         <div class="browse-tools">
           ${toolsHtml}
           <details id="more-tools"><summary title="More actions" aria-label="More actions"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h1m4.5 0h1M13 8h1"/></svg></summary>
-            <div class="tools-menu">${[...compactActions, ...moreActions].map(([id, label]) =>
-              `<button data-command="${id}">${label}</button>`).join('')}</div></details>
+            <div class="tools-menu">${[...compactActions, ...moreActions].map(([id, label, path]) =>
+              `<button data-command="${id}">${actionIcon(path)}<span>${label}</span></button>`).join('')}</div></details>
           <span class="tool-spacer"></span>
           <div id="search-box" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="m10 10 4 4"/></svg>
             <input id="query" type="text" autocomplete="off" spellcheck="false" aria-label="Search chats" placeholder="Search chats">
