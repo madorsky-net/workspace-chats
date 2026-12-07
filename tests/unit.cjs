@@ -339,7 +339,11 @@ test('usage details show remaining allowance, daily activity, pacing, and eligib
   const html = detailsHtml({ limits, checked: now, activity: { summary: { lifetimeTokens: 1234 }, dailyUsageBuckets: [{startDate:'2026-12-06', tokens: 12}] } }, now);
   assert.match(html, /60% left/); assert.match(html, /20 percentage points per day/);
   assert.match(html, /Tokens on 2026-12-06/); assert.match(html, /Use one reset/);
-  assert.equal(dashboard, 'https://chatgpt.com/codex/settings/usage');
+  assert.equal(dashboard, 'https://chatgpt.com/settings/usage?tab=overview');
+  const lifetime = 2468100000;
+  const account = detailsHtml({ activity: { summary: { lifetimeTokens: lifetime } }, checked: now }, now);
+  assert.ok(account.includes('Lifetime tokens (all workspaces)'));
+  assert.ok(account.includes('title="' + lifetime.toLocaleString() + ' tokens">2.5B</b>'));
   assert.equal(availableReset(limits, now + 3600000), undefined);
   assert.equal(availableReset({ ...limits, accountId: null }, now), undefined);
   assert.doesNotMatch(detailsHtml({ checked: now, limits: null }), /id="redeem-reset"/);
