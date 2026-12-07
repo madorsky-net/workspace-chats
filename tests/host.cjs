@@ -200,6 +200,19 @@ exports.run = async function () {
     const scopes = await sidebar.backend().list(fixture.folders);
     assert.deepEqual(scopes.map((r) => r.id).sort(), fixture.ids.slice().sort());
     pass('Multi-root query returned both open roots');
+    const client = sidebar.backend();
+    const defaults = await client.modelDefaults();
+    const model = defaults.models.find((entry) => entry.supportedReasoningEfforts.length > 1);
+    assert.ok(model);
+    const effort = model.supportedReasoningEfforts.find((option) => option.reasoningEffort !== model.defaultReasoningEffort).reasoningEffort;
+    await client.saveModelDefaults(model.model, effort, defaults.version);
+    const reader = new Codex(official.extensionPath, candidate.packageJSON.version);
+    try {
+      const saved = await reader.modelDefaults();
+      assert.equal(saved.model, model.model);
+      assert.equal(saved.effort, effort);
+    } finally { reader.close(); }
+    pass('Codex supplied the model catalog and a second process read both new-chat defaults from the disposable user config');
     report.passed = true;
     save();
   } catch (e) {

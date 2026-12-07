@@ -2,11 +2,15 @@
 
 Browse and organize workspace chats in a VS Code sidebar, then open them in the official Codex editor. The screenshots below use a disposable demo workspace.
 
-![Demo sidebar showing search and filter controls, workspace chats and usage limits](docs/screenshots/v0.9.0/chat-list.png)
+![Codex Chats sidebar with one toolbar for new chat, create group, refresh, default model and effort, more actions, filter and search](docs/screenshots/v0.12.0/chat-list.png)
 
 Open **Codex Chats** (the two overlapping speech bubbles in the Activity Bar). The collapsible **Usage** section shows a thin bar, percentage used and reset countdown for each limit Codex reports. The account line shows your signed-in email when available. Choose **View details** for remaining allowances, local reset times, pacing guidance and reported account-wide token activity. **Open usage online** opens the signed-in Codex usage dashboard. If Codex identifies an available banked reset, **Use one reset…** asks for confirmation before spending that credit. In Settings, **Codex Chats › Usage Position** moves the section to the top or bottom (default). Five-hour and weekly limits appear together when the account reports both.
 
 Click **+** to open a new editor tab that stays open. Select a chat to open it in the official OpenAI Codex editor. Selecting it again focuses its existing tab. Opening a chat or switching to its tab marks its visible result as read. Background tabs keep their unread indicators. If you explicitly mark the current chat unread, it stays marked until you revisit it. Keep the official OpenAI extension enabled for its editor and runtime. You can use Codex Chats as your only visible chat sidebar.
+
+Choose the **sliders** beside Refresh to set the default model and reasoning effort for new local chats. The sidebar shows the models Codex offers and the effort levels supported by the selected model. **Save defaults** writes both choices to your Codex user configuration. These defaults apply across workspaces. A project, profile or managed policy can override them.
+
+![New chat defaults inside the sidebar with model and reasoning effort selectors](docs/screenshots/v0.12.0/model-defaults.png)
 
 The list includes every page of local Codex history for the signed-in account whose recorded starting folder matches an open VS Code workspace root. Multi-root workspaces include each open root. A neighboring project, a nested project opened separately, and a separate Git worktree have their own histories. An empty window, remote window, WSL Codex installation or untrusted workspace cannot display the local list. A blank draft appears in the history after Codex saves a thread with a starting folder.
 
@@ -20,13 +24,13 @@ Hover over a chat to reveal the pencil (**Rename session**) and archive box (**A
 
 ## Search and filter chats
 
-Select the **magnifying glass** in the sidebar, or run **Codex Chats: Find Chat in This Workspace**. Type part of a title to see matching chats across groups, including collapsed groups. Matches in titles are highlighted. Click a result or press **Enter** to open the first result in its Codex editor. **Escape** clears the search and restores the group layout.
+Select the **magnifying glass** in the sidebar, or run **Codex Chats: Find Chat in This Workspace**. The field opens on the toolbar immediately to the left of Filter. In a narrow sidebar, the **…** menu holds Create Group, Refresh and model defaults while you search. Type part of a title to see matching chats across groups, including collapsed groups. Matches in titles are highlighted. Click a result or press **Enter** to open the first result in its Codex editor. **Escape** clears the search and restores the group layout.
 
-![Inline search highlighting matching text in two demo chat titles](docs/screenshots/v0.9.0/sidebar-search.png)
+![Search field on the toolbar to the left of Filter, with two highlighted matches below](docs/screenshots/v0.12.0/sidebar-search.png)
 
 Select the **funnel** to filter by status or by open and closed tabs in this window. **Active** includes chats that are working or need input. Checking two statuses includes either. Adding a tab filter narrows those results. The counts update as you search or change filters. **Clear filters** keeps your search text.
 
-![Sidebar filter menu showing Active, status and tab options alongside their counts](docs/screenshots/v0.9.0/sidebar-filters.png)
+![Sidebar filter menu showing Active, status and tab options alongside their counts](docs/screenshots/v0.12.0/sidebar-filters.png)
 
 ## Status and usage
 
