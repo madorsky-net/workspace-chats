@@ -175,7 +175,7 @@ exports.run = async function () {
     assert.ok(openItem.accessibilityInformation.label.includes((10532).toLocaleString() + ' total tokens'));
     pass('Idle open and closed rows display their tab state and compact or unavailable token count');
     pass('Closing one actual Codex tab removed its idle dot, keeping the other open tab’s gray dot');
-    await command('archive', { id: fixture.ids[1] });
+    await sidebar.sessions.handleAction({ type: 'archive', id: fixture.ids[1] });
     await wait(() => !sidebar.rows.has(fixture.ids[1]), 'Synthetic chat should disappear after archive');
     await command('showArchive');
     assert.equal(sidebar.rows.get(fixture.ids[1])?.display, 'archived');
