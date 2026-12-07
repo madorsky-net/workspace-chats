@@ -2,7 +2,7 @@
   "name": "workspace-chats",
   "displayName": "Codex Chats",
   "description": "Browse Codex chats for the folders open in this VS Code window.",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "publisher": "local-workspace-tools",
   "private": true,
   "engines": { "vscode": "^1.149.0" },
@@ -23,6 +23,13 @@
           "default": true,
           "scope": "application",
           "description": "Prefix the saved Codex title with one topic emoji when you visit a chat or the sidebar observes new chat activity. Uses local title and preview rules."
+        },
+        "codexChats.titleEmojiRules": {
+          "type": "string",
+          "editPresentation": "multilineText",
+          "scope": "application",
+          "default": "🔒️ Security, authentication, permissions and secrets\n🚀 Delivery pipelines, releases and deployments\n🧱 Infrastructure, networking, environments and config\n🔊 Observability, logging and monitoring\n🧑‍💻 Developer tooling, editors and extensions\n💬 Wording and customer-facing renames\n📝 Documentation and guides\n📈 Planning, progress and sprints\n🐛 Bugs and regressions\n🏗️ Architecture, refactoring and discovery\n✨ Features, UI and UX\n🏗️ Otherwise",
+          "markdownDescription": "Write one emoji and its topics per line. Example: `🧪 Tests, QA and coverage`. Topics match words in the title and opening preview. Earlier lines win ties. An optional line such as `🏗️ Otherwise` sets the fallback. Applies to saved Codex thread names when **Auto Title Emoji** is on."
         },
         "codexChats.usagePosition": {
           "type": "string",
