@@ -8,11 +8,11 @@ function sessionUri(id) {
   if (!validId(id)) throw new Error('Invalid Codex session ID.');
   return vscode.Uri.from({ scheme: 'openai-codex', authority: 'route', path: '/local/' + id });
 }
-function openEditor(uri) {
+function openEditor(uri, column = vscode.ViewColumn.Active) {
   const existing = vscode.window.tabGroups.all.find((group) => group.tabs.some((tab) =>
     tab.input?.viewType === editorType && tab.input.uri?.toString() === uri.toString()));
   return vscode.commands.executeCommand('vscode.openWith', uri, editorType,
-    { viewColumn: existing?.viewColumn ?? vscode.ViewColumn.Active, preview: false, preserveFocus: false });
+    { viewColumn: existing?.viewColumn ?? column, preview: false, preserveFocus: false });
 }
 function tabChatId(tab) {
   const uri = tab?.input?.uri;
