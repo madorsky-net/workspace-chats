@@ -1,26 +1,22 @@
-# Codex Chats
+# Workspace Chats
 
-Organize the Codex conversations for your current project in a VS Code sidebar. Open chats in the official Codex editor, group or archive them, and see which ones need a reply. The screenshots use invented chats and account data.
+Workspace Chats organizes your native Codex conversations by project in a VS Code sidebar. Group work in progress, see which chats need a reply, and select a conversation to reopen the original thread in the official Codex editor. Write messages, read replies, and handle approvals there. New chats started from the sidebar are native Codex threads too. The screenshots use invented chats and account data.
 
-![Codex Chats sidebar with In progress, Ungrouped and Archived expanded above the usage bars](docs/screenshots/v0.13.3/workspace-overview.png)
+![Workspace Chats with Codex usage and an expanded Archived group](docs/screenshots/v0.19.0/workspace-overview.png)
 
-**Figure: The workspace sidebar shows current chats alongside an archived conversation, with account usage below the list.**
+**Figure: The sidebar shows Codex usage, an active project chat and an archived investigation.**
 
 ## Get started
-
-![The installed Codex Chats extension with its cyan hub and three white chat bubbles](docs/screenshots/v0.17.1/extension-icon.png)
-
-**Figure: The Ink Cyan icon identifies Codex Chats in the VS Code Extensions view.**
 
 1. Use desktop VS Code 1.149 or later with the official OpenAI Codex extension (`openai.chatgpt`) installed, enabled and signed in.
 2. From the root of this repository, build the extension with Python 3 and install the resulting VSIX. You can also select the file with **Extensions: Install from VSIX…** in the Command Palette.
 
    ```sh
-   python tools/package.py codex-chats.vsix
-   code --install-extension codex-chats.vsix
+   python tools/package.py workspace-chats.vsix
+   code --install-extension workspace-chats.vsix
    ```
 
-3. Open a trusted local folder and select **Codex Chats** (the hub with three chat bubbles) in the Activity Bar. Click **+** to start a new chat in its own editor tab, or select a saved chat to open it. Selecting the same chat again focuses its existing tab.
+3. Open a trusted local folder and select **Workspace Chats** (the hub with three chat bubbles) in the Activity Bar. Click **+** to start a new chat in its own editor tab, or select a saved chat to open it. Selecting the same chat again focuses its existing tab.
 
 The toolbar **+** opens a native editor for a specific Codex thread. Once Codex lists the conversation, its **Ungrouped** row shows **Open** and follows the active editor. Selecting that row focuses the same tab. A status or tab filter keeps the newly active conversation visible until you change editors or edit the filters. Text search still applies.
 
@@ -28,7 +24,7 @@ The toolbar **+** opens a native editor for a specific Codex thread. Once Codex 
 
 **Figure: The sidebar keeps the active conversation selected when its open state changes.**
 
-The official Codex extension reads the tab title when it opens the editor. If the active tab still has its initial caption after the turn finishes, Codex Chats offers **Refresh tab title**. Copy any unsent draft before selecting it. The action reopens the same conversation in its editor group. Dismiss the prompt to keep typing. You can also right-click the chat later and choose **Reopen Chat Editor**.
+The official Codex extension reads the tab title when it opens the editor. If the active tab still has its initial caption after the turn finishes, Workspace Chats offers **Refresh tab title**. Copy any unsent draft before selecting it. The action reopens the same conversation in its editor group. Dismiss the prompt to keep typing. You can also right-click the chat later and choose **Reopen Chat Editor**.
 
 ![Notification offering to refresh a synthetic conversation’s tab title](docs/screenshots/v0.18.8/refresh-title.png)
 
@@ -40,7 +36,7 @@ The list uses each thread’s recorded starting folder. Multi-root workspaces in
 
 ## Open and organize chats
 
-When you restart VS Code or reload the window, Codex Chats reopens the last saved Codex chat you viewed in that workspace, even if you switched to a file afterward. It reuses the existing chat tab when available. Blank drafts need a saved session ID first. To use VS Code’s usual startup tab selection, turn off **Codex Chats › Restore Last Chat On Startup** in Settings.
+When you restart VS Code or reload the window, Workspace Chats reopens the last saved Codex chat you viewed in that workspace, even if you switched to a file afterward. It reuses the existing chat tab when available. Blank drafts need a saved session ID first. To use VS Code’s usual startup tab selection, turn off **Workspace Chats › Restore Last Chat On Startup** in Settings.
 
 Switching editor tabs highlights the corresponding chat and expands its group. Opening a chat marks its visible result as read. Background tabs keep their unread indicators. A chat you mark unread stays marked until you revisit it.
 
@@ -50,7 +46,7 @@ Switching editor tabs highlights the corresponding chat and expands its group. O
 
 ### Reopen a chat editor
 
-If a tab shows **Codex could not start**, right-click that conversation in **Codex Chats** and choose **Reopen Chat Editor**. This recreates the editor for the same saved conversation. You can keep the standalone Codex app open. If it still holds the chat lock when the editor loads, you can read the conversation in VS Code and see the **This is open in another app** banner. To continue writing in VS Code, close the chat in the other app and select **Retry**.
+If a tab shows **Codex could not start**, right-click that conversation in **Workspace Chats** and choose **Reopen Chat Editor**. This recreates the editor for the same saved conversation. You can keep the standalone Codex app open. If it still holds the chat lock when the editor loads, you can read the conversation in VS Code and see the **This is open in another app** banner. To continue writing in VS Code, close the chat in the other app and select **Retry**.
 
 ![The Codex editor reports that it could not start its user interface](docs/screenshots/v0.16.0/codex-startup-error.png)
 
@@ -94,13 +90,13 @@ A grouped draft leaves its title empty so Codex can name it after the first mess
 
 **Figure: The dashed outline marks the destination group before you drop the selected chat.**
 
-Hover over a chat to rename or archive it, including in search results. With the row focused, use **Tab** to reach the buttons and **Enter** to activate one. Right-click for additional actions such as marking a chat unread, copying its ID, pinning it or moving it to another group.
+Hover over a chat to rename or archive it, including in search results. With the row focused, use **Tab** to reach the buttons and **Enter** to activate one. Right-click a row or press **Shift+F10** while it has focus for additional actions such as marking a chat unread, copying its ID, pinning it or moving it to another group.
 
-**Pin Chat** keeps the chat above unpinned chats in its current group. Codex Chats saves pins in this VS Code workspace. The standalone Codex app manages its own pins.
+**Pin Chat** keeps the chat above unpinned chats in its current group. Workspace Chats saves pins in this VS Code workspace. The standalone Codex app manages its own pins.
 
-![Right-click menu showing icons for archive, rename, move, pin, read status, copy and reopen](docs/screenshots/v0.18.9/chat-menu.png)
+![Right-click menu showing icons for archive, rename, move, pin, read status, copy and reopen](docs/screenshots/v0.19.0/chat-actions.png)
 
-**Figure: Each chat action has an icon. Pin Chat changes to Unpin Chat after selection.**
+**Figure: Chat actions use the same outline icons as the three-dot toolbar menu. Pin Chat changes to Unpin Chat after selection.**
 
 ![Pencil and archive box beside a chat title with the Archive session tooltip visible](docs/screenshots/v0.10.0/hover-actions.png)
 
@@ -114,7 +110,7 @@ Click the pencil or right-click the row and choose **Rename Chat** to edit the t
 
 ## Search and filter
 
-Select the magnifying glass or run **Codex Chats: Find Chat in This Workspace**. Type part of a title to search across groups, including collapsed ones. Select a result or press **Enter** to open the first match. **Escape** clears the search and restores the groups. In a narrow sidebar, **Create group** moves into **…** while search is open.
+Select the magnifying glass or run **Workspace Chats: Find Chat in This Workspace**. Type part of a title to search across groups, including collapsed ones. Select a result or press **Enter** to open the first match. **Escape** clears the search and restores the groups. In a narrow sidebar, **Create group** moves into **…** while search is open.
 
 ![Inline search field with two matching titles highlighted below it](docs/screenshots/v0.12.3/sidebar-search.png)
 
@@ -136,7 +132,7 @@ If VS Code still holds the chat after its editor closes, **Waiting to archive** 
 
 ![Cancellable Waiting to archive notification for a demo conversation](docs/screenshots/v0.18.7/archive-wait.png)
 
-**Figure: Codex Chats waits for the local writer to release the conversation. Cancel leaves the chat in the workspace.**
+**Figure: Workspace Chats waits for the local writer to release the conversation. Cancel leaves the chat in the workspace.**
 
 ![An archived chat marked Closed below another conversation marked Open](docs/screenshots/v0.18.4/archive-open.png)
 
@@ -164,7 +160,7 @@ Hover over a chat for turn details, or choose **… → Chat status key**. The d
 
 A request for input takes priority over work in progress, then unread results, then open or closed state. Each row also shows tab state across this window’s editor groups, the thread’s recorded cumulative tokens and time since its last activity. Hover for the exact token total. A dash means the local index has no total. Viewing a tab alone can leave its age unchanged.
 
-Each window runs its own Codex backend. A permission prompt in another backend can appear as **Running** here. Open the chat to respond. A new draft needs a session ID before its tab can be matched. If you use Claude Code’s classic look, working and needs-input markers are solid green and blue respectively. Codex Chats reads the user-level `claudeCode.newLook` setting and uses the new look when Claude is absent.
+Each window runs its own Codex backend. A permission prompt in another backend can appear as **Running** here. Open the chat to respond. A new draft needs a session ID before its tab can be matched. If you use Claude Code’s classic look, working and needs-input markers are solid green and blue respectively. Workspace Chats reads the user-level `claudeCode.newLook` setting and uses the new look when Claude is absent.
 
 ## Account usage
 
@@ -172,7 +168,7 @@ Each window runs its own Codex backend. A permission prompt in another backend c
 
 **Figure: A small gap separates View details from the toolbar when usage is at the top.**
 
-The collapsible **Usage** section shows the percentage used and time until reset for each limit Codex reports, including five-hour and weekly limits. In Settings, **Codex Chats › Usage Position** places it above or below the chat list. Chats refresh about every seven seconds while the list is visible. Usage refreshes about every 90 seconds and responds to limit updates. Choose **… → Refresh chats and usage** for an immediate check.
+The collapsible **Codex usage** section shows the percentage used and time until reset for each limit Codex reports, including five-hour and weekly limits. In Settings, **Workspace Chats › Usage Position** places it above or below the chat list. Chats refresh about every seven seconds while the list is visible. Usage refreshes about every 90 seconds and responds to limit updates. Choose **… → Refresh chats and usage** for an immediate check.
 
 **View details** shows reset times, pacing guidance and account-wide token activity. Daily rows cover the current weekly cycle through today, up to seven dates. With only a five-hour limit, they cover the dates touched by that window. Without a reset schedule, they cover the last seven dates. A dash means no reported count. Zero means a reported zero. Whole-day totals can span both sides of a mid-day reset.
 
@@ -214,7 +210,7 @@ Rules match words in the title and short opening preview locally. Earlier lines 
 
 To identify an external writer on Windows, a bundled PowerShell helper queries Windows Restart Manager for the open chat’s lock file and checks the holder’s process ancestry. This lookup is read-only. The sidebar keeps the resulting name and PID in memory.
 
-Codex Chats uses VS Code’s webview and editor APIs, Node built-ins and the Codex executable bundled with OpenAI’s extension. It has no npm runtime dependencies, telemetry or hosted assets. The sidebar sends no prompts and runs no workspace scripts. The bundled Codex process uses your existing local sign-in and can contact OpenAI for account data.
+Workspace Chats uses VS Code’s webview and editor APIs, Node built-ins and the Codex executable bundled with OpenAI’s extension. It has no npm runtime dependencies, telemetry or hosted assets. The sidebar sends no prompts and runs no workspace scripts. The bundled Codex process uses your existing local sign-in and can contact OpenAI for account data.
 
 The extension requests thread lists and turn metadata, account information, usage and model settings. It also sends requested changes such as archive, restore and confirmed reset redemption. Read state and title changes can be automatic as described above. Read-only queries against the local Codex indexes retrieve activity and token counts for listed threads. Workspace storage holds organizer preferences and IDs. A model shortlist is written under `$CODEX_HOME/codex-chats-catalogs/`. The history index and editor routes can change between runtime versions. See the [OpenAI Codex app-server protocol](https://developers.openai.com/codex/app-server/) and [VS Code Tree View API](https://code.visualstudio.com/api/extension-guides/tree-view).
 
@@ -222,7 +218,7 @@ The extension requests thread lists and turn metadata, account information, usag
 
 Report bugs with your VS Code and OpenAI Codex extension versions, steps to reproduce, and what you expected to see. Use invented titles, accounts and workspace names in examples and screenshots.
 
-Branch from `main`. When fixing a bug, add a check that reproduces it through the same action a user takes. Describe the change and the checks you ran in the pull request. For a visible change, include a screenshot of the packaged extension with a disposable workspace. Give the image descriptive alt text and a bold **Figure:** caption. See the [contributor instructions](https://github.com/KostaMadorsky/codex-chats/blob/main/AGENTS.md) for the screenshot workflow.
+Branch from `main`. When fixing a bug, add a check that reproduces it through the same action a user takes. Describe the change and the checks you ran in the pull request. For a visible change, include a screenshot of the packaged extension with a disposable workspace. Give the image descriptive alt text and a bold **Figure:** caption. See the [contributor instructions](https://github.com/madorsky-net/workspace-chats/blob/main/AGENTS.md) for the screenshot workflow.
 
 ### Running the tests
 
@@ -246,4 +242,4 @@ Add logic checks to `tests/unit.cjs`, Windows lock checks to `tests/writer.cjs`,
 
 ## License
 
-Codex Chats is distributed under the [MIT License](LICENSE.txt). The official OpenAI Codex extension is installed separately and has its own terms.
+Workspace Chats is distributed under the [MIT License](LICENSE.txt). The official OpenAI Codex extension is installed separately and has its own terms.

@@ -23,7 +23,7 @@ function workspaceScope() {
   if (!folders.length) return { folders: [], message: 'Open a folder to see its Codex chats.' };
   const wsl = process.platform === 'win32' && vscode.workspace.getConfiguration('chatgpt').get('runCodexInWindowsSubsystemForLinux');
   if (vscode.env.remoteName || wsl || folders.some((f) => f.uri.scheme !== 'file')) {
-    return { folders: [], message: 'Codex Chats supports local VS Code folders with local Codex.' };
+    return { folders: [], message: 'Workspace Chats supports local VS Code folders with local Codex.' };
   }
   return { folders: folders.map((f) => f.uri.fsPath) };
 }
@@ -113,7 +113,7 @@ class Sidebar {
         await openEditor(sessionUri(id));
       }
     } catch (error) {
-      console.warn('Codex Chats could not restore the last viewed chat.', error);
+      console.warn('Workspace Chats could not restore the last viewed chat.', error);
       return;
     } finally {
       this.restoringChat = false;
@@ -149,7 +149,7 @@ class Sidebar {
     this.sectionWarning = undefined;
     this.usageRows = [{ label: 'Loading usage…' }];
     this.chatNotice = this.scope.message || 'Loading workspace chats…';
-    this.sessions.title = 'Codex Chats';
+    this.sessions.title = 'Workspace Chats';
     this.renderUsage();
     this.tree.event.fire();
     if (this.sessions.visible) void this.refresh();
@@ -364,7 +364,7 @@ class Sidebar {
       }
     }
     if (locksChanged) this.tree.event.fire();
-    void this.offerTabTitle().catch(error => vscode.window.showWarningMessage('Codex Chats: ' + error.message));
+    void this.offerTabTitle().catch(error => vscode.window.showWarningMessage('Workspace Chats: ' + error.message));
     await this.syncGroups();
   }
 
@@ -399,7 +399,7 @@ class Sidebar {
       } catch (error) {
         if (current() && this.sectionWarning !== error.message) {
           this.sectionWarning = error.message;
-          void vscode.window.showWarningMessage('Codex Chats section sync: ' + error.message);
+          void vscode.window.showWarningMessage('Workspace Chats section sync: ' + error.message);
         }
       }
     });
@@ -740,7 +740,7 @@ class Sidebar {
     };
     if (this.activity.writer(row.id) === 'present' || !await attempt()) {
       const done = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, cancellable: true,
-        title: 'Codex Chats: Waiting to archive “' + row.title + '”' }, async (progress, token) => {
+        title: 'Workspace Chats: Waiting to archive “' + row.title + '”' }, async (progress, token) => {
         progress.report({ message: 'Waiting for Codex to release the conversation.' });
         let reopened = false, nextOwnerCheck = 0, declines = 0;
         const listener = vscode.window.tabGroups.onDidChangeTabs(event => {
@@ -803,7 +803,7 @@ function activate(context) {
   for (const [name, handler] of Object.entries(handlers)) {
     context.subscriptions.push(vscode.commands.registerCommand('workspaceChats.' + name, async (...args) => {
       try { return await handler(...args); }
-      catch (error) { void vscode.window.showWarningMessage('Codex Chats: ' + error.message); }
+      catch (error) { void vscode.window.showWarningMessage('Workspace Chats: ' + error.message); }
     }));
   }
 }
