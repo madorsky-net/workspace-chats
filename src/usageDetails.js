@@ -40,7 +40,7 @@ function dailyAllowance(previous, limits, rows, now) {
 function activityHtml(activity, rows, now, period) {
   const total = activity?.summary?.lifetimeTokens;
   const peak = activity?.summary?.peakDailyTokens;
-  const facts = [[total, 'Lifetime tokens (all workspaces)'], [peak, 'Highest reported daily total']].filter(([n]) => Number.isFinite(n));
+  const facts = [[total, 'Lifetime tokens'], [peak, 'Highest reported daily total']].filter(([n]) => Number.isFinite(n));
   const buckets = activity?.dailyUsageBuckets;
   if (!Array.isArray(buckets) && !facts.length) return '<p>Token activity is unavailable for this account.</p>';
   const today = calendarDay(now);

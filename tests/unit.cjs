@@ -658,7 +658,7 @@ test('usage details show remaining allowance, daily activity, pacing, and eligib
   assert.equal(dashboard, 'https://chatgpt.com/settings/usage?tab=overview');
   const lifetime = 2468100000;
   const account = detailsHtml({ activity: { summary: { lifetimeTokens: lifetime } }, checked: now }, now);
-  assert.ok(account.includes('Lifetime tokens (all workspaces)'));
+  assert.ok(account.includes('<span>Lifetime tokens</span>'));
   assert.ok(account.includes('aria-description="' + lifetime.toLocaleString() + ' tokens">2.5B</b>'));
   assert.equal(availableReset(limits, now + 3600000), undefined);
   assert.equal(availableReset({ ...limits, accountId: null }, now), undefined);
