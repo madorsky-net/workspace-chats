@@ -1,8 +1,8 @@
 {
   "name": "workspace-chats",
-  "displayName": "Codex Chats",
-  "description": "Browse Codex chats for the folders open in this VS Code window.",
-  "version": "0.18.9",
+  "displayName": "Workspace Chats",
+  "description": "Organize native Codex chats by project in VS Code. Group conversations, see which need a reply, and reopen the original thread in the official Codex editor.",
+  "version": "0.19.0",
   "icon": "media/ink-cyan.png",
   "license": "MIT",
   "publisher": "local-workspace-tools",
@@ -19,7 +19,7 @@
   },
   "contributes": {
     "configuration": {
-      "title": "Codex Chats",
+      "title": "Workspace Chats",
       "properties": {
         "codexChats.restoreLastChatOnStartup": {
           "type": "boolean",
@@ -50,52 +50,38 @@
     },
     "viewsContainers": {
       "activitybar": [
-        { "id": "workspace-chats", "title": "Codex Chats", "icon": "media/chats.svg" }
+        { "id": "workspace-chats", "title": "Workspace Chats", "icon": "media/chats.svg" }
       ]
     },
     "views": {
       "workspace-chats": [
-        { "id": "workspaceChats.sessions", "name": "Codex Chats", "type": "webview" }
+        { "id": "workspaceChats.sessions", "name": "Workspace Chats", "type": "webview" }
       ]
     },
     "commands": [
-      { "command": "workspaceChats.modelDefaults", "category": "Codex Chats", "title": "Model Configuration", "icon": "$(settings-gear)" },
-      { "command": "workspaceChats.new", "category": "Codex Chats", "title": "New Chat in Editor", "icon": "$(add)" },
-      { "command": "workspaceChats.find", "category": "Codex Chats", "title": "Find Chat in This Workspace", "icon": "$(search)" },
-      { "command": "workspaceChats.refresh", "category": "Codex Chats", "title": "Refresh Chats and Usage", "icon": "$(refresh)" },
-      { "command": "workspaceChats.usageDetails", "category": "Codex Chats", "title": "Usage Details" },
-      { "command": "workspaceChats.statusKey", "category": "Codex Chats", "title": "Chat Status Key" },
-      { "command": "workspaceChats.newGroup", "category": "Codex Chats", "title": "Create Group", "icon": "$(new-folder)" },
-      { "command": "workspaceChats.sort", "category": "Codex Chats", "title": "Sort Chats" },
-      { "command": "workspaceChats.showArchive", "category": "Codex Chats", "title": "Show or Hide Archived Chats", "icon": "$(archive)" },
-      { "command": "workspaceChats.move", "category": "Codex Chats", "title": "📁  Move to Group…" },
-      { "command": "workspaceChats.rename", "category": "Codex Chats", "title": "✎  Rename Chat…" },
-      { "command": "workspaceChats.markUnread", "category": "Codex Chats", "title": "●  Mark as Unread" },
-      { "command": "workspaceChats.markRead", "category": "Codex Chats", "title": "○  Mark as Read" },
-      { "command": "workspaceChats.copyId", "category": "Codex Chats", "title": "⧉  Copy Session ID" },
-      { "command": "workspaceChats.reopen", "category": "Codex Chats", "title": "↻  Reopen Chat Editor" },
-      { "command": "workspaceChats.pin", "category": "Codex Chats", "title": "📌  Pin Chat", "icon": "$(pin)" },
-      { "command": "workspaceChats.unpin", "category": "Codex Chats", "title": "⊘  Unpin Chat", "icon": "$(pinned)" },
-      { "command": "workspaceChats.archive", "category": "Codex Chats", "title": "🗃  Archive Chat", "icon": "$(archive)" },
-      { "command": "workspaceChats.restore", "category": "Codex Chats", "title": "↩  Restore Chat", "icon": "$(discard)" },
-      { "command": "workspaceChats.renameGroup", "category": "Codex Chats", "title": "✎  Rename Group…" },
-      { "command": "workspaceChats.removeGroup", "category": "Codex Chats", "title": "⊖  Remove Group" }
+      { "command": "workspaceChats.modelDefaults", "category": "Workspace Chats", "title": "Model Configuration", "icon": "$(settings-gear)" },
+      { "command": "workspaceChats.new", "category": "Workspace Chats", "title": "New Chat in Editor", "icon": "$(add)" },
+      { "command": "workspaceChats.find", "category": "Workspace Chats", "title": "Find Chat in This Workspace", "icon": "$(search)" },
+      { "command": "workspaceChats.refresh", "category": "Workspace Chats", "title": "Refresh Chats and Usage", "icon": "$(refresh)" },
+      { "command": "workspaceChats.usageDetails", "category": "Workspace Chats", "title": "Usage Details" },
+      { "command": "workspaceChats.statusKey", "category": "Workspace Chats", "title": "Chat Status Key" },
+      { "command": "workspaceChats.newGroup", "category": "Workspace Chats", "title": "Create Group", "icon": "$(new-folder)" },
+      { "command": "workspaceChats.sort", "category": "Workspace Chats", "title": "Sort Chats" },
+      { "command": "workspaceChats.showArchive", "category": "Workspace Chats", "title": "Show or Hide Archived Chats", "icon": "$(archive)" },
+      { "command": "workspaceChats.move", "category": "Workspace Chats", "title": "Move to Group…" },
+      { "command": "workspaceChats.rename", "category": "Workspace Chats", "title": "Rename Chat…" },
+      { "command": "workspaceChats.markUnread", "category": "Workspace Chats", "title": "Mark as Unread" },
+      { "command": "workspaceChats.markRead", "category": "Workspace Chats", "title": "Mark as Read" },
+      { "command": "workspaceChats.copyId", "category": "Workspace Chats", "title": "Copy Session ID" },
+      { "command": "workspaceChats.reopen", "category": "Workspace Chats", "title": "Reopen Chat Editor" },
+      { "command": "workspaceChats.pin", "category": "Workspace Chats", "title": "Pin Chat", "icon": "$(pin)" },
+      { "command": "workspaceChats.unpin", "category": "Workspace Chats", "title": "Unpin Chat", "icon": "$(pinned)" },
+      { "command": "workspaceChats.archive", "category": "Workspace Chats", "title": "Archive Chat", "icon": "$(archive)" },
+      { "command": "workspaceChats.restore", "category": "Workspace Chats", "title": "Restore Chat", "icon": "$(discard)" },
+      { "command": "workspaceChats.renameGroup", "category": "Workspace Chats", "title": "Rename Group…" },
+      { "command": "workspaceChats.removeGroup", "category": "Workspace Chats", "title": "Remove Group" }
     ],
     "menus": {
-      "webview/context": [
-        { "command": "workspaceChats.rename", "when": "webviewId == workspaceChats.sessions && (webviewSection == chat || webviewSection == pinnedChat)", "group": "organize@0" },
-        { "command": "workspaceChats.markUnread", "when": "webviewId == workspaceChats.sessions && (webviewSection == chat || webviewSection == pinnedChat)", "group": "organize@3" },
-        { "command": "workspaceChats.markRead", "when": "webviewId == workspaceChats.sessions && (webviewSection == chat || webviewSection == pinnedChat)", "group": "organize@4" },
-        { "command": "workspaceChats.copyId", "when": "webviewId == workspaceChats.sessions && (webviewSection == chat || webviewSection == pinnedChat)", "group": "organize@5" },
-        { "command": "workspaceChats.reopen", "when": "webviewId == workspaceChats.sessions && (webviewSection == chat || webviewSection == pinnedChat)", "group": "recovery@1" },
-        { "command": "workspaceChats.move", "when": "webviewId == workspaceChats.sessions && (webviewSection == chat || webviewSection == pinnedChat)", "group": "organize@1" },
-        { "command": "workspaceChats.pin", "when": "webviewId == workspaceChats.sessions && webviewSection == chat", "group": "organize@2" },
-        { "command": "workspaceChats.unpin", "when": "webviewId == workspaceChats.sessions && webviewSection == pinnedChat", "group": "organize@2" },
-        { "command": "workspaceChats.archive", "when": "webviewId == workspaceChats.sessions && !workspaceChatLocked && (webviewSection == chat || webviewSection == pinnedChat)", "group": "archive@1" },
-        { "command": "workspaceChats.restore", "when": "webviewId == workspaceChats.sessions && webviewSection == archivedChat", "group": "inline" },
-        { "command": "workspaceChats.renameGroup", "when": "webviewId == workspaceChats.sessions && webviewSection == customGroup", "group": "organize@1" },
-        { "command": "workspaceChats.removeGroup", "when": "webviewId == workspaceChats.sessions && webviewSection == customGroup", "group": "organize@2" }
-      ],
       "commandPalette": [
         { "command": "workspaceChats.rename", "when": "false" },
         { "command": "workspaceChats.markUnread", "when": "false" },

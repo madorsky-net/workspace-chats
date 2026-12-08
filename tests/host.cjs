@@ -92,7 +92,15 @@ exports.run = async function () {
     await wait(() => footer().top, 'Usage should precede the chat list');
     await setting.update('usagePosition', 'bottom', vscode.ConfigurationTarget.Global);
     await wait(() => !footer().top, 'Usage should follow the chat list');
-    assert.equal(candidate.packageJSON.displayName, 'Codex Chats');
+    assert.equal(candidate.packageJSON.displayName, 'Workspace Chats');
+    assert.match(sidebar.sessions.view.webview.html, /<summary>Codex usage<\/summary>/);
+    const rowCommand = (name, id) => sidebar.sessions.handleAction({ type: 'rowCommand', command: name, id });
+    await rowCommand('pin', fixture.ids[2]);
+    assert.ok(!sidebar.preferences.pins.includes(fixture.ids[2]), 'Menu ignores chats outside the current project');
+    await rowCommand('pin', fixture.ids[0]);
+    assert.ok(sidebar.preferences.pins.includes(fixture.ids[0]));
+    await rowCommand('unpin', fixture.ids[0]);
+    assert.ok(!sidebar.preferences.pins.includes(fixture.ids[0]));
     await sidebar.backend().accountLabel();
     pass('Usage Position switched between top and bottom in VS Code, and the packaged account-label request succeeded');
     assert.equal(sidebar.tree.getChildren().length, 2);

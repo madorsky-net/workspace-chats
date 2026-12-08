@@ -12,12 +12,16 @@ const toolbarActions = [
   ['new', 'New chat', 'M8 2v12M2 8h12'],
   ['newGroup', 'Create group', 'M1.5 12.5v-10h4l2 2h6v3M8 12h7m-3.5-3.5v7'],
 ];
+const archivePath = 'M1.5 2.5h13v3h-13zM3 5.5v7.8h10V5.5M6.3 8h3.4';
+const folderPath = 'M1.5 4h5l1.5 2h6v7h-13z';
+const refreshPath = 'M13.5 2v4h-4M13 6a5.5 5.5 0 1 0 .3 4';
+const renamePath = 'm2 10.7-.6 3.9 3.9-.7 8-8a1.5 1.5 0 0 0-3-3zM9.3 3.7l3 3';
 const moreActions = [
   ['sort', 'Sort chats', 'M3.5 2v11m-2.5-3 2.5 3 2.5-3M7 3h7M7 6.5h5M7 10h3'],
-  ['showArchive', 'Show archived chats', 'M1.5 2.5h13v3h-13zM3 5.5v7.8h10V5.5M6.3 8h3.4'],
-  ['refresh', 'Refresh chats and usage', 'M13.5 2v4h-4M13 6a5.5 5.5 0 1 0 .3 4'],
+  ['showArchive', 'Show archived chats', archivePath],
+  ['refresh', 'Refresh chats and usage', refreshPath],
   ['modelDefaults', 'Model configuration', 'M2 4h5m4 0h3M2 12h2m4 0h6M7 2v4h4V2zM4 10v4h4v-4z'],
-  ['sectionSettings', 'Codex sections', 'M1.5 4h5l1.5 2h6v7h-13z'],
+  ['sectionSettings', 'Codex sections', folderPath],
   ['statusKey', 'Chat status key', 'M14 8a6 6 0 1 1-12 0 6 6 0 0 1 12 0zM8 7.5v3.5M8 5v.2'],
 ];
 const compactActions = toolbarActions.filter(([id]) => id === 'newGroup');
@@ -29,14 +33,35 @@ const toolsHtml = toolbarActions.map(([id, label, path]) =>
 const actionButtons = (actions) => '<span class="row-actions" title="">' + actions.map(([action, label, path]) =>
   '<button type="button" data-action="' + action + '" aria-label="' + label +
   '"><svg viewBox="0 0 16 16" aria-hidden="true">' + path + '</svg></button>').join('') + '</span>';
-const renameIcon = '<path d="m2 10.7-.6 3.9 3.9-.7 8-8a1.5 1.5 0 0 0-3-3zM9.3 3.7l3 3"/>';
+const renameIcon = `<path d="${renamePath}"/>`;
 const groupActions = actionButtons([['newGroupChat', 'New chat in group', '<path d="M8 2v12M2 8h12"/>'], ['rename', 'Rename group', renameIcon]]);
 const renameAction = ['rename', 'Rename session', renameIcon];
 const lockedActions = actionButtons([renameAction]);
 const rowActions = actionButtons([
   renameAction,
-  ['archive', 'Archive session', '<path d="M1.5 2.5h13v3h-13zM3 5.5v7.8h10V5.5M6.3 8h3.4"/>'],
+  ['archive', 'Archive session', `<path d="${archivePath}"/>`],
 ]);
+
+const chatCommands = ['rename', 'move', 'markUnread', 'markRead', 'copyId', 'reopen'];
+const menuIcons = {
+  archive: archivePath, restore: 'M3 7V3m0 4h4M3 7a5 5 0 1 1 0 4',
+  rename: renamePath, renameGroup: renamePath,
+  move: folderPath, pin: 'm6 2 6 3-2 1-1 4 1 2-7-3 2-1 2-4zM6 10l-3 4',
+  unpin: 'M2 2l12 12M8 2l4 2-2 2M6 7l-2 2 6 3M6 10l-3 4',
+  markUnread: 'M8 3a5 5 0 1 0 .01 0zM8 6a2 2 0 1 0 .01 0z',
+  markRead: 'M8 3a5 5 0 1 0 .01 0z', copyId: 'M6 6h8v8H6zM3 10H2V2h8v1',
+  reopen: refreshPath, removeGroup: 'M2 4h5l1 2h6v7H2zM6 9h4',
+};
+
+function rowCommands(model, id) {
+  const chat = model.rows.get(id);
+  if (!chat) return model.preferences.groups.some(g => g.id === id) ? ['renameGroup', 'removeGroup'] : [];
+  if (chat.archived) return ['restore'];
+  const commands = [...chatCommands];
+  commands.splice(2, 0, model.preferences.pins.includes(id) ? 'unpin' : 'pin');
+  if (!chat.externalWriter) commands.unshift('archive');
+  return commands;
+}
 
 const filters = [
   ['', [['active', 'Active']]],
@@ -51,7 +76,7 @@ class SidebarView {
   constructor(model, extensionUri) {
     this.model = model;
     this.media = vscode.Uri.joinPath(extensionUri, 'media');
-    this.title = 'Codex Chats';
+    this.title = 'Workspace Chats';
   }
 
   set title(value) { this.countTitle = value; if (this.view) this.view.title = value; }
@@ -91,6 +116,12 @@ class SidebarView {
       for (const listener of listeners) listener.dispose();
       if (this.view === view) { this.view = undefined; this.ready = false; }
     });
+    const rowMenu = this.model.context.extension.packageJSON.contributes.commands
+      .filter(entry => Object.hasOwn(menuIcons, entry.command.split('.')[1]))
+      .map(entry => {
+        const id = entry.command.split('.')[1];
+        return `<button type="button" role="menuitem" data-row-command="${id}">${actionIcon(menuIcons[id])}<span>${esc(entry.title)}</span></button>`;
+      }).join('');
     const nonce = randomBytes(18).toString('base64');
     const asset = (name) => esc(web.asWebviewUri(vscode.Uri.joinPath(this.media, name)).toString());
     web.html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -112,11 +143,12 @@ class SidebarView {
           <button id="search-button" aria-label="Search chats" title="Search chats" aria-expanded="false" aria-controls="search-box">
             <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="m10 10 4 4"/></svg></button>
         </div>
+        <div id="row-menu" class="tools-menu" role="menu" aria-label="Actions" hidden>${rowMenu}</div>
         <div id="filter-panel" role="group" aria-label="Chat filters" hidden>${filterFields}<button id="reset-filters" disabled>Clear filters</button></div>
       </div>
       <div id="no-matches" role="status" hidden>No matching chats</div>
       <div id="chats" role="tree" tabindex="0" aria-label="Codex chats" aria-multiselectable="true"></div>
-      <details id="usage" open><summary>Usage</summary><div id="meters"></div></details>
+      <details id="usage" open><summary>Codex usage</summary><div id="meters"></div></details>
       <dialog id="section-dialog" aria-labelledby="section-title">
         <form id="section-form">
           <h2 id="section-title">Codex sections</h2>
@@ -160,6 +192,12 @@ class SidebarView {
   }
 
   async handleAction(message) {
+    if (message.type === 'rowCommand') {
+      if (rowCommands(this.model, message.id).includes(message.command)) {
+        return vscode.commands.executeCommand('workspaceChats.' + message.command, { id: message.id });
+      }
+      return;
+    }
     if (message.type === 'saveSections') return this.model.configureSections(message.name, message.enabled);
     if (message.type === 'toolbar' && message.command === 'sectionSettings') {
       if (!this.model.scope.folders.length) throw new Error(this.model.scope.message);
@@ -286,7 +324,7 @@ class SidebarView {
       }
       const id = esc(node.id);
       const writer = chat?.externalWriter;
-      const context = esc(JSON.stringify({ webviewSection: item.contextValue, workspaceChatLocked: !!writer, id: node.id, preventDefaultContextMenuItems: true }));
+      const commands = rowCommands(this.model, node.id).join(' ');
       const icon = isGroup ? '<span class="caret"></span><svg class="folder" aria-hidden="true" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" d="M1.5 4h5l1.3 1.5h6.7v7.7h-13z"/></svg>' :
         '<img width="16" height="16" alt="" src="' + esc(item.iconPath.toString(true)) + '">';
       const lockText = writer?.name ? 'Locked by another process (' + writer.name + ', PID ' + writer.pid + ').' : writer ? 'Locked by another process.' : '';
@@ -296,7 +334,7 @@ class SidebarView {
         '<path d="M5 7V5a3 3 0 0 1 6 0v2M8 10v1.5"/></svg></span></span>';
       const row = '<div role="treeitem" tabindex="-1" aria-selected="false" aria-level="' + (group ? 2 : 1) +
         '" data-kind="' + node.kind + '" data-id="' + id + '" data-group="' + esc(group) +
-        '"' + facets + ' data-vscode-context="' + context + '" title="' + esc(item.tooltip || item.label) +
+        '"' + facets + ' data-commands="' + commands + '" title="' + esc(item.tooltip || item.label) +
         '" aria-label="' + esc([item.accessibilityInformation?.label || item.label, lockText].filter(Boolean).join(', ')) + '"' +
         (isGroup ? ' aria-expanded="true"' : item.contextValue !== 'archivedChat' ? ' data-movable="true"' : '') +
         '>' + icon + title + '<span class="meta">' +

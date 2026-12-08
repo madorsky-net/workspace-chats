@@ -19,7 +19,7 @@ async function managedCatalog(file) {
   const body = await fs.readFile(file, 'utf8');
   if (path.basename(file) !== digest(body) + '.json') throw new Error('The saved model catalog has changed on disk.');
   const catalog = JSON.parse(body);
-  if (!Array.isArray(catalog.models) || !Array.isArray(catalog.codexChatsAvailable)) throw new Error('Invalid Codex Chats model catalog.');
+  if (!Array.isArray(catalog.models) || !Array.isArray(catalog.codexChatsAvailable)) throw new Error('Invalid Workspace Chats model catalog.');
   return catalog;
 }
 
