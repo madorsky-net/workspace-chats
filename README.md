@@ -2,7 +2,7 @@
 
 Workspace Chats organizes your native Codex conversations by project in a VS Code sidebar. Group work in progress, see which chats need a reply, and select a conversation to reopen the original thread in the official Codex editor. Write messages, read replies, and handle approvals there. New chats started from the sidebar are native Codex threads too. The screenshots use invented conversations and accounts.
 
-![Workspace Chats with the search field and an expanded Archived group](docs/screenshots/v0.20.4/chat-rows-wide.png)
+![Workspace Chats with the search field and an expanded Archived group](docs/screenshots/v0.20.7/chat-rows-wide.png)
 
 **Figure: The sidebar shows two chats in In progress, two ungrouped chats and one archived conversation.**
 
@@ -21,6 +21,8 @@ On first use, choose whether to add topic emojis to saved Codex titles and sync 
 **Figure: Choose either automation or save both unchecked to keep existing Codex titles and sections as they are.**
 
 Jump to [organizing chats](#open-and-organize-chats), [search and filters](#search-and-filter), [status markers](#read-chat-status), [usage](#account-usage), [model settings](#configure-models), or [data access](#runtime-and-data-access).
+
+See the [changelog](CHANGELOG.md) for version history and release notes.
 
 ## Open and organize chats
 
@@ -100,7 +102,7 @@ Hover over a chat to rename or archive it, including in search results. With the
 
 **Figure: Chat actions use the same outline icons as the three-dot toolbar menu. Pin Chat changes to Unpin Chat after selection.**
 
-![Pencil and archive box beside a chat title with the rounded Archive session tooltip visible](docs/screenshots/v0.20.5/hover-actions.png)
+![Pencil and archive box beside a chat title with the rounded Archive session tooltip visible](docs/screenshots/v0.20.7/hover-actions.png)
 
 **Figure: Hovering over or focusing the archive button shows its rounded tooltip beside the chat.**
 
@@ -146,7 +148,7 @@ Codex chooses the resulting caption. If its saved history still reports an earli
 
 Type in **Search chats** in the sidebar toolbar to find chats across groups, including collapsed ones. To focus the field from the Command Palette, run **Workspace Chats: Find Chat in This Workspace**. Select a result or press **Enter** to open the first match. When the field contains text, click **×** or press **Escape** to clear it and return to the grouped list with your filters applied. In a narrow sidebar, **Create group** moves into **…**.
 
-![Toolbar search for “view” showing two matching titles and a clear button](docs/screenshots/v0.20.4/sidebar-search.png)
+![Toolbar search for “view” showing two matching titles and a clear button](docs/screenshots/v0.20.7/sidebar-search.png)
 
 **Figure: Typing in the toolbar narrows the list and highlights the matching text in each title.**
 
@@ -194,13 +196,13 @@ Hover over a chat for turn details, or choose **… → Chat status key**.
 | Dotted orange ring | Codex is working outside an identified session tab in this window. |
 | Hollow blue ring | The chat needs input outside an identified session tab in this window. |
 
-A request for input takes priority over work in progress, then unread results, then open or closed state. A small outline pin marks a pinned chat. The compact number is the chat’s cumulative token count, followed by the time since its last activity. A dash means the local index has no total. Hover over a row for its exact token count and tab state, including when an unread marker is showing. Viewing a tab alone can leave its age unchanged.
+The leading marker shows chat status. A request for input takes priority over work in progress, then unread results, then open or closed state. A small outline pin marks a pinned chat. The compact number is the chat’s cumulative token count, followed by the time since its last activity. A dash means the local index has no total. Hover over a row for its exact token count and tab state, including when an unread marker is showing. Viewing a tab alone can leave its age unchanged.
 
-![Five chat titles with their status, token count and age indented underneath](docs/screenshots/v0.20.4/chat-rows-narrow.png)
+![Five chat titles with status markers at the left and token count and age indented underneath](docs/screenshots/v0.20.7/chat-rows-narrow.png)
 
 **Figure: In a narrow sidebar, the indented second line keeps each chat’s details together under its title.**
 
-![The same five chats with their details aligned along the right edge](docs/screenshots/v0.20.4/chat-rows-wide.png)
+![The same five chats with their details aligned along the right edge](docs/screenshots/v0.20.7/chat-rows-wide.png)
 
 **Figure: Widening the sidebar puts the details on the same line and aligns them to the right.**
 

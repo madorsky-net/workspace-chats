@@ -14,6 +14,8 @@ Run manual operations from `main`. Leaving the SHA blank selects main as it stoo
 
 ## First release
 
+The root [changelog](../CHANGELOG.md) keeps one history across both channels. Packaging labels the pending entries with the build’s Marketplace version, channel and Sydney date. The VSIX carries those notes in its native Changelog asset. After a successful upload, record that heading in the source changelog and start a fresh **Unreleased** section. Check the published changelog alongside the README images.
+
 1. In the Marketplace publisher dashboard for `madorsky-net`, add a Trusted Publishing policy for GitHub owner `madorsky-net`, repository `workspace-chats`, workflow `marketplace.yml` and an empty environment field. For a private repository, run the first publisher token exchange within 48 hours.
 2. When ready to go public, set the GitHub Actions repository variable `MARKETPLACE_PUBLISHING` to `enabled` and run the chosen release. Until then, merges build and test the candidate. Leave the variable unset for package-only preparation.
 3. To send a preview on every merge, also set `MARKETPLACE_AUTO_PREVIEW=enabled`. Manual preview and stable releases only require the publishing variable.

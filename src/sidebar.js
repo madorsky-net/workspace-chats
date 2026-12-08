@@ -353,7 +353,8 @@ class SidebarView {
         if (waiting) status = 'waiting';
         else if (state === 'running') status = 'working';
         else if (state === 'finished' || state === 'unseen' || chat.observation?.status === 'completed') status = 'completed';
-        facets = ' data-status="' + status + '" data-tab="' + (this.model.openIds.has(node.id) ? 'open' : 'closed') +
+        facets = (state === 'unread' || state === 'unseen' ? ' data-unread' : '') +
+          ' data-status="' + status + '" data-tab="' + (this.model.openIds.has(node.id) ? 'open' : 'closed') +
           '" data-rank="' + ranks.get(node.id) + '"';
       }
       const id = esc(node.id);

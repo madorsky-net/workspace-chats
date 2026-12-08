@@ -64,7 +64,8 @@ jobs:
             if ($tagCommit -and $tagCommit -cne $env:SELECTED) { throw "Tag v$version belongs to another revision." }
           }
           $channel = if ($env:OPERATION -eq 'stable') { 'stable' } else { 'preview' }
-          python tools/package.py candidate.vsix --version $version --channel $channel
+          $date = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTimeOffset]::UtcNow, 'AUS Eastern Standard Time').ToString('yyyy-MM-dd')
+          python tools/package.py candidate.vsix --version $version --channel $channel --release-date $date
           if ($LASTEXITCODE) { throw 'Packaging failed.' }
           "version=$version" >> $env:GITHUB_OUTPUT
           "commit=$env:SELECTED" >> $env:GITHUB_OUTPUT
