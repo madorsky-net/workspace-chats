@@ -80,9 +80,9 @@ Moves made in the standalone app appear on the sidebar’s next refresh, about e
 
 Removing a group releases its workspace assignments and leaves the native section available for any chats added from elsewhere. A grouped **+** uses the chosen folder’s configured Codex model and reasoning effort, including inherited user defaults.
 
-![Workspace section settings showing a preview for the Design reviews group](docs/screenshots/v0.18.0/section-settings.png)
+![Codex sections with a checked Sync workspace groups option and a section name preview](docs/screenshots/v0.19.4/section-checkbox.png)
 
-**Figure: The workspace name determines how the linked section appears in Codex.**
+**Figure: Sync workspace groups uses the same checkbox as the chat filters. The preview shows the linked section name.**
 
 ![A custom group row showing the plus and pencil beside its name](docs/screenshots/v0.17.0/group-actions.png)
 
