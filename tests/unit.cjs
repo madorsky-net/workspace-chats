@@ -107,6 +107,25 @@ test('startup skips a missing chat and yields to a newly selected editor during 
   assert.equal(warnings.mock.callCount(), 0);
 });
 
+test('both new-chat buttons wait for startup and stop if history fails or the workspace changes', async () => {
+  for (const group of [undefined, 'demo-group']) {
+    let release;
+    const sidebar = Object.assign(Object.create(Sidebar.prototype), {
+      scope: { folders: [project] }, startupPhase: 'loading', epoch: 1,
+      refresh: () => new Promise(resolve => { release = resolve; }),
+    });
+    const pending = sidebar.newChat(group);
+    sidebar.startupPhase = 'error';
+    sidebar.startupMessage = 'History unavailable';
+    release();
+    await assert.rejects(pending, /History unavailable/);
+    const retry = sidebar.newChat(group);
+    sidebar.epoch++;
+    release();
+    assert.equal(await retry, undefined);
+  }
+});
+
 test('empty, remote, virtual, untrusted and WSL windows never query local history', () => {
   vs.workspace.isTrusted = false; vs.workspace.workspaceFolders = [];
   assert.deepEqual(workspaceScope().folders, []);
