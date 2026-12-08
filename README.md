@@ -38,7 +38,7 @@ If you miss the notification, select that tab. **Refresh tab title** stays below
 
 **Figure: The sidebar keeps Refresh tab title available when you return to a conversation.**
 
-To refresh new tabs automatically, open **… → Settings → Auto Refresh Tab Title**. Choose **Workspace** to enable it for one project. After Codex saves a title and completes the first reply, Workspace Chats reopens the focused chat once in the same editor group. It checks when it receives a title or completion event and also during the sidebar’s seven-second refresh. A title based only on the opening message stays a preview.
+To refresh new tabs automatically, open **… → Settings → Auto Refresh Tab Title**. Choose **Workspace** to enable it for one project. Once the chat has a saved name and Codex completes the first reply, Workspace Chats can reopen the focused chat once in the same editor group. It checks when it receives a title or completion event and during the sidebar’s seven-second refresh.
 
 Workspace Chats cannot inspect unsent text or images in the native composer. Reopening can discard an attached image. Leave the setting off to keep control of the timing.
 
@@ -98,11 +98,11 @@ Removing a group releases its workspace assignments and leaves the native sectio
 
 **Figure: The plus starts a chat in Design reviews and the pencil edits the group name.**
 
-A new chat shows a short sidebar preview until Codex supplies a title. The preview stays local to the list. When a saved title arrives, Workspace Chats can add a topic emoji to it. Older drafts explicitly named **New chat** still support the existing placeholder recovery.
+Start a chat with either **+** and send its first message. If Codex has left the name empty, Workspace Chats picks a short task phrase from the opening message and saves it as the Codex thread name. This runs locally during a sidebar refresh, even while Codex is working. **Auto Title Emoji** adds a matching emoji using the chat folder’s rules. Turn it off for plain titles. Chats created in other clients keep their preview until that client supplies a name.
 
-![A synthetic networking conversation with its recovered title and topic emoji](docs/screenshots/v0.18.3/group-titles.png)
+![A chat titled Publish the Atlas extension in the Release planning group](docs/screenshots/v0.19.9/first-message-title.png)
 
-**Figure: A grouped chat shows its opening topic and the matching workspace emoji.**
+**Figure: The first message gives the new chat a short saved title and topic emoji while its editor stays open.**
 
 ![A chat being dragged over a group outlined with a dashed border](docs/screenshots/v0.4.3/drag-feedback.png)
 
@@ -264,7 +264,7 @@ node --test tests/unit.cjs tests/writer.cjs
 .\tests\run-workspace.ps1
 ```
 
-The runner performs the fast checks, builds the VSIX, verifies its contents and installs it in a fresh VS Code profile. It creates two project folders and a separate Codex home with invented conversations. It launches real VS Code with the packaged extension and the official Codex app server. The suite exercises editor tabs, model defaults, group assignments, archive and restore. For lock handling, a second Codex process holds a chat that has never been opened in the test window. Usage examples use fixture values. The suite sends no model prompts.
+The runner performs the fast checks, builds the VSIX, verifies its contents and installs it in a fresh VS Code profile. It creates two project folders and a separate Codex home with invented conversations. It launches real VS Code with the packaged extension and the official Codex app server. The suite exercises editor tabs, model defaults, group assignments, archive and restore. For lock handling, a second Codex process holds a chat that has never been opened in the test window. The first-message naming test sends a synthetic prompt to a loopback model endpoint that holds the reply open. It checks the saved Codex title and the original editor before releasing the turn. Usage examples use fixture values.
 
 **Checking the result.** A successful run exits with code zero and prints `"passed": true`. The path printed as **Disposable workspace and test receipt** contains `host-result.json`, including the VS Code and Codex versions, completed checks and any failure. The tested VSIX is one directory above it. Runs default to the system temporary directory. Use `-OutputDirectory` to retain artifacts elsewhere or `-Node` and `-Python` to select executables.
 

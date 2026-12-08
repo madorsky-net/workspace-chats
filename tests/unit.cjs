@@ -185,7 +185,7 @@ test('emoji selection uses the chat folder in a multi-root workspace', async () 
   } finally { vs.workspace = workspace; }
 });
 
-test('an unnamed completed chat shows a short preview and leaves Codex free to supply a title', async t => {
+test('sidebar drafts save a task title during the first turn and native-origin chats keep their preview', async t => {
   const previous = vs.workspace;
   vs.workspace = { workspaceFolders: [{ uri: { fsPath: project } }],
     getConfiguration: () => ({ get: key => key === 'autoTitleEmoji' ? true : '🧪 Otherwise' }) };
@@ -194,18 +194,33 @@ test('an unnamed completed chat shows a short preview and leaves Codex free to s
     const preview = 'Please review the sample configuration and explain which option handles our integration tests.';
     const chat = workspaceChat({ ...input(), name: null, preview, originator }, undefined, root, false);
     assert.ok(chat.title.endsWith('…') && Array.from(chat.title).length <= 54);
-    chat.observation = { status: 'completed' };
+    chat.observation = { status: 'inProgress' };
     const writes = [];
     const sidebar = Object.assign(Object.create(Sidebar.prototype), {
       rows: new Map([[chat.id, chat]]), preferences: {}, naming: new Map(), member: async () => chat,
       backend: () => ({ rename: async (_, value) => writes.push(value) }), tree: { event: { fire() {} } }, updateTabTitleOffer() {},
     });
     await sidebar.applyTitleEmoji(chat);
+    assert.deepEqual(writes.splice(0), originator === 'workspace_chats' ? ['🧪 Review the sample configuration'] : []);
+    chat.savedName = null;
+    sidebar.member = async () => ({ ...chat, savedName: 'Chosen by the user' });
+    await sidebar.applyTitleEmoji(chat);
     assert.deepEqual(writes, []);
+    sidebar.member = async () => chat;
     chat.savedName = 'Review test configuration';
     await sidebar.applyTitleEmoji(chat);
     assert.deepEqual(writes, ['🧪 Review test configuration']);
   }
+});
+
+test('local topic names prefer an actionable clause to a conversational introduction', () => {
+  const { topicTitle } = require('../src/topicTitle');
+  assert.equal(topicTitle('Okay, we talked about this before. Could you please publish the Atlas extension into the marketplace?'), 'Publish the Atlas extension');
+  assert.equal(topicTitle('Please fix DNS resolution and then check the logs.'), 'Fix DNS resolution');
+  assert.equal(topicTitle('Test'), 'Test');
+  assert.equal(topicTitle('I have a sample router. It is in the lab.'), 'Sample router');
+  assert.equal(topicTitle('配置测试路由器。'), '配置测试路由器');
+  assert.equal(topicTitle(''), undefined);
 });
 
 test('every history page is scoped to the account and the roots, foreign rows are rejected independently', async () => {
