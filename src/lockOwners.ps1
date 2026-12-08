@@ -46,13 +46,13 @@ public static class ChatLockOwners {
 }
 '@
 
-function External-Writer($holder, $hostPid) {
+function Get-WriterOwner($holder, $hostPid) {
     if (!$holder) { return }
     $process = Get-CimInstance Win32_Process -Filter "ProcessId=$holder" -Property Name,ProcessId,ParentProcessId,CreationDate
     $leaf = $process
     $recognized = $false
     while ($process) {
-        if ($process.ProcessId -eq $hostPid) { return }
+        if ($process.ProcessId -eq $hostPid) { return @{ pid = $holder; name = $leaf.Name; local = $true } }
         # The official extension spawns its server in the extension host. An
         # editor host, terminal or desktop app above a different writer identifies
         # another client. Don't infer ownership from an inaccessible ancestry.
@@ -77,7 +77,7 @@ while ($null -ne ($line = [Console]::ReadLine())) {
             try {
                 $holder = [ChatLockOwners]::SoleHolder($file)
                 if (!$holder) { continue }
-                if (!$byPid.ContainsKey($holder)) { $byPid[$holder] = External-Writer $holder $request.hostPid }
+                if (!$byPid.ContainsKey($holder)) { $byPid[$holder] = Get-WriterOwner $holder $request.hostPid }
                 if ($byPid[$holder]) { $owners[$id] = $byPid[$holder] }
             } catch { continue }
         }

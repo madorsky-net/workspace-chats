@@ -398,13 +398,33 @@ test('archive protects an unopened chat even when Windows cannot identify its lo
   sidebar.rows = new Map([[chat.id, chat]]);
   sidebar.member = async () => chat;
   sidebar.tree = { event: { fire() {} } };
-  sidebar.activity = { externalWriters: async () => ({}), writer: () => 'present' };
+  sidebar.activity = { writerOwners: async () => ({}), writer: () => 'present' };
   const originalTabs = vs.window.tabGroups;
   vs.window.tabGroups = { all: [] };
   try {
     await assert.rejects(sidebar.archive(chat, true), /locked by another process.*Archive it.*or close it/);
     assert.ok(chat.externalWriter);
   } finally { vs.window.tabGroups = originalTabs; }
+});
+
+test('canceling a pending local archive leaves the chat unarchived and never adds an external lock', async () => {
+  const chat = row(), sidebar = Object.create(Sidebar.prototype);
+  sidebar.member = async () => chat;
+  sidebar.activity = { writerOwners: async () => ({ [chat.id]: { local: true } }), writer: () => 'present', get: () => new Map() };
+  const original = vs.window;
+  vs.ProgressLocation = { Notification: 15 };
+  vs.window = {
+    tabGroups: { all: [], onDidChangeTabs: () => ({ dispose() {} }) },
+    withProgress: async (options, run) => {
+      assert.equal(options.cancellable, true);
+      return run({ report() {} }, { isCancellationRequested: true });
+    },
+  };
+  try {
+    await sidebar.archive(chat, true);
+    assert.equal(chat.externalWriter, undefined);
+    assert.equal(sidebar.archiveJobs.size, 0);
+  } finally { vs.window = original; }
 });
 
 test('usage details show remaining allowance, daily activity, pacing, and eligible reset credits', () => {
