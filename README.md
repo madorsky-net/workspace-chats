@@ -96,6 +96,12 @@ A grouped draft leaves its title empty so Codex can name it after the first mess
 
 Hover over a chat to rename or archive it, including in search results. With the row focused, use **Tab** to reach the buttons and **Enter** to activate one. Right-click for additional actions such as marking a chat unread, copying its ID, pinning it or moving it to another group.
 
+**Pin Chat** keeps the chat above unpinned chats in its current group. Codex Chats saves pins in this VS Code workspace. The standalone Codex app manages its own pins.
+
+![Right-click menu showing icons for archive, rename, move, pin, read status, copy and reopen](docs/screenshots/v0.18.9/chat-menu.png)
+
+**Figure: Each chat action has an icon. Pin Chat changes to Unpin Chat after selection.**
+
 ![Pencil and archive box beside a chat title with the Archive session tooltip visible](docs/screenshots/v0.10.0/hover-actions.png)
 
 **Figure: Hovering over a row reveals the rename and archive shortcuts.**
