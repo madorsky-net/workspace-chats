@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+## 0.20.43 — Preview — 2026-12-09
+
 - Find **Workspace Chats for Codex** by its new Marketplace name or the `codex` tag. Existing installations receive the update under the same extension ID. Development build 0.20.11, PR #70.
 
 ## 0.20.38 — Preview — 2026-12-09
