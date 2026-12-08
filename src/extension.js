@@ -419,6 +419,7 @@ class Sidebar {
 
   async load(epoch) {
     const { folders } = this.scope;
+    const pendingArchives = Object.entries(this.preferences.pendingArchives || {});
     if (this.startupPhase === 'loading') {
       const official = vscode.extensions.getExtension('openai.chatgpt');
       if (!official) throw new Error('The official OpenAI Codex extension is required.');
@@ -499,7 +500,7 @@ class Sidebar {
     this.tree.event.fire();
     void this.recordActive();
     this.updateTabTitleOffer();
-    await this.retryPendingArchives(rows, epoch);
+    await this.retryPendingArchives(rows, epoch, pendingArchives);
     await this.syncGroups();
   }
 
@@ -900,21 +901,32 @@ class Sidebar {
     await this.save();
   }
 
-  async retryPendingArchives(rows, epoch) {
-    for (const [id, intent] of Object.entries(this.preferences.pendingArchives || {})) {
+  async retryPendingArchives(rows, epoch, pendingArchives) {
+    for (const [id, intent] of pendingArchives) {
       if (epoch !== this.epoch || this.closed) return;
+      const stillQueued = () => epoch === this.epoch && this.preferences.pendingArchives?.[id] === intent;
+      if (!stillQueued()) continue;
       const row = rows.get(id);
-      if (!row || row.archived || this.openIds.has(id) || row.status === 'active' ||
-          row.updated !== intent.updated || (row.observation?.turnId && row.observation.turnId !== intent.turn)) {
+      if (!row || row.archived || this.openIds.has(id) || row.status === 'active') {
         await this.cancelArchive(id);
         continue;
       }
-      if (this.activity.writer(id) !== 'gone') continue;
+      const turnChanged = row.observation?.turnId && row.observation.turnId !== intent.turn;
+      if (this.activity.writer(id) !== 'gone' && row.updated === intent.updated && !turnChanged) continue;
       // Recheck against Codex immediately before sending the original, user-requested archive.
       const current = await this.member(id, false);
-      if (epoch !== this.epoch || this.preferences.pendingArchives[id] !== intent) continue;
-      if (!current || current.updated !== intent.updated || current.status === 'active' ||
+      if (!stillQueued()) continue;
+      if (!current || current.status === 'active' ||
           openChatIds(vscode.window.tabGroups.all).has(id)) {
+        await this.cancelArchive(id);
+        continue;
+      }
+      const latest = await this.backend().lastTurn(id);
+      if (!stillQueued()) continue;
+      // A resume or metadata refresh can change recency without creating a new turn.
+      // Old requests without an identified turn retain the timestamp safeguard.
+      if ((latest?.turnId ?? null) !== (intent.turn ?? null) || (!intent.turn && current.updated !== intent.updated) ||
+          latest?.status === 'inProgress' || openChatIds(vscode.window.tabGroups.all).has(id)) {
         await this.cancelArchive(id);
         continue;
       }
@@ -947,11 +959,12 @@ class Sidebar {
   }
 
   async queueArchive(row, epoch) {
+    const turn = await this.backend().lastTurn(row.id);
     const current = await this.member(row.id, false);
-    if (epoch !== this.epoch || !current || current.updated !== row.updated || current.status === 'active' ||
+    if (epoch !== this.epoch || !current || turn?.status === 'inProgress' || current.updated !== row.updated || current.status === 'active' ||
         openChatIds(vscode.window.tabGroups.all).has(row.id)) return;
     const pending = this.preferences.pendingArchives ??= {};
-    pending[row.id] = { updated: row.updated, turn: this.activity.get([row]).get(row.id)?.turnId };
+    pending[row.id] = { updated: row.updated, turn: turn?.turnId ?? null };
     await this.save();
     return true;
   }

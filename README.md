@@ -8,6 +8,8 @@ Workspace Chats organizes your native Codex conversations by project in a VS Cod
 
 ## Get started
 
+[Source code](https://github.com/madorsky-net/workspace-chats) · [Report an issue](https://github.com/madorsky-net/workspace-chats/issues)
+
 1. Use desktop VS Code 1.149 or later with the official OpenAI Codex extension (`openai.chatgpt`) installed, enabled and signed in.
 2. In **Extensions**, search for `@id:madorsky-net.workspace-chats` and select **Install** on **Workspace Chats** by **madorsky.net**. Preview users can choose **Switch to Pre-Release Version** on the same listing.
 3. Open a trusted local folder and select **Workspace Chats** (the hub with three chat bubbles) in the Activity Bar. Click **+** to start a new chat in its own editor tab, or select a saved chat to open it. Selecting the same chat again focuses its existing tab.
@@ -52,7 +54,9 @@ VS Code can also restore Codex editors itself. If the sidebar has loaded but an 
 
 ### Organize and rename chats
 
-Open **…** to see the current order beside **Sort chats**. Check **Show archived chats** to include the **Archived** group. To return a conversation to the active list, right-click it in that group and choose **Restore Chat**. Archive and restore update Codex’s own archive. Groups, pins, sorting and archive visibility are saved per workspace.
+New workspaces default to **Last updated**, newest first within each group. Pinned chats come first. Open **… → Sort chats** to see or change the order for this workspace.
+
+Check **Show archived chats** to include the **Archived** group. To return a conversation to the active list, right-click it in that group and choose **Restore Chat**. Archive and restore update Codex’s own archive. Groups, pins, sorting and archive visibility are saved per workspace.
 
 ![More actions with Last updated selected and Show archived chats checked](docs/screenshots/v0.20.9/archive-checkbox.png)
 

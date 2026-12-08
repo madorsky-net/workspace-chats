@@ -47,6 +47,11 @@ if args.channel:
     readme = readme.replace("](LICENSE.txt)", f"]({gallery}/Microsoft.VisualStudio.Services.Content.License)")
 preview_property = '<Property Id="Microsoft.VisualStudio.Code.PreRelease" Value="true" />' if args.channel == "preview" else ""
 gallery_flags = "<GalleryFlags>Public</GalleryFlags>" if args.channel else ""
+repository = package["repository"]["url"]
+links = {"Source": repository, "Getstarted": repository, "GitHub": repository,
+         "Support": package["bugs"]["url"], "Learn": package["homepage"]}
+link_properties = [f'<Property Id="Microsoft.VisualStudio.Services.Links.{key}" Value="{escape(url)}" />'
+                   for key, url in links.items()]
 manifest = f"""<?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
   <Metadata>
@@ -59,6 +64,7 @@ manifest = f"""<?xml version="1.0" encoding="utf-8"?>
     {gallery_flags}
     <Properties>
       {preview_property}
+      {chr(10).join(link_properties)}
       <Property Id="Microsoft.VisualStudio.Code.Engine" Value="{package['engines']['vscode']}" />
       <Property Id="Microsoft.VisualStudio.Code.ExtensionKind" Value="ui" />
       <Property Id="Microsoft.VisualStudio.Code.ExtensionDependencies" Value="openai.chatgpt" />
