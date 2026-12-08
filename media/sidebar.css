@@ -31,6 +31,9 @@ body { margin: 0; padding: 0; display: flex; flex-direction: column;
 #browse .tools-menu button { width: 100%; height: auto; display: grid; grid-template-columns: 16px 1fr;
   place-items: center start; column-gap: 8px; text-align: left; padding: 5px 7px }
 #browse .tools-menu button[data-command=newGroup] { display: none }
+#row-menu { position: fixed; z-index: 4; max-height: 100vh }
+#browse #row-menu button[hidden] { display: none }
+#row-menu button:focus-visible { background: var(--vscode-menu-selectionBackground); color: var(--vscode-menu-selectionForeground) }
 #browse .tools-menu button[role=checkbox] { grid-template-columns: 16px 1fr 14px }
 @media (max-width: 340px) {
   .browse-tools:has(#search-box:not([hidden])) > button[data-command=newGroup] { display: none }

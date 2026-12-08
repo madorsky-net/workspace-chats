@@ -11,10 +11,10 @@ $official = & $code --locate-extension openai.chatgpt
 if ($LASTEXITCODE -or !$official -or !(Test-Path -LiteralPath $exe)) {
     throw 'Install VS Code and the official OpenAI Codex extension, then put the code CLI on PATH.'
 }
-$run = Join-Path $OutputDirectory ('codex-chats-' + [guid]::NewGuid())
+$run = Join-Path $OutputDirectory ('workspace-chats-' + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $run | Out-Null
 $version = (Get-Content -Raw (Join-Path $repo 'package.json') | ConvertFrom-Json).version
-$vsix = Join-Path $run "codex-chats-$version.vsix"
+$vsix = Join-Path $run "workspace-chats-$version.vsix"
 Push-Location $repo
 try {
     & $Node --test tests/unit.cjs tests/writer.cjs
