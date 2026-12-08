@@ -54,7 +54,15 @@ Select **Create group** (the folder-plus button), enter a name, then drag one or
 
 Hover over a custom group or focus its row. Click the pencil to rename the group in place. Click **+** on the group to open a new native Codex editor assigned to that group. In a multi-root workspace, choose the folder for the chat. The group assignment is saved immediately and the row appears when Codex lists the conversation after its first message. The toolbar **+** starts an ungrouped chat.
 
-VS Code stores group names and chat-to-group assignments in this extension’s workspace storage. They are local to this workspace and profile. The standalone Codex app does not display these groups.
+Workspace groups sync to native sections in the local Codex app by default. A sidebar group named **Design reviews** in the **Studio** workspace appears in Codex as **Chats | Studio | Design reviews**. Open **… → Codex sections** to change the workspace name, preview it, or pause sync. An empty name uses the folder name, or the workspace name for multi-root windows.
+
+Each group remembers its native section ID. Renaming a group or changing the workspace name updates that section. If the proposed name already exists, Codex Chats creates a separate section with a numbered suffix. Moving a chat in the app updates its sidebar group on refresh. A chat moved to an unrelated section appears under **Ungrouped** here. During the first sync, chats already organized in the app keep their native placement.
+
+Removing a group releases its workspace assignments and leaves the native section available for any chats added from elsewhere. A grouped **+** uses the chosen folder’s configured Codex model and reasoning effort, including inherited user defaults.
+
+![Workspace section settings showing a preview for the Design reviews group](docs/screenshots/v0.18.0/section-settings.png)
+
+**Figure: The workspace name determines how the linked section appears in Codex.**
 
 ![A custom group row showing the plus and pencil beside its name](docs/screenshots/v0.17.0/group-actions.png)
 

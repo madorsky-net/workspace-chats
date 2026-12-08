@@ -17,6 +17,7 @@ const moreActions = [
   ['showArchive', 'Show archived chats', 'M1.5 2.5h13v3h-13zM3 5.5v7.8h10V5.5M6.3 8h3.4'],
   ['refresh', 'Refresh chats and usage', 'M13.5 2v4h-4M13 6a5.5 5.5 0 1 0 .3 4'],
   ['modelDefaults', 'Model configuration', 'M2 4h5m4 0h3M2 12h2m4 0h6M7 2v4h4V2zM4 10v4h4v-4z'],
+  ['sectionSettings', 'Codex sections', 'M1.5 4h5l1.5 2h6v7h-13z'],
   ['statusKey', 'Chat status key', 'M14 8a6 6 0 1 1-12 0 6 6 0 0 1 12 0zM8 7.5v3.5M8 5v.2'],
 ];
 const compactActions = toolbarActions.filter(([id]) => id === 'newGroup');
@@ -114,6 +115,16 @@ class SidebarView {
       <div id="no-matches" role="status" hidden>No matching chats</div>
       <div id="chats" role="tree" tabindex="0" aria-label="Codex chats" aria-multiselectable="true"></div>
       <details id="usage" open><summary>Usage</summary><div id="meters"></div></details>
+      <dialog id="section-dialog" aria-labelledby="section-title">
+        <form id="section-form">
+          <h2 id="section-title">Codex sections</h2>
+          <label><input id="section-enabled" type="checkbox" class="sidebar-checkbox"> Sync workspace groups</label>
+          <label for="section-workspace">Workspace name</label>
+          <input id="section-workspace" maxlength="80" pattern="[^|]*" title="Workspace name without a pipe">
+          <output id="section-preview" for="section-workspace"></output>
+          <div class="model-actions"><button type="button" id="cancel-section">Cancel</button><button>Save</button></div>
+        </form>
+      </dialog>
       <dialog id="model-dialog" aria-labelledby="model-title">
         <form id="model-form">
           <h2 id="model-title">Model configuration</h2>
@@ -147,6 +158,13 @@ class SidebarView {
   }
 
   async handleAction(message) {
+    if (message.type === 'saveSections') return this.model.configureSections(message.name, message.enabled);
+    if (message.type === 'toolbar' && message.command === 'sectionSettings') {
+      if (!this.model.scope.folders.length) throw new Error(this.model.scope.message);
+      const p = this.model.preferences;
+      return this.view?.webview.postMessage({ type: 'sectionSettings', name: p.sectionWorkspace || '',
+        fallback: this.model.sectionDefaults(), group: p.groups[0]?.label || 'WIP', enabled: p.sectionSync !== false });
+    }
     if (message.type === 'loadModels' || message.type === 'saveModel') return this.handleModels(message);
     if (message.type === 'toolbar' && toolbarCommands.has(message.command)) {
       return vscode.commands.executeCommand('workspaceChats.' + message.command);

@@ -2,6 +2,8 @@
 
 const vscode = require('vscode');
 const { randomUUID } = require('node:crypto');
+const path = require('node:path');
+const { syncSections } = require('./sections');
 const { Codex } = require('./rpc');
 const { SidebarView } = require('./sidebar');
 const { availableReset } = require('./usageDetails');
@@ -30,6 +32,8 @@ class Sidebar {
   constructor(context) {
     this.context = context;
     this.preferences = Object.assign(defaults(), context.workspaceState.get(stateKey));
+    this.preferences.sectionMoves ??= Object.fromEntries(Object.keys(this.preferences.assignments)
+      .map(id => [id, { migrate: true }]));
     this.tree = new ChatTree(this);
     this.icons = loadMarkers();
     this.openIds = openChatIds(vscode.window.tabGroups.all);
@@ -137,6 +141,7 @@ class Sidebar {
     this.accountLabel = undefined;
     this.closeDetails();
     this.scope = workspaceScope();
+    this.sectionWarning = undefined;
     this.usageRows = [{ label: 'Loading usage…' }];
     this.chatNotice = this.scope.message || 'Loading workspace chats…';
     this.sessions.title = 'Codex Chats';
@@ -349,6 +354,46 @@ class Sidebar {
       }
     }
     if (locksChanged) this.tree.event.fire();
+    await this.syncGroups();
+  }
+
+  sectionDefaults() {
+    const folders = this.scope.folders;
+    return folders.length === 1 ? path.basename(folders[0]) : vscode.workspace.name || 'Workspace';
+  }
+
+  async configureSections(name, enabled) {
+    if (!this.scope.folders.length) throw new Error(this.scope.message);
+    if (typeof name !== 'string' || name.trim() !== plain(name, 80) || name.includes('|') || typeof enabled !== 'boolean') {
+      throw new Error('Use a workspace name of up to 80 characters without a pipe.');
+    }
+    this.preferences.sectionWorkspace = name.trim();
+    this.preferences.sectionSync = enabled;
+    await this.save();
+    await this.syncGroups();
+  }
+
+  async syncGroups(draft) {
+    const prefs = this.preferences;
+    if (!this.scope?.folders.length || prefs.sectionSync === false ||
+        (!prefs.groups.length && !Object.keys(prefs.sectionMoves || {}).length)) return;
+    const epoch = this.epoch;
+    const current = () => this.epoch === epoch && prefs.sectionSync !== false;
+    const task = (this.sectionTask ?? Promise.resolve()).then(async () => {
+      if (!current()) return;
+      try {
+        await syncSections({ client: this.backend(), prefs, folders: this.scope.folders, draft,
+          namespace: prefs.sectionWorkspace || this.sectionDefaults(), current, persist: () => this.save() });
+        this.sectionWarning = undefined;
+      } catch (error) {
+        if (current() && this.sectionWarning !== error.message) {
+          this.sectionWarning = error.message;
+          void vscode.window.showWarningMessage('Codex Chats section sync: ' + error.message);
+        }
+      }
+    });
+    this.sectionTask = task;
+    try { await task; } finally { if (this.sectionTask === task) this.sectionTask = undefined; }
   }
 
   async save() {
@@ -482,7 +527,9 @@ class Sidebar {
     if (epoch !== this.epoch) return;
     if (exists()) {
       this.preferences.assignments[id] = groupId;
+      this.preferences.sectionMoves[id] = {};
       await this.save();
+      await this.syncGroups({ id, sectionId: null });
     }
     await openEditor(sessionUri(id));
     return id;
@@ -515,13 +562,20 @@ class Sidebar {
     else this.preferences.groups.push({ id: randomUUID(), label: input.trim() });
     if (this.chatNotice === 'No Codex chats in this workspace yet.') this.chatNotice = undefined;
     await this.save();
+    await this.syncGroups();
   }
 
   async removeGroup(node) {
-    if (!this.preferences.groups.some((g) => g.id === node?.id)) return;
+    const removed = this.preferences.groups.find(g => g.id === node?.id);
+    if (!removed) return;
     this.preferences.groups = this.preferences.groups.filter((g) => g.id !== node.id);
-    for (const [id, group] of Object.entries(this.preferences.assignments)) if (group === node.id) delete this.preferences.assignments[id];
+    for (const [id, group] of Object.entries(this.preferences.assignments)) if (group === node.id) {
+      delete this.preferences.assignments[id];
+      if (removed.sectionId) this.preferences.sectionMoves[id] = { from: removed.sectionId };
+      else delete this.preferences.sectionMoves[id];
+    }
     await this.save();
+    await this.syncGroups();
   }
 
   async move(node) {
@@ -536,10 +590,12 @@ class Sidebar {
     if (group !== ':ungrouped' && !this.preferences.groups.some((g) => g.id === group)) return;
     for (const id of ids) {
       if (!validId(id) || this.rows.get(id)?.archived !== false) continue;
+      this.preferences.sectionMoves[id] = {};
       if (group === ':ungrouped') delete this.preferences.assignments[id];
       else this.preferences.assignments[id] = group;
     }
     await this.save();
+    await this.syncGroups();
   }
 
   async mark(node, type) {

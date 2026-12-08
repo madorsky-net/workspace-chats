@@ -9,7 +9,8 @@ const { pathKey, validId, workspaceChat } = require('./catalog');
 const { managedCatalog, writeSelection } = require('./modelCatalog');
 
 const methods = new Set(['initialize', 'thread/start', 'thread/list', 'thread/turns/list', 'thread/archive',
-  'thread/unarchive', 'thread/name/set', 'thread/readState/update', 'account/rateLimits/read', 'account/read',
+  'thread/unarchive', 'thread/name/set', 'thread/readState/update', 'threadSection/list', 'threadSection/create',
+  'threadSection/update', 'thread/section/move', 'thread/settings/update', 'account/rateLimits/read', 'account/read',
   'account/usage/read', 'account/rateLimitResetCredit/consume', 'model/list', 'config/read', 'config/batchWrite']);
 
 function executableAt(extensionRoot) {
@@ -182,10 +183,15 @@ class Codex extends EventEmitter {
     const stopped = new Promise((resolve) => client.child.once('close', resolve));
     try {
       await client.ready;
-      const { thread } = await client.request('thread/start', { cwd, ephemeral: false });
+      const { config } = await client.request('config/read', { cwd, includeLayers: false });
+      const model = config.model;
+      const effort = config.model_reasoning_effort;
+      const { thread } = await client.request('thread/start', { cwd, ephemeral: false, model,
+        config: effort ? { model_reasoning_effort: effort } : undefined });
       if (!validId(thread?.id) || pathKey(thread.cwd) !== pathKey(cwd)) throw new Error('Codex returned an unexpected chat.');
       // Naming materializes the empty conversation so the official editor can resume it.
       await client.rename(thread.id, 'New chat');
+      if (model || effort) await client.request('thread/settings/update', { threadId: thread.id, model, effort });
       return thread.id;
     } finally {
       client.close();
