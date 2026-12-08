@@ -166,6 +166,7 @@ function renderList() {
   empty.hidden = !(text || flags.size) || results.length !== 0 || !!tree.querySelector('.notice');
   filterButton.classList.toggle('applied', flags.size > 0);
   resetFilters.disabled = !flags.size;
+  placeTitleRefresh();
   paint();
 }
 
@@ -364,7 +365,9 @@ tree.addEventListener('click', (event) => {
     hideActionTip();
     if (event.detail < 2) {
       if (action.dataset.action === 'rename') beginRename(row);
-      else api.postMessage({ type: action.dataset.action, id: row.dataset.id });
+      else if (action === refreshTitleButton) {
+        if (titleTarget?.id === row.dataset.id) api.postMessage({ type: 'refreshTabTitle', ...titleTarget });
+      } else api.postMessage({ type: action.dataset.action, id: row.dataset.id });
     }
     return;
   }
@@ -592,13 +595,20 @@ document.addEventListener('click', (event) => {
   if (editingTitle && !editingTitle.saving && !event.target.closest('.rename-editor, [data-action=rename]')) finishRename(false);
 });
 
-const titleRefresh = document.getElementById('title-refresh');
 document.getElementById('startup-retry').onclick = () => api.postMessage({ type: 'retryStartup' });
-const refreshTitleButton = titleRefresh.querySelector('button');
+const refreshTitleButton = document.createElement('button');
+refreshTitleButton.type = 'button';
+refreshTitleButton.dataset.action = 'refreshTabTitle';
+refreshTitleButton.textContent = 'Refresh tab title';
 let titleTarget;
-refreshTitleButton.onclick = () => {
-  if (titleTarget) api.postMessage({ type: 'refreshTabTitle', ...titleTarget });
-};
+
+function placeTitleRefresh() {
+  const row = titleTarget && tree.querySelector('[data-kind="chat"][data-id="' + CSS.escape(titleTarget.id) + '"]');
+  if (refreshTitleButton.parentElement === row) return;
+  if (refreshTitleButton === document.activeElement) refreshTitleButton.parentElement.focus();
+  if (row) row.querySelector('.meta').before(refreshTitleButton);
+  else refreshTitleButton.remove();
+}
 
 window.addEventListener('message', ({ data }) => {
   if (data.type === 'firstUse') {
@@ -614,8 +624,9 @@ window.addEventListener('message', ({ data }) => {
   }
   if (data.type === 'titleRefresh') {
     titleTarget = data.target;
-    titleRefresh.hidden = !titleTarget;
-    refreshTitleButton.title = titleTarget ? 'Reopen this chat to refresh the tab title: ' + titleTarget.title : '';
+    if (titleTarget) refreshTitleButton.setAttribute('aria-label',
+      'Refresh tab title for ' + titleTarget.title + '. Copy any unsent draft before reopening.');
+    placeTitleRefresh();
     return;
   }
   if (data.type === 'sectionSettings') {

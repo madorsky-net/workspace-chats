@@ -158,7 +158,6 @@ class SidebarView {
         <button>Save choices</button>
       </form>
       <div id="no-matches" role="status" hidden>No matching chats</div>
-      <div id="title-refresh" hidden><button type="button">Refresh tab title</button><span>Copy any unsent draft before reopening.</span></div>
       <div id="chats" role="tree" tabindex="0" aria-label="Codex chats" aria-multiselectable="true"></div>
       <details id="usage" open><summary>Codex usage</summary><div id="meters"></div></details>
       <dialog id="section-dialog" aria-labelledby="section-title">
