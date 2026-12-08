@@ -31,8 +31,10 @@ const actionButtons = (actions) => '<span class="row-actions" title="">' + actio
   '"><svg viewBox="0 0 16 16" aria-hidden="true">' + path + '</svg></button>').join('') + '</span>';
 const renameIcon = '<path d="m2 10.7-.6 3.9 3.9-.7 8-8a1.5 1.5 0 0 0-3-3zM9.3 3.7l3 3"/>';
 const groupActions = actionButtons([['newGroupChat', 'New chat in group', '<path d="M8 2v12M2 8h12"/>'], ['rename', 'Rename group', renameIcon]]);
+const renameAction = ['rename', 'Rename session', renameIcon];
+const lockedActions = actionButtons([renameAction]);
 const rowActions = actionButtons([
-  ['rename', 'Rename session', renameIcon],
+  renameAction,
   ['archive', 'Archive session', '<path d="M1.5 2.5h13v3h-13zM3 5.5v7.8h10V5.5M6.3 8h3.4"/>'],
 ]);
 
@@ -283,10 +285,10 @@ class SidebarView {
           '" data-rank="' + ranks.get(node.id) + '"';
       }
       const id = esc(node.id);
-      const context = esc(JSON.stringify({ webviewSection: item.contextValue, id: node.id, preventDefaultContextMenuItems: true }));
+      const writer = chat && this.model.openIds.has(node.id) && chat.externalWriter;
+      const context = esc(JSON.stringify({ webviewSection: item.contextValue, workspaceChatLocked: !!writer, id: node.id, preventDefaultContextMenuItems: true }));
       const icon = isGroup ? '<span class="caret"></span><svg class="folder" aria-hidden="true" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" d="M1.5 4h5l1.3 1.5h6.7v7.7h-13z"/></svg>' :
         '<img width="16" height="16" alt="" src="' + esc(item.iconPath.toString(true)) + '">';
-      const writer = chat && this.model.openIds.has(node.id) && chat.externalWriter;
       const lockText = writer ? 'Locked by another process (' + writer.name + ', PID ' + writer.pid + ').' : '';
       let title = '<span class="label">' + esc(item.label) + '</span>';
       if (writer) title = '<span class="locked-title">' + title + '<span class="chat-lock" title="' + esc(lockText) +
@@ -298,7 +300,7 @@ class SidebarView {
         '" aria-label="' + esc([item.accessibilityInformation?.label || item.label, lockText].filter(Boolean).join(', ')) + '"' +
         (isGroup ? ' aria-expanded="true"' : item.contextValue !== 'archivedChat' ? ' data-movable="true"' : '') +
         '>' + icon + title + '<span class="meta">' +
-        esc(item.description) + '</span>' + (item.contextValue === 'customGroup' ? groupActions : chat && !chat.archived ? rowActions : '') + '</div>';
+        esc(item.description) + '</span>' + (item.contextValue === 'customGroup' ? groupActions : chat && !chat.archived ? (writer ? lockedActions : rowActions) : '') + '</div>';
       return isGroup ? '<div class="chat-group" role="presentation">' + row + '<div role="group">' +
         tree.getChildren(node).map((child) => render(child, node.id)).join('') + '</div></div>' : row;
     };
