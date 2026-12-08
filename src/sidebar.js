@@ -285,11 +285,11 @@ class SidebarView {
           '" data-rank="' + ranks.get(node.id) + '"';
       }
       const id = esc(node.id);
-      const writer = chat && this.model.openIds.has(node.id) && chat.externalWriter;
+      const writer = chat?.externalWriter;
       const context = esc(JSON.stringify({ webviewSection: item.contextValue, workspaceChatLocked: !!writer, id: node.id, preventDefaultContextMenuItems: true }));
       const icon = isGroup ? '<span class="caret"></span><svg class="folder" aria-hidden="true" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" d="M1.5 4h5l1.3 1.5h6.7v7.7h-13z"/></svg>' :
         '<img width="16" height="16" alt="" src="' + esc(item.iconPath.toString(true)) + '">';
-      const lockText = writer ? 'Locked by another process (' + writer.name + ', PID ' + writer.pid + ').' : '';
+      const lockText = writer?.name ? 'Locked by another process (' + writer.name + ', PID ' + writer.pid + ').' : writer ? 'Locked by another process.' : '';
       let title = '<span class="label">' + esc(item.label) + '</span>';
       if (writer) title = '<span class="locked-title">' + title + '<span class="chat-lock" title="' + esc(lockText) +
         '" aria-hidden="true"><svg viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="7.5" rx="1.5"/>' +

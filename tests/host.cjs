@@ -43,6 +43,22 @@ exports.run = async function () {
     assert.deepEqual([...sidebar.rows.keys()].sort(), fixture.ids.slice(0, 2).sort());
     assert.equal(sidebar.sessions.title, '2 chats');
     pass('Real folder-scoped history omitted the neighboring project');
+    const held = process.env.WORKSPACE_CHATS_TEST_EXTERNAL_WRITER;
+    if (held) {
+      assert.equal(held, fixture.ids[0]);
+      assert.equal(sidebar.openIds.has(held), false);
+      assert.equal(sidebar.rows.get(held).externalWriter, undefined);
+      assert.equal(sidebar.activity.writer(held), 'present');
+      await assert.rejects(sidebar.archive({ id: held }, true), /locked by another process.*Archive it.*or close it/);
+      assert.ok(sidebar.rows.get(held).externalWriter);
+      assert.equal(sidebar.openIds.has(held), false);
+      assert.equal((await sidebar.backend().list([fixture.folders[0]], false, held))[0]?.id, held);
+      fs.writeFileSync(path.join(fixture.dir, 'release-writer'), '');
+      await wait(() => sidebar.activity.writer(held) === 'gone', 'External writer must release the test chat');
+      await command('refresh');
+      await wait(() => !sidebar.rows.get(held).externalWriter, 'Lock badge should clear after release');
+      pass('Archive detected a second Codex process on a never-opened chat, preserved the chat and cleared its lock badge after release');
+    }
     // Publish a receipt only in the disposable fixture as if a result just finished.
     assert.equal(path.resolve(fixture.home), path.resolve(fixture.dir, 'codex-home'));
     const { DatabaseSync } = require('node:sqlite');
@@ -51,7 +67,8 @@ exports.run = async function () {
     try {
       for (const id of fixture.ids.slice(0, 2)) {
         const file = sampleDb.prepare('SELECT rollout_path FROM threads WHERE id=?').get(id).rollout_path;
-        assert.ok(path.resolve(file).startsWith(path.resolve(fixture.home) + path.sep));
+        const relative = path.relative(fs.realpathSync.native(fixture.home), fs.realpathSync.native(file));
+        assert.ok(relative && !relative.startsWith('..') && !path.isAbsolute(relative));
         const events = fs.readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
         const turn = events.find((e) => e.payload?.type === 'task_complete').payload.turn_id;
         sampleDb.prepare('INSERT OR REPLACE INTO thread_read_receipts (thread_id,first_unread_turn,revision,last_published_turn) VALUES (?,?,?,?)')
@@ -206,14 +223,34 @@ exports.run = async function () {
     assert.ok(openItem.accessibilityInformation.label.includes((10532).toLocaleString() + ' total tokens'));
     pass('Idle open and closed rows display their tab state and compact or unavailable token count');
     pass('Closing one actual Codex tab removed its idle dot, keeping the other open tab’s gray dot');
-    await sidebar.sessions.handleAction({ type: 'archive', id: fixture.ids[1] });
-    await wait(() => !sidebar.rows.has(fixture.ids[1]), 'Synthetic chat should disappear after archive');
+    await command('open', { id: fixture.ids[1] });
+    await wait(() => sidebar.openIds.has(fixture.ids[1]), 'Archive starts with the target editor open');
+    let releaseWriter, tabListener;
+    try {
+      if (process.platform === 'win32' && sidebar.activity.writer(fixture.ids[1]) !== 'present') {
+        releaseWriter = await require('./local-writer.cjs').resumeFixtureThread(sidebar.backend().executable, fixture, fixture.ids[1]);
+        tabListener = vscode.window.tabGroups.onDidChangeTabs(event => {
+          if (event.closed.some(t => t.input?.uri?.path === route(fixture.ids[1]))) setTimeout(releaseWriter, 250);
+        });
+      }
+      if (process.platform === 'win32') assert.equal(sidebar.activity.writer(fixture.ids[1]), 'present');
+      await sidebar.sessions.handleAction({ type: 'archive', id: fixture.ids[1] });
+      await wait(() => !sidebar.rows.has(fixture.ids[1]), 'Archiving should close the editor and wait for its writer to release');
+    } finally {
+      tabListener?.dispose();
+      if (releaseWriter) await releaseWriter();
+    }
     await command('showArchive');
     assert.equal(sidebar.rows.get(fixture.ids[1])?.display, 'archived');
+    assert.ok(!tabs().some(t => t.input.uri.path === route(fixture.ids[1])));
+    assert.ok(tabs().some(t => t.input.uri.path === route(fixture.ids[0])));
+    const archiveReader = new Codex(official.extensionPath, candidate.packageJSON.version);
+    try { assert.equal((await archiveReader.list([fixture.folders[0]], true, fixture.ids[1]))[0]?.id, fixture.ids[1]); }
+    finally { archiveReader.close(); }
     assert.ok(sidebar.tree.getChildren().some((g) => g.id === ':archived'));
     await command('restore', { id: fixture.ids[1] });
     assert.equal(sidebar.rows.get(fixture.ids[1])?.archived, false);
-    pass('Official archive and restore round-tripped a disposable chat');
+    pass('Archiving an open chat closed its editor, kept the neighboring chat open, and round-tripped the official archive');
     const scopes = await sidebar.backend().list(fixture.folders);
     assert.deepEqual(scopes.map((r) => r.id).sort(), fixture.ids.slice().sort());
     pass('Multi-root query returned both open roots');
@@ -268,12 +305,13 @@ exports.run = async function () {
     assert.equal(await sidebar.newGroupChat('missing'), undefined);
     pass('A group draft opened in its own native editor with its exact session ID saved to the renamed group');
     const legacyId = fixture.ids[1];
+    await setting.update('autoTitleEmoji', false, vscode.ConfigurationTarget.Workspace);
+    await client.rename(legacyId, '🌐 New chat');
     const legacyDb = new DatabaseSync(path.join(fixture.home, 'state_5.sqlite'));
     try {
-      legacyDb.prepare('UPDATE threads SET name=?, originator=?, preview=? WHERE id=?')
-        .run('🌐 New chat', 'workspace_chats', 'Check the demo router', legacyId);
+      legacyDb.prepare('UPDATE threads SET originator=?, preview=? WHERE id=?')
+        .run('workspace_chats', 'Check the demo router', legacyId);
     } finally { legacyDb.close(); }
-    await setting.update('autoTitleEmoji', false, vscode.ConfigurationTarget.Workspace);
     await sidebar.refresh();
     const repaired = async () => (await client.list([fixture.folders[0]], false, legacyId))[0]?.savedName;
     await wait(async () => await repaired() === 'Check the demo router', 'Recover an old grouped placeholder even with emojis disabled');

@@ -10,7 +10,7 @@ const { availableReset } = require('./usageDetails');
 const { prefixedTitle, placeholderTitle, openingTitle } = require('./titleEmoji');
 const { Activity } = require('./activity');
 const { validId, pathKey, plain, displayState, usageRows, sortOptions } = require('./catalog');
-const { editorType, ChatTree, openEditor, activeChat, openChatIds, newUri, sessionUri } = require('./views');
+const { editorType, ChatTree, openEditor, activeChat, tabChatId, openChatIds, newUri, sessionUri } = require('./views');
 const { loadMarkers, showStatusKey } = require('./markers');
 
 const stateKey = 'workspaceChats.organizer.v1';
@@ -345,12 +345,15 @@ class Sidebar {
     this.chatNotice = active.length || showArchive || this.preferences.groups.length ? undefined : 'No Codex chats in this workspace yet.';
     this.tree.event.fire();
     void this.recordActive();
-    const writers = await this.activity.externalWriters(active, this.openIds);
+    const inspect = new Set(this.openIds);
+    for (const row of active) if (row.externalWriter) inspect.add(row.id);
+    const writers = await this.activity.externalWriters(active, inspect);
     if (epoch !== this.epoch || rows !== this.rows) return;
     let locksChanged = false;
     for (const row of active) {
-      const owner = writers[row.id];
-      if (owner?.pid !== row.externalWriter?.pid || owner?.name !== row.externalWriter?.name) {
+      if (!inspect.has(row.id)) continue;
+      const owner = writers[row.id] || (!this.openIds.has(row.id) && this.activity.writer(row.id) === 'present' && row.externalWriter) || undefined;
+      if (!!owner !== !!row.externalWriter || owner?.pid !== row.externalWriter?.pid || owner?.name !== row.externalWriter?.name) {
         row.externalWriter = owner;
         locksChanged = true;
       }
@@ -661,20 +664,44 @@ class Sidebar {
     const epoch = this.epoch;
     const row = await this.member(node?.id, !archived);
     if (!row) return;
+    const reportLock = owner => {
+      const current = this.rows.get(row.id);
+      if (current) {
+        current.externalWriter = owner || {};
+        this.tree.event.fire();
+      }
+      throw new Error('This chat is locked by another process. Archive it in the app where it is open, or close it there and try again here.');
+    };
     if (archived) {
       const owner = (await this.activity.externalWriters([row], new Set([row.id])))[row.id];
       if (epoch !== this.epoch) return;
-      if (owner || this.rows.get(row.id)?.externalWriter && this.activity.writer(row.id) === 'present') {
-        throw new Error('This chat is open in another process. Close it there, then refresh to archive it.');
+      const known = this.rows.get(row.id)?.externalWriter;
+      if (owner || this.activity.writer(row.id) === 'present' && (known || !openChatIds(vscode.window.tabGroups.all).has(row.id))) {
+        reportLock(owner || known);
       }
     }
     const activity = this.activity.get([row]).get(row.id);
     if (archived && (row.status === 'active' || activity?.status === 'inProgress' && activity.owner !== 'gone')) {
       throw new Error('Finish or stop this chat in its Codex tab before archiving it.');
     }
+    if (archived) {
+      const tabs = vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(tab => tabChatId(tab) === row.id);
+      if (tabs.length) {
+        if (!await vscode.window.tabGroups.close(tabs, true)) return;
+        // The native editor can release its writer after VS Code reports the tab closed.
+        const deadline = Date.now() + 5000;
+        while (epoch === this.epoch && this.activity.writer(row.id) === 'present' && Date.now() < deadline) {
+          await new Promise(resolve => setTimeout(resolve, 100));
+        }
+        if (epoch !== this.epoch || openChatIds(vscode.window.tabGroups.all).has(row.id)) return;
+      }
+    }
     try { await this.backend().setArchived(row.id, archived); }
     catch (error) {
-      if (archived && error.code === -32600) throw new Error('Codex could not archive this chat. Check whether another app is using it, then refresh and try again.');
+      if (archived && error.code === -32600 && epoch === this.epoch) {
+        if (this.activity.writer(row.id) === 'present' && !openChatIds(vscode.window.tabGroups.all).has(row.id)) reportLock();
+        throw new Error('Codex could not archive this chat. Refresh the chat list and try again.');
+      }
       throw error;
     }
     await this.reloadAfterChange();

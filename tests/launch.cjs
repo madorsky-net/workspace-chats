@@ -3,25 +3,52 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const { once } = require('node:events');
 const { pathToFileURL } = require('node:url');
 const [codeExe, fixtureFile] = process.argv.slice(2);
 const fixture = JSON.parse(fs.readFileSync(fixtureFile, 'utf8'));
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(VSCODE_|ELECTRON_RUN_AS_NODE$)/i.test(key)));
 env.CODEX_HOME = fixture.home;
 env.WORKSPACE_CHATS_TEST_FIXTURE = path.resolve(fixtureFile);
-const child = spawn(codeExe, [
-  '--user-data-dir', path.join(fixture.dir, 'vscode'), '--extensions-dir', path.join(fixture.dir, 'extensions'),
-  '--extensionDevelopmentPath', fixture.official, '--extensionTestsPath', path.join(__dirname, 'host.cjs'),
-  '--folder-uri', pathToFileURL(fixture.folders[0]).href, '--skip-welcome', '--skip-release-notes',
-  '--disable-workspace-trust', '--hidden-window', '--disable-gpu', '--in-process-gpu',
-], { env, cwd: fixture.dir, windowsHide: true, stdio: ['ignore', 'ignore', 'ignore'] });
-const timer = setTimeout(() => { child.kill(); console.error('Isolated test host timed out.'); process.exitCode = 1; }, 150000);
-child.on('error', (e) => { clearTimeout(timer); console.error(e.message); process.exitCode = 1; });
-child.on('exit', (code) => {
-  clearTimeout(timer);
-  const result = path.join(fixture.dir, 'host-result.json');
-  if (!fs.existsSync(result)) { console.error('VS Code exited without the test receipt.'); process.exitCode = 1; return; }
-  const report = JSON.parse(fs.readFileSync(result, 'utf8'));
-  console.log(JSON.stringify(report, null, 2));
-  if (code || !report.passed) process.exitCode = 1;
-});
+async function run() {
+  if (path.resolve(fixture.home) !== path.resolve(fixture.dir, 'codex-home')) throw new Error('Expected an isolated Codex home');
+  let release, watcher;
+  try {
+    if (process.platform === 'win32') {
+      process.env.CODEX_HOME = fixture.home;
+      const { executableAt } = require('../src/rpc');
+      release = await require('./local-writer.cjs').resumeFixtureThread(executableAt(fixture.official), fixture, fixture.ids[0]);
+      env.WORKSPACE_CHATS_TEST_EXTERNAL_WRITER = fixture.ids[0];
+      watcher = setInterval(() => {
+        if (fs.existsSync(path.join(fixture.dir, 'release-writer'))) {
+          clearInterval(watcher);
+          void release();
+        }
+      }, 100);
+    }
+    await runHost();
+  } finally {
+    clearInterval(watcher);
+    if (release) await release();
+  }
+}
+
+async function runHost() {
+  const child = spawn(codeExe, [
+    '--user-data-dir', path.join(fixture.dir, 'vscode'), '--extensions-dir', path.join(fixture.dir, 'extensions'),
+    '--extensionDevelopmentPath', fixture.official, '--extensionTestsPath', path.join(__dirname, 'host.cjs'),
+    '--folder-uri', pathToFileURL(fixture.folders[0]).href, '--skip-welcome', '--skip-release-notes',
+    '--disable-workspace-trust', '--hidden-window', '--disable-gpu', '--in-process-gpu',
+  ], { env, cwd: fixture.dir, windowsHide: true, stdio: 'ignore' });
+  const timer = setTimeout(() => { child.kill(); console.error('Isolated test host timed out.'); process.exitCode = 1; }, 150000);
+  try {
+    const [code] = await once(child, 'exit');
+    const result = path.join(fixture.dir, 'host-result.json');
+    if (!fs.existsSync(result)) throw new Error('VS Code exited without the test receipt.');
+    const report = JSON.parse(fs.readFileSync(result, 'utf8'));
+    console.log(JSON.stringify(report, null, 2));
+    if (code !== 0 || !report.passed) process.exitCode = 1;
+  } finally { clearTimeout(timer); }
+}
+
+run().catch(error => { console.error(error); process.exitCode = 1; });
