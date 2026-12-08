@@ -2,9 +2,9 @@
 
 Workspace Chats organizes your native Codex conversations by project in a VS Code sidebar. Group work in progress, see which chats need a reply, and select a conversation to reopen the original thread in the official Codex editor. Write messages, read replies, and handle approvals there. New chats started from the sidebar are native Codex threads too. The screenshots use invented chats and account data.
 
-![Workspace Chats with Codex usage and an expanded Archived group](docs/screenshots/v0.19.0/workspace-overview.png)
+![Workspace Chats with folder icons for Design reviews and Ungrouped, and an archive box beside Archived](docs/screenshots/v0.19.11/archive-heading.png)
 
-**Figure: The sidebar shows Codex usage, an active project chat and an archived investigation.**
+**Figure: Folder icons mark the regular chat groups. The archive box marks Archived, expanded here to show a saved investigation.**
 
 ## Get started
 
@@ -73,10 +73,6 @@ VS Code can also restore Codex editors itself. If the sidebar has loaded but an 
 ### Organize and rename chats
 
 Open **…** to see the current order beside **Sort chats**. Check **Show archived chats** to expand the **Archived** group and scroll it into view. Archived chats stay visible with status and tab filters enabled. Search still narrows them by text. To return a conversation to the active list, right-click it in that group and choose **Restore Chat**. Archive and restore update Codex’s own archive. Groups, pins, sorting and archive visibility are saved per workspace.
-
-![An archived chat visible while the sidebar filter is active](docs/screenshots/v0.19.10/archive-filter.png)
-
-**Figure: Show archived chats reveals the Archived group even when a tab filter is active.**
 
 Select **Create group** (the folder-plus button), enter a name, then drag one or more chats onto the group or **Ungrouped**. Release to move them or press **Escape** to cancel. Removing a group leaves its chats in the workspace.
 
