@@ -128,9 +128,13 @@ exports.run = async function () {
         assert.ok(imported.get(last.created_at, last.id), 'Codex imported all seed rollouts before title edits');
       }
     } finally { catalog.close(); }
+    await command('refresh');
     assert.equal(setting.get('autoTitleEmoji'), false);
     assert.equal(sidebar.sectionsEnabled(), false);
     await sidebar.backend().rename(fixture.ids[0], 'PAS - Review SSO configuration');
+    await sidebar.backend().rename(fixture.ids[1], 'Review the load balancer spike');
+    await command('refresh');
+    assert.equal(sidebar.rows.get(fixture.ids[1]).savedName, 'Review the load balancer spike');
     await command('open', { id: fixture.ids[0] });
     assert.equal((await sidebar.backend().list([fixture.folders[0]], false, fixture.ids[0]))[0].savedName, 'PAS - Review SSO configuration');
     await sidebar.sessions.handleAction({ type: 'saveFirstUse', emoji: true, sections: true });
@@ -151,12 +155,12 @@ exports.run = async function () {
       assert.equal(await independent.isOnlyCompletedTurn(fixture.ids[0], randomUUID()), false);
       pass('Packaged automatic refresh guard verified a single completed fixture turn through the real Codex server');
       assert.equal(records.find((r) => r.id === fixture.ids[0]).savedName, '🔒️ PAS - Review SSO configuration');
-      assert.equal(records.find((r) => r.id === fixture.ids[1]).title, 'Investigate a load balancer spike');
+      assert.equal(records.find((r) => r.id === fixture.ids[1]).title, 'Review the load balancer spike');
       await setting.update('titleEmojiRules', '🛡️ Security and access\n🛠️ Otherwise', vscode.ConfigurationTarget.Global);
       await command('open', { id: fixture.ids[0] });
       const changed = await independent.list([fixture.folders[0]]);
       assert.equal(changed.find((r) => r.id === fixture.ids[0]).savedName, '🛡️ PAS - Review SSO configuration');
-      assert.equal(changed.find((r) => r.id === fixture.ids[1]).title, 'Investigate a load balancer spike');
+      assert.equal(changed.find((r) => r.id === fixture.ids[1]).title, 'Review the load balancer spike');
       pass('Editing multiline user rules replaced the saved emoji on revisit, verified by a second Codex reader');
       const scoped = vscode.workspace.getConfiguration('codexChats', vscode.workspace.workspaceFolders[0].uri);
       const workspace = vscode.ConfigurationTarget.Workspace;
