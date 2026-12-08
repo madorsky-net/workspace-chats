@@ -134,7 +134,7 @@ test('emoji selection uses the chat folder in a multi-root workspace', async () 
     getConfiguration: (_, uri) => ({ get: (key) => key === 'autoTitleEmoji' || (uri === second ? '📚 Otherwise' : '🔑 Otherwise') }) };
   const chat = { id: ids[0], cwd: path.toNamespacedPath(neighbor), savedName: 'Example' };
   const names = [];
-  const sidebar = { rows: new Map(), naming: new Map(), member: async () => chat,
+  const sidebar = { rows: new Map(), naming: new Map(), updateTabTitleOffer() {}, member: async () => chat,
     backend: () => ({ rename: async (_, name) => names.push(name) }) };
   try {
     await Sidebar.prototype.applyTitleEmoji.call(sidebar, chat);
@@ -461,6 +461,16 @@ test('the title prompt waits for completion, offers once, and never reopens afte
       await m.offerTabTitle(); assert.equal(prompts, 0);
       chat.observation.status = 'completed';
       await m.offerTabTitle(); await m.offerTabTitle(); assert.equal(prompts, 1);
+      assert.equal(m.titleRefreshTarget().id, chat.id, 'The sidebar action survives a missed notification');
+      vs.window.tabGroups.activeTabGroup.activeTab = undefined;
+      assert.equal(m.titleRefreshTarget(), undefined);
+      vs.window.tabGroups.activeTabGroup.activeTab = tab;
+      assert.equal(m.titleRefreshTarget().turnId, 'first', 'Returning to the stale tab restores the action');
+      chat.previewTitle = chat.savedName;
+      chat.savedName = undefined;
+      assert.equal(m.titleRefreshTarget().title, chat.previewTitle, 'The opening message is available before emoji naming');
+      tab.label = chat.previewTitle;
+      assert.equal(m.titleRefreshTarget(), undefined);
     }
   } finally { vs.window = original; }
 });
