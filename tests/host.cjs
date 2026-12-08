@@ -440,6 +440,7 @@ exports.run = async function () {
         assert.deepEqual(offered, [held, held]);
         assert.ok((await sidebar.backend().list([fixture.folders[0]], false, held))[0]);
         assert.ok(await sidebar.queueArchive(await sidebar.member(held, false), sidebar.epoch));
+        assert.equal(sidebar.preferences.pendingArchives[held].turn, (await client.lastTurn(held)).turnId);
         await sidebar.refreshHistory();
         assert.ok(sidebar.context.workspaceState.get('workspaceChats.organizer.v1').pendingArchives[held]);
       } finally { sidebar.offerNativeArchive = offer; await releaseLocal(); }

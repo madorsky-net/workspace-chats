@@ -567,11 +567,11 @@ test('a persisted archive intent cancels on reopen or changed activity and toler
   let writes = 0;
   const m = Object.assign(Object.create(Sidebar.prototype), {
     epoch: 1, openIds: new Set(), preferences: {}, save: async () => {}, member: async () => chat,
-    activity: { writer: () => 'unknown' }, backend: () => ({setArchived: async () => writes++}),
+    activity: { writer: () => 'unknown' }, backend: () => ({lastTurn: async () => undefined, setArchived: async () => writes++}),
   });
   vs.window = {tabGroups: {all: []}, showInformationMessage: () => {}};
   const reload = () => { m.preferences = JSON.parse(JSON.stringify({pendingArchives: {[chat.id]: {updated: chat.updated}}})); };
-  const run = () => m.retryPendingArchives(new Map([[chat.id, chat]]), 1);
+  const run = () => m.retryPendingArchives(new Map([[chat.id, chat]]), 1, Object.entries(m.preferences.pendingArchives));
   try {
     reload(); await run(); assert.ok(m.preferences.pendingArchives[chat.id]);
     m.openIds.add(chat.id); await run(); assert.equal(m.preferences.pendingArchives[chat.id], undefined);
@@ -579,6 +579,37 @@ test('a persisted archive intent cancels on reopen or changed activity and toler
     assert.equal(writes, 0);
     reload(); m.activity.writer = () => 'gone'; await run(); await run(); assert.equal(writes, 1);
   } finally { vs.window = original; }
+});
+
+test('a queued archive with a cold index survives a late refresh and cancels on a genuinely new turn', async t => {
+  const chat = row();
+  const original = vs.window;
+  vs.window = { tabGroups: { all: [] }, showInformationMessage() {} };
+  t.after(() => { vs.window = original; });
+  let writer = 'present', turnId = ids[1], archives = 0;
+  const backend = { lastTurn: async () => ({turnId, status: 'completed'}), setArchived: async () => archives++ };
+  const m = Object.assign(Object.create(Sidebar.prototype), {
+    epoch: 1, openIds: new Set(), preferences: {}, member: async () => chat, save: async () => {},
+    activity: {get: () => new Map(), writer: () => writer}, backend: () => backend,
+  });
+  const rows = new Map([[chat.id, chat]]);
+  const snapshot = () => Object.entries(m.preferences.pendingArchives || {});
+  const older = snapshot();
+  assert.ok(await m.queueArchive(chat, 1));
+  await m.retryPendingArchives(new Map(), 1, older);
+  chat.observation = {turnId};
+  chat.updated++;
+  await m.retryPendingArchives(rows, 1, snapshot());
+  assert.equal(m.preferences.pendingArchives[chat.id].turn, turnId);
+  assert.equal(archives, 0);
+  turnId = ids[2]; chat.observation = {turnId};
+  await m.retryPendingArchives(rows, 1, snapshot());
+  assert.equal(m.preferences.pendingArchives[chat.id], undefined);
+  assert.equal(archives, 0);
+  assert.ok(await m.queueArchive(chat, 1));
+  writer = 'gone';
+  await m.retryPendingArchives(rows, 1, snapshot());
+  assert.equal(archives, 1);
 });
 
 test('a known local writer can accept an archive even after the editor tab was closed', async () => {

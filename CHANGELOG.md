@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Open the public source repository, project guide or issue tracker from the extension listing. Queued archives now use Codex’s turn history when the local index is catching up. Development build 0.20.10, PR #68.
+
 - Added more space above and below the sidebar search field on narrow and wide layouts. Development build 0.20.9, PR #67.
 
 - **Archive when released** remembers a requested archive for a closed chat still held by this VS Code window. Reopening the chat, new activity or **Cancel Pending Archive** cancels the request. Development build 0.20.9, PR #67.

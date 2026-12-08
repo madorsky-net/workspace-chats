@@ -8,6 +8,8 @@ Workspace Chats organizes your native Codex conversations by project in a VS Cod
 
 ## Get started
 
+[Source code](https://github.com/madorsky-net/workspace-chats) · [Report an issue](https://github.com/madorsky-net/workspace-chats/issues)
+
 1. Use desktop VS Code 1.149 or later with the official OpenAI Codex extension (`openai.chatgpt`) installed, enabled and signed in.
 2. In **Extensions**, search for `@id:madorsky-net.workspace-chats` and select **Install** on **Workspace Chats** by **madorsky.net**. Preview users can choose **Switch to Pre-Release Version** on the same listing.
 3. Open a trusted local folder and select **Workspace Chats** (the hub with three chat bubbles) in the Activity Bar. Click **+** to start a new chat in its own editor tab, or select a saved chat to open it. Selecting the same chat again focuses its existing tab.

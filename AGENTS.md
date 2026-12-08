@@ -1,6 +1,6 @@
 # Workspace Chats
 
-Maintain this extension in the private `madorsky-net/workspace-chats` repository. Start each requested change on a branch from current `main`. Open a pull request, run the relevant checks, then merge the verified change into `main`.
+Maintain this extension in `madorsky-net/workspace-chats`. Start each requested change on a branch from current `main`. Open a pull request, run the relevant checks, then merge the verified change into `main`.
 
 Include the version, what changed, how to use it, and the test results in the PR description. Embed screenshots made with the packaged extension and disposable chats for visual changes. Keep real chat content, account details, credentials, local Codex databases and VS Code profiles out of the repository.
 
