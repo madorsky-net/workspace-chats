@@ -52,17 +52,19 @@ The list uses each thread’s recorded starting folder. Multi-root workspaces in
 
 ## Open and organize chats
 
-When you restart VS Code or reload the window, Workspace Chats reopens the last saved Codex chat you viewed in that workspace, even if you switched to a file afterward. It reuses the existing chat tab when available. Blank drafts need a saved session ID first. To use VS Code’s usual startup tab selection, turn off **Workspace Chats › Restore Last Chat On Startup** in Settings.
+When you restart VS Code or reload the window, Workspace Chats waits for the official extension to activate and workspace history to load before opening your last viewed chat. It reuses the existing tab when available. If the active tab changes during startup, Workspace Chats leaves that selection in place. To use VS Code’s usual startup tab selection, turn off **Restore Last Chat On Startup** in Settings.
 
 Switching editor tabs highlights the corresponding chat and expands its group. Opening a chat marks its visible result as read. Background tabs keep their unread indicators. A chat you mark unread stays marked until you revisit it.
 
-![Review sample toolbar selected in the sidebar after restarting VS Code](docs/screenshots/v0.14.0/restored-chat.png)
+![Review sample toolbar selected in the sidebar after restarting VS Code](docs/screenshots/v0.19.8/restored-chat.png)
 
 **Figure: The sidebar highlights the last chat viewed in this workspace after VS Code reopens its editor.**
 
 ### Reopen a chat editor
 
 If a tab shows **Codex could not start**, right-click that conversation in **Workspace Chats** and choose **Reopen Chat Editor**. This recreates the editor for the same saved conversation. You can keep the standalone Codex app open. If it still holds the chat lock when the editor loads, you can read the conversation in VS Code and see the **This is open in another app** banner. To continue writing in VS Code, close the chat in the other app and select **Retry**.
+
+VS Code can also restore Codex editors itself. If the sidebar has loaded but an editor still shows this error, open **Output → Codex** and look for `renderer_ready_timeout`. That entry means the native editor missed its startup deadline. A successful connection to the Codex server can appear in the same log.
 
 ![The Codex editor reports that it could not start its user interface](docs/screenshots/v0.16.0/codex-startup-error.png)
 
