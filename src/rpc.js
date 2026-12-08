@@ -189,8 +189,8 @@ class Codex extends EventEmitter {
       const { thread } = await client.request('thread/start', { cwd, ephemeral: false, model,
         config: effort ? { model_reasoning_effort: effort } : undefined });
       if (!validId(thread?.id) || pathKey(thread.cwd) !== pathKey(cwd)) throw new Error('Codex returned an unexpected chat.');
-      // Naming materializes the empty conversation so the official editor can resume it.
-      await client.rename(thread.id, 'New chat');
+      // Persist the empty thread for the editor without claiming a user-supplied title.
+      await client.request('thread/section/move', { threadId: thread.id, sectionId: null });
       if (model || effort) await client.request('thread/settings/update', { threadId: thread.id, model, effort });
       return thread.id;
     } finally {
