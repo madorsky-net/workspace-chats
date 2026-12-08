@@ -1,0 +1,124 @@
+name: Workspace Chats release
+run-name: "${{ inputs.operation || 'preview' }} · ${{ inputs.commit || github.sha }}"
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Release operation
+        type: choice
+        options: [check, preview, stable]
+        default: check
+        required: true
+      commit:
+        description: Full merged commit SHA (defaults to the selected main revision)
+        type: string
+      notes:
+        description: User-facing release notes for a stable release
+        type: string
+
+permissions:
+  contents: read
+concurrency:
+  group: workspace-chats-marketplace
+  queue: max
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+      commit: ${{ steps.build.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build the selected revision
+        id: build
+        shell: pwsh
+        env:
+          SELECTED: ${{ inputs.commit || github.sha }}
+          OPERATION: ${{ inputs.operation || 'preview' }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          if ($env:SELECTED -cnotmatch '^[0-9a-f]{40}$') { throw 'Use a full commit SHA.' }
+          git merge-base --is-ancestor $env:SELECTED $env:GITHUB_SHA
+          if ($LASTEXITCODE) { throw 'The selected commit must be on main.' }
+          git checkout --detach $env:SELECTED
+          if ($LASTEXITCODE) { throw 'Checkout failed.' }
+          if ($env:OPERATION -eq 'stable' -and !$env:NOTES.Trim()) { throw 'Supply release notes.' }
+          $manifest = Get-Content package.json -Raw | ConvertFrom-Json
+          if ("$($manifest.publisher).$($manifest.name)" -cne 'madorsky-net.workspace-chats') { throw 'Unexpected extension ID.' }
+          $base = [version]$manifest.version
+          $version = "$($base.Major).$($base.Minor).$env:GITHUB_RUN_NUMBER"
+          if ($env:OPERATION -eq 'stable') {
+            $tagCommit = git rev-list -1 "refs/tags/v$version" -- 2>$null
+            if ($tagCommit -and $tagCommit -cne $env:SELECTED) { throw "Tag v$version belongs to another revision." }
+          }
+          $channel = if ($env:OPERATION -eq 'stable') { 'stable' } else { 'preview' }
+          python tools/package.py candidate.vsix --version $version --channel $channel
+          if ($LASTEXITCODE) { throw 'Packaging failed.' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "commit=$env:SELECTED" >> $env:GITHUB_OUTPUT
+      - name: Install desktop VS Code and the official Codex extension
+        shell: pwsh
+        run: |
+          $editor = Join-Path $env:RUNNER_TEMP 'workspace-chats-editor'
+          $zip = "$editor.zip"
+          Invoke-WebRequest 'https://update.code.visualstudio.com/latest/win32-x64-archive/stable' -OutFile $zip
+          Expand-Archive -LiteralPath $zip -DestinationPath $editor
+          $bin = Join-Path $editor 'bin'
+          $bin >> $env:GITHUB_PATH
+          & "$bin/code.cmd" --install-extension openai.chatgpt
+          if ($LASTEXITCODE) { throw 'Could not install the official extension.' }
+      - name: Test the exact VSIX in a disposable workspace
+        shell: pwsh
+        run: ./tests/run-workspace.ps1 -PackagePath ./candidate.vsix
+      - name: Verify publisher migration in a disposable profile
+        shell: pwsh
+        run: ./tests/run-workspace.ps1 -PackagePath ./candidate.vsix -MigrationOnly
+      - uses: actions/upload-artifact@v4
+        with:
+          name: marketplace-vsix
+          path: candidate.vsix
+          if-no-files-found: error
+  publish:
+    needs: build
+    if: vars.MARKETPLACE_PUBLISHING == 'enabled' && inputs.operation != 'check' && (github.event_name != 'push' || vars.MARKETPLACE_AUTO_PREVIEW == 'enabled')
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: marketplace-vsix
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Upload the tested package using Marketplace Trusted Publishing
+        run: npx --yes --package=@vscode/vsce@4.1.1 vsce publish --oidc --packagePath candidate.vsix
+  stable-notes:
+    if: inputs.operation == 'stable'
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Record the stable release and source revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          COMMIT: ${{ needs.build.outputs.commit }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          printf '%s\n' "$NOTES" > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$COMMIT" --title "Workspace Chats $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/v$VERSION" --jq .sha)" = "$COMMIT"
+

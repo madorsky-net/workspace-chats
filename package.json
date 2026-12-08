@@ -2,10 +2,10 @@
   "name": "workspace-chats",
   "displayName": "Workspace Chats",
   "description": "Organize native Codex chats by project in VS Code. Group conversations, see which need a reply, and reopen the original thread in the official Codex editor.",
-  "version": "0.19.13",
+  "version": "0.20.0",
   "icon": "media/ink-cyan.png",
   "license": "MIT",
-  "publisher": "local-workspace-tools",
+  "publisher": "madorsky-net",
   "private": true,
   "engines": { "vscode": "^1.149.0" },
   "categories": ["Other"],
@@ -33,9 +33,15 @@
           "scope": "window",
           "description": "Reopen the focused editor once when a new sidebar chat has a saved title and its first reply has finished. Unsent images can be lost. Turn this off to choose when to refresh."
         },
+        "codexChats.syncWorkspaceGroups": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "description": "Sync workspace groups to native Codex sections unless this workspace has its own section preference."
+        },
         "codexChats.autoTitleEmoji": {
           "type": "boolean",
-          "default": true,
+          "default": false,
           "scope": "resource",
           "description": "Prefix the saved Codex title with one topic emoji when you visit a chat or the sidebar observes new chat activity. Uses local title and preview rules."
         },

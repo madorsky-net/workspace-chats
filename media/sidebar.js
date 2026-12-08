@@ -42,6 +42,13 @@ const searchButton = document.getElementById('search-button');
 const filterPanel = document.getElementById('filter-panel');
 const filterButton = document.getElementById('filters-button');
 const moreTools = document.getElementById('more-tools');
+const setup = document.getElementById('first-use');
+const setupEmoji = document.getElementById('setup-emoji');
+const setupSections = document.getElementById('setup-sections');
+setup.onsubmit = event => {
+  event.preventDefault();
+  api.postMessage({ type: 'saveFirstUse', emoji: setupEmoji.checked, sections: setupSections.checked });
+};
 const sectionDialog = document.getElementById('section-dialog');
 const sectionName = document.getElementById('section-workspace');
 const sectionEnabled = document.getElementById('section-enabled');
@@ -594,6 +601,11 @@ refreshTitleButton.onclick = () => {
 };
 
 window.addEventListener('message', ({ data }) => {
+  if (data.type === 'firstUse') {
+    setup.hidden = !data.show;
+    setupEmoji.checked = data.emoji;
+    setupSections.checked = data.sections;
+  }
   if (data.type === 'startup') {
     document.body.dataset.startup = data.phase;
     document.getElementById('startup-message').textContent = data.message || 'Loading Codex…';
