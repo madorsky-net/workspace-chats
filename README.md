@@ -94,11 +94,13 @@ Removing a group releases its workspace assignments and leaves the native sectio
 
 **Figure: The plus starts a chat in Design reviews and the pencil edits the group name.**
 
-Start a chat with either **+** and send its first message. If Codex has left the name empty, Workspace Chats picks a short task phrase from the opening message and saves it as the Codex thread name. This runs locally during a sidebar refresh, even while Codex is working. **Auto Title Emoji** adds a matching emoji using the chat folder’s rules. Turn it off for plain titles. Chats created in other clients keep their preview until that client supplies a name.
+Start a chat with either **+** and send its first message. The sidebar uses the opening message to give an unnamed chat a short title, even while the first reply is running. It skips web links and conversational lead-ins, looks for the requested action, and can pair it with a subject introduced earlier. If the message contains only a link, the title is **Review shared link**. Naming runs locally and uses no model allowance.
 
-![A chat titled Publish the Atlas extension in the Release planning group](docs/screenshots/v0.19.9/first-message-title.png)
+Workspace Chats saves the result as the Codex thread name. **Auto Title Emoji** adds the folder’s topic emoji. You can edit the saved name with the pencil. A native editor tab may still say **Codex** until its caption refreshes after the first turn.
 
-**Figure: The first message gives the new chat a short saved title and topic emoji while its editor stays open.**
+![Monitor SilverLeaf sensor selected in the Device lab group](docs/screenshots/v0.19.12/chat-titles.png)
+
+**Figure: A message beginning with a product link appears in Device lab as “Monitor SilverLeaf sensor.”**
 
 ![A chat being dragged over a group outlined with a dashed border](docs/screenshots/v0.4.3/drag-feedback.png)
 
