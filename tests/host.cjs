@@ -18,7 +18,7 @@ exports.run = async function () {
   };
   try {
     const official = vscode.extensions.getExtension('openai.chatgpt');
-    const candidate = vscode.extensions.getExtension('local-workspace-tools.workspace-chats');
+    const candidate = vscode.extensions.getExtension('madorsky-net.workspace-chats');
     assert.ok(official && candidate, 'Both packaged extensions are registered');
     assert.equal(path.dirname(candidate.extensionPath).toLowerCase(), path.join(fixture.dir, 'extensions').toLowerCase());
     assert.equal(process.env.CODEX_HOME, fixture.home);

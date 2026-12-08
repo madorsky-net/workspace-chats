@@ -1,26 +1,105 @@
 # Workspace Chats
 
-Workspace Chats organizes your native Codex conversations by project in a VS Code sidebar. Group work in progress, see which chats need a reply, and select a conversation to reopen the original thread in the official Codex editor. Write messages, read replies, and handle approvals there. New chats started from the sidebar are native Codex threads too. The screenshots use invented chats and account data.
+Workspace Chats organizes your native Codex conversations by project in a VS Code sidebar. Group work in progress, see which chats need a reply, and select a conversation to reopen the original thread in the official Codex editor. Write messages, read replies, and handle approvals there. New chats started from the sidebar are native Codex threads too. The screenshots use invented conversations and accounts.
 
-![Workspace Chats with Codex usage and an expanded Archived group](docs/screenshots/v0.19.0/workspace-overview.png)
+![Workspace Chats with Codex usage and an expanded Archived group](docs/screenshots/v0.20.0/workspace-overview.png)
 
-**Figure: The sidebar shows Codex usage, an active project chat and an archived investigation.**
+**Figure: The project sidebar shows account usage, two chats in Design reviews and one archived conversation.**
 
 ## Get started
 
 1. Use desktop VS Code 1.149 or later with the official OpenAI Codex extension (`openai.chatgpt`) installed, enabled and signed in.
-2. From the root of this repository, build the extension with Python 3 and install the resulting VSIX. You can also select the file with **Extensions: Install from VSIX…** in the Command Palette.
-
-   ```sh
-   python tools/package.py workspace-chats.vsix
-   code --install-extension workspace-chats.vsix
-   ```
+2. In **Extensions**, search for `@id:madorsky-net.workspace-chats` and select **Install** on **Workspace Chats** by **madorsky.net**. Preview users can choose **Switch to Pre-Release Version** on the same listing.
 
 3. Open a trusted local folder and select **Workspace Chats** (the hub with three chat bubbles) in the Activity Bar. Click **+** to start a new chat in its own editor tab, or select a saved chat to open it. Selecting the same chat again focuses its existing tab.
 
+The list uses each thread’s recorded starting folder. Multi-root workspaces include each open root. A nested project opened separately, a neighboring project and a separate Git worktree each have their own history. The sidebar needs a local workspace and a local Codex runtime. Remote, WSL and untrusted workspaces are unsupported.
+
+Groups sync to Codex sections by default. Automatic title emojis can also update the saved name of a native thread. Use **… → Codex sections** or **… → Settings** to change these defaults.
+
+Jump to [organizing chats](#open-and-organize-chats), [search and filters](#search-and-filter), [status markers](#read-chat-status), [usage](#account-usage), [model settings](#configure-models), or [data access](#runtime-and-data-access).
+
+## Open and organize chats
+
+When you restart VS Code or reload the window, Workspace Chats waits for the official extension to activate and workspace history to load before opening your last viewed chat. It reuses the existing tab when available. If the active tab changes during startup, Workspace Chats leaves that selection in place. To use VS Code’s usual startup tab selection, turn off **Restore Last Chat On Startup** in Settings.
+
+Switching editor tabs highlights the corresponding chat and expands its group. Opening a chat marks its visible result as read. Background tabs keep their unread indicators. A chat you mark unread stays marked until you revisit it.
+
+![Review sample toolbar selected in the sidebar after restarting VS Code](docs/screenshots/v0.19.8/restored-chat.png)
+
+**Figure: The sidebar highlights the last chat viewed in this workspace after VS Code reopens its editor.**
+
+### Reopen a chat editor
+
+If a tab shows **Codex could not start**, right-click that conversation in **Workspace Chats** and choose **Reopen Chat Editor**. This recreates the editor for the same saved conversation. You can keep the standalone Codex app open. If it still holds the chat lock when the editor loads, you can read the conversation in VS Code and see the **This is open in another app** banner. To continue writing in VS Code, close the chat in the other app and select **Retry**.
+
+VS Code can also restore Codex editors itself. If the sidebar has loaded but an editor still shows this error, open **Output → Codex** and look for `renderer_ready_timeout`. That entry means the native editor missed its startup deadline. A successful connection to the Codex server can appear in the same log.
+
+![The Codex editor reports that it could not start its user interface](docs/screenshots/v0.16.0/codex-startup-error.png)
+
+**Figure: Use Reopen Chat Editor when a chat tab displays this startup error.**
+
+### Organize and rename chats
+
+Open **…** to see the current order beside **Sort chats**. Check **Show archived chats** to include the **Archived** group. To return a conversation to the active list, right-click it in that group and choose **Restore Chat**. Archive and restore update Codex’s own archive. Groups, pins, sorting and archive visibility are saved per workspace.
+
+![More actions with Last updated selected and Show archived chats checked](docs/screenshots/v0.20.0/archive-checkbox.png)
+
+**Figure: The More actions menu shows the current sort order and whether archived chats are visible.**
+
+Select **Create group** (the folder-plus button), enter a name, then drag one or more chats onto the group or **Ungrouped**. Release to move them or press **Escape** to cancel. Removing a group leaves its chats in the workspace.
+
+Hover over a custom group or focus its row. Click the pencil to rename the group in place. Click **+** on the group to open a new native Codex editor assigned to that group. In a multi-root workspace, choose the folder for the chat. The group assignment is saved immediately and the row appears when Codex lists the conversation after its first message. The toolbar **+** starts an ungrouped chat.
+
+Workspace groups sync to native sections in the local Codex app by default. A sidebar group named **Design reviews** in the **Studio** workspace appears in Codex as **Chats | Studio | Design reviews**. Open **… → Codex sections** to change the workspace name, preview it, or pause sync. An empty name uses the folder name, or the workspace name for multi-root windows.
+
+Each group remembers its native section ID. With sync enabled, renaming a group, saving a new workspace name, or moving a chat starts a sync immediately. A name collision adds a numbered suffix such as **(2)**. Renaming a section directly in the standalone app preserves the link and the sidebar’s existing group label. A later rename of that group or its workspace label updates the native section name again.
+
+Moves made in the standalone app appear on the sidebar’s next refresh, about every seven seconds while it is visible. Choose **… → Refresh chats and usage** to check immediately. A chat moved into another linked section appears in that group. A chat moved to an unrelated section appears under **Ungrouped** here. During the first sync, chats already organized in the app keep their native placement.
+
+Removing a group releases its workspace assignments and leaves the native section available for any chats added from elsewhere. A grouped **+** uses the chosen folder’s configured Codex model and reasoning effort, including inherited user defaults.
+
+![Codex sections with a checked Sync workspace groups option and a section name preview](docs/screenshots/v0.19.4/section-checkbox.png)
+
+**Figure: Sync workspace groups uses the same checkbox as the chat filters. The preview shows the linked section name.**
+
+![A custom group row showing the plus and pencil beside its name](docs/screenshots/v0.20.0/group-actions.png)
+
+**Figure: The plus starts a chat in Design reviews and the pencil edits the group name.**
+
+A new chat shows a short sidebar preview until Codex supplies a title. The preview stays local to the list. When a saved title arrives, Workspace Chats can add a topic emoji to it. Older drafts explicitly named **New chat** still support the existing placeholder recovery.
+
+![A synthetic networking conversation with its recovered title and topic emoji](docs/screenshots/v0.20.0/group-titles.png)
+
+**Figure: A grouped chat shows its opening topic and the matching workspace emoji.**
+
+![A chat being dragged over a group outlined with a dashed border](docs/screenshots/v0.20.0/drag-feedback.png)
+
+**Figure: The dashed outline marks the destination group before you drop the selected chat.**
+
+Hover over a chat to rename or archive it, including in search results. With the row focused, use **Tab** to reach the buttons and **Enter** to activate one. Right-click a row or press **Shift+F10** while it has focus for additional actions such as marking a chat unread, copying its ID, pinning it or moving it to another group.
+
+**Pin Chat** keeps the chat above unpinned chats in its current group. Workspace Chats saves pins in this VS Code workspace. The standalone Codex app manages its own pins.
+
+![Right-click menu showing icons for archive, rename, move, pin, read status, copy and reopen](docs/screenshots/v0.19.0/chat-actions.png)
+
+**Figure: Chat actions use the same outline icons as the three-dot toolbar menu. Pin Chat changes to Unpin Chat after selection.**
+
+![Pencil and archive box beside a chat title with the Archive session tooltip visible](docs/screenshots/v0.20.0/hover-actions.png)
+
+**Figure: Hovering over a row reveals the rename and archive shortcuts.**
+
+Click the pencil or right-click the row and choose **Rename Chat** to edit the title in place. Click **✓** or press **Enter** in the field to save the title to the Codex conversation. Click **×** (**Cancel rename**) or press **Escape** to discard the draft. The field keeps your draft while the list refreshes. Group names use the same controls.
+
+![A chat title field with the Save checkmark and the focused Cancel rename cross](docs/screenshots/v0.20.0/inline-rename.png)
+
+**Figure: The checkmark saves the edited title. The cross discards the draft.**
+
+### New chats, startup and tab titles
+
 The toolbar **+** opens a native editor for a specific Codex thread. Once Codex lists the conversation, its **Ungrouped** row shows **Open** and follows the active editor. Selecting that row focuses the same tab. A status or tab filter keeps the newly active conversation visible until you change editors or edit the filters. Text search still applies.
 
-![A selected toolbar chat marked Open alongside two closed chats with the filter active](docs/screenshots/v0.18.6/toolbar-chat.png)
+![The selected chat and a working chat with the open-tab filter active](docs/screenshots/v0.20.0/toolbar-chat.png)
 
 **Figure: The sidebar keeps the active conversation selected when its open state changes.**
 
@@ -48,95 +127,17 @@ Workspace Chats cannot inspect unsent text or images in the native composer. Reo
 
 Codex chooses the resulting caption. If its saved history still reports an earlier name, the reopened tab can show that name while the sidebar already shows the newer title and emoji.
 
-The list uses each thread’s recorded starting folder. Multi-root workspaces include each open root. A nested project opened separately, a neighboring project and a separate Git worktree each have their own history. The sidebar needs a local workspace and a local Codex runtime. Remote, WSL and untrusted workspaces are unsupported.
-
-## Open and organize chats
-
-When you restart VS Code or reload the window, Workspace Chats waits for the official extension to activate and workspace history to load before opening your last viewed chat. It reuses the existing tab when available. If the active tab changes during startup, Workspace Chats leaves that selection in place. To use VS Code’s usual startup tab selection, turn off **Restore Last Chat On Startup** in Settings.
-
-Switching editor tabs highlights the corresponding chat and expands its group. Opening a chat marks its visible result as read. Background tabs keep their unread indicators. A chat you mark unread stays marked until you revisit it.
-
-![Review sample toolbar selected in the sidebar after restarting VS Code](docs/screenshots/v0.19.8/restored-chat.png)
-
-**Figure: The sidebar highlights the last chat viewed in this workspace after VS Code reopens its editor.**
-
-### Reopen a chat editor
-
-If a tab shows **Codex could not start**, right-click that conversation in **Workspace Chats** and choose **Reopen Chat Editor**. This recreates the editor for the same saved conversation. You can keep the standalone Codex app open. If it still holds the chat lock when the editor loads, you can read the conversation in VS Code and see the **This is open in another app** banner. To continue writing in VS Code, close the chat in the other app and select **Retry**.
-
-VS Code can also restore Codex editors itself. If the sidebar has loaded but an editor still shows this error, open **Output → Codex** and look for `renderer_ready_timeout`. That entry means the native editor missed its startup deadline. A successful connection to the Codex server can appear in the same log.
-
-![The Codex editor reports that it could not start its user interface](docs/screenshots/v0.16.0/codex-startup-error.png)
-
-**Figure: Use Reopen Chat Editor when a chat tab displays this startup error.**
-
-### Organize and rename chats
-
-Open **…** to see the current order beside **Sort chats**. Check **Show archived chats** to include the **Archived** group. To return a conversation to the active list, right-click it in that group and choose **Restore Chat**. Archive and restore update Codex’s own archive. Groups, pins, sorting and archive visibility are saved per workspace.
-
-![More actions with Last updated selected and Show archived chats checked](docs/screenshots/v0.13.4/archive-checkbox.png)
-
-**Figure: The More actions menu shows the current sort order and whether archived chats are visible.**
-
-Select **Create group** (the folder-plus button), enter a name, then drag one or more chats onto the group or **Ungrouped**. Release to move them or press **Escape** to cancel. Removing a group leaves its chats in the workspace.
-
-Hover over a custom group or focus its row. Click the pencil to rename the group in place. Click **+** on the group to open a new native Codex editor assigned to that group. In a multi-root workspace, choose the folder for the chat. The group assignment is saved immediately and the row appears when Codex lists the conversation after its first message. The toolbar **+** starts an ungrouped chat.
-
-Workspace groups sync to native sections in the local Codex app by default. A sidebar group named **Design reviews** in the **Studio** workspace appears in Codex as **Chats | Studio | Design reviews**. Open **… → Codex sections** to change the workspace name, preview it, or pause sync. An empty name uses the folder name, or the workspace name for multi-root windows.
-
-Each group remembers its native section ID. With sync enabled, renaming a group, saving a new workspace name, or moving a chat starts a sync immediately. A name collision adds a numbered suffix such as **(2)**. Renaming a section directly in the standalone app preserves the link and the sidebar’s existing group label. A later rename of that group or its workspace label updates the native section name again.
-
-Moves made in the standalone app appear on the sidebar’s next refresh, about every seven seconds while it is visible. Choose **… → Refresh chats and usage** to check immediately. A chat moved into another linked section appears in that group. A chat moved to an unrelated section appears under **Ungrouped** here. During the first sync, chats already organized in the app keep their native placement.
-
-Removing a group releases its workspace assignments and leaves the native section available for any chats added from elsewhere. A grouped **+** uses the chosen folder’s configured Codex model and reasoning effort, including inherited user defaults.
-
-![Codex sections with a checked Sync workspace groups option and a section name preview](docs/screenshots/v0.19.4/section-checkbox.png)
-
-**Figure: Sync workspace groups uses the same checkbox as the chat filters. The preview shows the linked section name.**
-
-![A custom group row showing the plus and pencil beside its name](docs/screenshots/v0.17.0/group-actions.png)
-
-**Figure: The plus starts a chat in Design reviews and the pencil edits the group name.**
-
-A new chat shows a short sidebar preview until Codex supplies a title. The preview stays local to the list. When a saved title arrives, Workspace Chats can add a topic emoji to it. Older drafts explicitly named **New chat** still support the existing placeholder recovery.
-
-![A synthetic networking conversation with its recovered title and topic emoji](docs/screenshots/v0.18.3/group-titles.png)
-
-**Figure: A grouped chat shows its opening topic and the matching workspace emoji.**
-
-![A chat being dragged over a group outlined with a dashed border](docs/screenshots/v0.4.3/drag-feedback.png)
-
-**Figure: The dashed outline marks the destination group before you drop the selected chat.**
-
-Hover over a chat to rename or archive it, including in search results. With the row focused, use **Tab** to reach the buttons and **Enter** to activate one. Right-click a row or press **Shift+F10** while it has focus for additional actions such as marking a chat unread, copying its ID, pinning it or moving it to another group.
-
-**Pin Chat** keeps the chat above unpinned chats in its current group. Workspace Chats saves pins in this VS Code workspace. The standalone Codex app manages its own pins.
-
-![Right-click menu showing icons for archive, rename, move, pin, read status, copy and reopen](docs/screenshots/v0.19.0/chat-actions.png)
-
-**Figure: Chat actions use the same outline icons as the three-dot toolbar menu. Pin Chat changes to Unpin Chat after selection.**
-
-![Pencil and archive box beside a chat title with the Archive session tooltip visible](docs/screenshots/v0.10.0/hover-actions.png)
-
-**Figure: Hovering over a row reveals the rename and archive shortcuts.**
-
-Click the pencil or right-click the row and choose **Rename Chat** to edit the title in place. Click **✓** or press **Enter** in the field to save the title to the Codex conversation. Click **×** (**Cancel rename**) or press **Escape** to discard the draft. The field keeps your draft while the list refreshes. Group names use the same controls.
-
-![A chat title field with the Save checkmark and the focused Cancel rename cross](docs/screenshots/v0.18.5/inline-rename.png)
-
-**Figure: The checkmark saves the edited title. The cross discards the draft.**
-
 ## Search and filter
 
 Select the magnifying glass or run **Workspace Chats: Find Chat in This Workspace**. Type part of a title to search across groups, including collapsed ones. Select a result or press **Enter** to open the first match. **Escape** clears the search and restores the groups. In a narrow sidebar, **Create group** moves into **…** while search is open.
 
-![Inline search field with two matching titles highlighted below it](docs/screenshots/v0.12.3/sidebar-search.png)
+![Inline search for view with three matching titles](docs/screenshots/v0.20.0/sidebar-search.png)
 
 **Figure: Typing in the toolbar narrows the list and highlights the matching text in each title.**
 
 Select the funnel to filter by status and by open or closed tabs. **Active** includes chats that are working or need input, including chats whose tab is closed here. A completed chat can still have an open tab. Selecting multiple statuses includes any of them. A tab filter narrows that set further. Counts update with your search and filters. **Clear filters** keeps the search text.
 
-![Filter panel with Active checked, one working chat and one chat waiting for input](docs/screenshots/v0.13.4/active-filter.png)
+![Filter panel with Active checked, one working chat and one chat waiting for input](docs/screenshots/v0.20.0/active-filter.png)
 
 **Figure: Active shows two chats here. One is working and one needs input. The tab counts show one open and one closed.**
 
@@ -154,11 +155,11 @@ If VS Code still holds the chat after its editor closes, **Waiting to archive** 
 
 After a timeout the chat remains in history, and you can retry **Archive**. Use the Codex client that holds the conversation to archive it directly. If the holder is VS Code, you can also finish any running chats, run **Developer: Reload Window** there, then retry **Archive** in Workspace Chats.
 
-![An archived chat marked Closed below another conversation marked Open](docs/screenshots/v0.18.4/archive-open.png)
+![An archived chat marked Closed below another conversation marked Open](docs/screenshots/v0.20.0/archive-open.png)
 
-**Figure: Archiving the toolbar conversation closes its editor while the release notes stay open.**
+**Figure: Review old design is closed in Archived while Review navigation has an open editor.**
 
-![A locked synthetic chat showing the rename action beside its padlock](docs/screenshots/v0.18.1/locked-chat.png)
+![A locked synthetic chat showing the rename action beside its padlock](docs/screenshots/v0.20.0/locked-chat.png)
 
 **Figure: A locked chat keeps its rename pencil while another process holds the write lock.**
 
@@ -184,7 +185,7 @@ Each window runs its own Codex backend. A permission prompt in another backend c
 
 ## Account usage
 
-![Expanded usage above the toolbar with a weekly limit and a View details link](docs/screenshots/v0.18.2/top-usage.png)
+![Expanded usage above the toolbar with a weekly limit and a View details link](docs/screenshots/v0.20.0/top-usage.png)
 
 **Figure: A small gap separates View details from the toolbar when usage is at the top.**
 
@@ -200,7 +201,7 @@ If the usage check fails, the footer shows **Usage unavailable** and clears the 
 
 Daily totals, the daily peak and **Lifetime tokens (all workspaces)** use compact units such as **10.5K** and **1.2B**. Hover for exact counts. Lifetime tokens come from the account’s all-time Codex activity summary. The allowance bar uses the percentage reported for the current window. **Use one reset…** asks for confirmation when Codex reports a banked reset. **Open usage online** opens the [account usage overview](https://chatgpt.com/settings/usage?tab=overview).
 
-![Usage details showing daily token bars, lifetime tokens, the daily peak and a banked reset](docs/screenshots/v0.12.4/account-lifetime.png)
+![Usage details showing daily token bars, lifetime tokens, the daily peak and a banked reset](docs/screenshots/v0.20.0/account-lifetime.png)
 
 **Figure: Usage details pairs current-cycle daily activity with account-wide totals and available reset credits.**
 
@@ -208,7 +209,7 @@ Daily totals, the daily peak and **Lifetime tokens (all workspaces)** use compac
 
 Choose **… → Model configuration** to set the default model and reasoning effort. Under **Models shown in chat**, check the models you want in the native Codex editor picker. Keep at least one checked. The default model selector uses this same shortlist.
 
-![Default model and effort above a model checklist with two entries selected](docs/screenshots/v0.13.0/model-configuration.png)
+![Default model and effort above a model checklist with two entries selected](docs/screenshots/v0.20.0/model-configuration.png)
 
 **Figure: Two checked models form the editor shortlist, with the default model and reasoning effort selected above.**
 
@@ -232,7 +233,7 @@ Open **… → Settings** to see this extension’s VS Code settings. Turn off *
 
 Rules match words in the title and short opening preview locally. Earlier lines win ties. **Otherwise** is an optional fallback. Without it, unmatched titles keep their names. Rename a chat with an approved emoji to override the automatic choice. If you remove a prefix from the rules, a subsequent visit or new activity can replace it. **Reset Setting** restores the inherited rules.
 
-![Workspace Settings open to three custom emoji rules](docs/screenshots/v0.11.0/workspace-emoji.png)
+![Workspace Settings open to three custom emoji rules](docs/screenshots/v0.20.0/workspace-emoji.png)
 
 **Figure: Workspace rules give one project its own topic emojis while other projects inherit the user defaults.**
 
@@ -244,11 +245,27 @@ Workspace Chats uses VS Code’s webview and editor APIs, Node built-ins and the
 
 The extension requests thread lists and turn metadata, account information, usage and model settings. It also sends requested changes such as archive, restore and confirmed reset redemption. Read state and title changes can be automatic as described above. Read-only queries against the local Codex indexes retrieve activity and token counts for listed threads. Workspace storage holds organizer preferences and IDs. A model shortlist is written under `$CODEX_HOME/codex-chats-catalogs/`. The history index and editor routes can change between runtime versions. See the [OpenAI Codex app-server protocol](https://developers.openai.com/codex/app-server/) and [VS Code Tree View API](https://code.visualstudio.com/api/extension-guides/tree-view).
 
+## Local builds and existing installations
+
+To install a development build from the repository root, use Python 3 and the VS Code CLI. You can also choose **Extensions: Install from VSIX…** in the Command Palette.
+
+```sh
+python tools/package.py workspace-chats.vsix
+code --install-extension workspace-chats.vsix
+```
+
+If you used `local-workspace-tools.workspace-chats`, the new publisher ID gives the organizer its own workspace storage. Native Codex conversations stay in Codex. To retain your organizer, close VS Code and run the commands below from the source checkout before opening the new build. The first command previews affected workspaces. The second copies missing organizer and last-viewed-chat entries and preserves existing destination values. For a portable or custom user-data directory, supply its own `User/workspaceStorage` path. Disable the old extension when switching so only one sidebar registers the commands.
+
+```powershell
+python tools/migrate_local_install.py "$env:APPDATA/Code/User/workspaceStorage"
+python tools/migrate_local_install.py "$env:APPDATA/Code/User/workspaceStorage" --apply
+```
+
 ## Contributing
 
-Report bugs with your VS Code and OpenAI Codex extension versions, steps to reproduce, and what you expected to see. Use invented titles, accounts and workspace names in examples and screenshots.
+Use the extension’s Marketplace **Q & A** tab for support. Report bugs with your VS Code and OpenAI Codex extension versions, steps to reproduce, and what you expected to see. Use invented titles, accounts and workspace names in examples and screenshots.
 
-Branch from `main`. When fixing a bug, add a check that reproduces it through the same action a user takes. Describe the change and the checks you ran in the pull request. For a visible change, include a screenshot of the packaged extension with a disposable workspace. Give the image descriptive alt text and a bold **Figure:** caption. See the [contributor instructions](https://github.com/madorsky-net/workspace-chats/blob/main/AGENTS.md) for the screenshot workflow.
+Branch from `main`. When fixing a bug, add a check that reproduces it through the same action a user takes. Describe the change and the checks you ran in the pull request. For a visible change, include a screenshot of the packaged extension with a disposable workspace. Give the image descriptive alt text and a bold **Figure:** caption. The repository’s AGENTS.md describes the screenshot workflow.
 
 ### Running the tests
 

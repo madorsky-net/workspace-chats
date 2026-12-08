@@ -1,7 +1,8 @@
 param(
     [string]$Node = 'node',
     [string]$Python = 'python',
-    [string]$OutputDirectory = [IO.Path]::GetTempPath()
+    [string]$OutputDirectory = [IO.Path]::GetTempPath(),
+    [string]$PackagePath
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
@@ -19,8 +20,12 @@ Push-Location $repo
 try {
     & $Node --test tests/unit.cjs tests/writer.cjs
     if ($LASTEXITCODE) { throw 'Unit or writer-lock checks failed.' }
-    & $Python tools/package.py $vsix
-    if ($LASTEXITCODE) { throw 'Packaging failed.' }
+    if ($PackagePath) {
+        $vsix = (Resolve-Path -LiteralPath $PackagePath).Path
+    } else {
+        & $Python tools/package.py $vsix
+        if ($LASTEXITCODE) { throw 'Packaging failed.' }
+    }
     $fixture = & $Node tests/fixture.cjs $run $official
     if ($LASTEXITCODE) { throw 'Could not create the test workspace.' }
     Write-Host "Disposable workspace and test receipt: $fixture"

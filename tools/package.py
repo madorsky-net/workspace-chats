@@ -1,15 +1,24 @@
 """Build and verify a deterministic, allowlisted local VSIX with the standard library."""
+import argparse
 import hashlib
 import json
 from pathlib import Path
 import re
-import sys
 from xml.sax.saxutils import escape
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 root = Path(__file__).resolve().parents[1]
 package = json.loads((root / "package.json").read_text(encoding="utf-8"))
-output = Path(sys.argv[1]).resolve()
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("output", type=Path)
+parser.add_argument("--channel", choices=("preview", "stable"))
+parser.add_argument("--version")
+args = parser.parse_args()
+if args.version:
+    if not re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", args.version):
+        parser.error("version must have three numeric components")
+    package["version"] = args.version
+output = args.output.resolve()
 output.parent.mkdir(parents=True, exist_ok=True)
 identity = package["name"]
 publisher = package["publisher"]
@@ -20,10 +29,19 @@ runtime = ["package.json", "README.md", "LICENSE.txt", "media/chats.svg", "src/a
            "src/sidebar.js", "src/titleEmoji.js", "src/modelCatalog.js", "media/sidebar.css", "media/sidebar.js"]
 runtime.extend([icon, "src/sections.js"])
 readme = (root / "README.md").read_text(encoding="utf-8")
+image_assets = []
+gallery = f"https://{publisher}.gallery.vsassets.io/_apis/public/gallery/publisher/{publisher}/extension/{identity}/{version}/asset"
 for image in dict.fromkeys(re.findall(r"!\[[^\]]*\]\(([^)]+)\)", readme)):
     if not re.fullmatch(r"docs/screenshots/v\d+\.\d+\.\d+/[\w-]+\.png", image):
         raise ValueError(f"README screenshot must be a local versioned PNG: {image}")
     runtime.append(image)
+    if args.channel:
+        asset_type = "WorkspaceChats.Screenshots." + Path(image).stem
+        image_assets.append(f'<Asset Type="{asset_type}" Path="extension/{image}" Addressable="true" />')
+        readme = readme.replace(f"]({image})", f"]({gallery}/{asset_type})")
+if args.channel:
+    readme = readme.replace("](LICENSE.txt)", f"]({gallery}/Microsoft.VisualStudio.Services.Content.License)")
+preview_property = '<Property Id="Microsoft.VisualStudio.Code.PreRelease" Value="true" />' if args.channel == "preview" else ""
 manifest = f"""<?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
   <Metadata>
@@ -34,6 +52,7 @@ manifest = f"""<?xml version="1.0" encoding="utf-8"?>
     <Description xml:space="preserve">{escape(package['description'])}</Description>
     <Categories>Other</Categories>
     <Properties>
+      {preview_property}
       <Property Id="Microsoft.VisualStudio.Code.Engine" Value="{package['engines']['vscode']}" />
       <Property Id="Microsoft.VisualStudio.Code.ExtensionKind" Value="ui" />
       <Property Id="Microsoft.VisualStudio.Code.ExtensionDependencies" Value="openai.chatgpt" />
@@ -42,6 +61,7 @@ manifest = f"""<?xml version="1.0" encoding="utf-8"?>
   <Installation><InstallationTarget Id="Microsoft.VisualStudio.Code" /></Installation>
   <Dependencies />
   <Assets>
+    {chr(10).join(image_assets)}
     <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true" />
     <Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/{icon}" Addressable="true" />
     <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true" />
@@ -57,6 +77,9 @@ content_types = ('<?xml version="1.0" encoding="utf-8"?>\n'
                  + "</Types>\n")
 entries = {"[Content_Types].xml": content_types.encode(), "extension.vsixmanifest": manifest.encode()}
 entries.update({"extension/" + p: (root / p).read_bytes() for p in runtime})
+if args.channel or args.version:
+    entries["extension/package.json"] = (json.dumps(package, ensure_ascii=False, indent=2) + "\n").encode()
+    entries["extension/README.md"] = readme.encode()
 with ZipFile(output, "w") as archive:
     for name, data in entries.items():
         entry = ZipInfo(name, (2020, 1, 1, 0, 0, 0))
