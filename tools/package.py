@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 from xml.sax.saxutils import escape
+from xml.etree import ElementTree
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 root = Path(__file__).resolve().parents[1]
@@ -42,6 +43,7 @@ for image in dict.fromkeys(re.findall(r"!\[[^\]]*\]\(([^)]+)\)", readme)):
 if args.channel:
     readme = readme.replace("](LICENSE.txt)", f"]({gallery}/Microsoft.VisualStudio.Services.Content.License)")
 preview_property = '<Property Id="Microsoft.VisualStudio.Code.PreRelease" Value="true" />' if args.channel == "preview" else ""
+gallery_flags = "<GalleryFlags>Public</GalleryFlags>" if args.channel else ""
 manifest = f"""<?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
   <Metadata>
@@ -51,6 +53,7 @@ manifest = f"""<?xml version="1.0" encoding="utf-8"?>
     <License>extension/LICENSE.txt</License>
     <Description xml:space="preserve">{escape(package['description'])}</Description>
     <Categories>Other</Categories>
+    {gallery_flags}
     <Properties>
       {preview_property}
       <Property Id="Microsoft.VisualStudio.Code.Engine" Value="{package['engines']['vscode']}" />
@@ -91,4 +94,7 @@ with ZipFile(output) as archive:
     assert archive.testzip() is None
     assert archive.namelist() == list(entries)
     assert all(archive.read(name) == data for name, data in entries.items())
+    if args.channel:
+        metadata = ElementTree.fromstring(archive.read("extension.vsixmanifest"))
+        assert metadata.findtext("{*}Metadata/{*}GalleryFlags") == "Public"
 print(f"{output.name}  {output.stat().st_size} bytes  SHA-256 {hashlib.sha256(output.read_bytes()).hexdigest()}")
