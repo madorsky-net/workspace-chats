@@ -427,6 +427,28 @@ test('canceling a pending local archive leaves the chat unarchived and never add
   } finally { vs.window = original; }
 });
 
+test('the title prompt waits for completion, offers once, and never reopens after dismissal or a new turn', async () => {
+  const original = vs.window;
+  try {
+    for (const accept of [false, true]) {
+      const chat = { ...row(), savedName: '🧪 Review sample tests', observation: { status: 'inProgress', turnId: 'first' } };
+      const tab = { label: 'Codex', group: { viewColumn: 1 }, input: { viewType: 'chatgpt.conversationEditor',
+        uri: { scheme: 'openai-codex', authority: 'route', path: '/local/' + chat.id } } };
+      let prompts = 0;
+      vs.window = {
+        tabGroups: { activeTabGroup: { activeTab: tab }, close: () => assert.fail('Unexpected editor close') },
+        showInformationMessage: async (_, action) => { prompts++; return accept ? action : undefined; },
+      };
+      const m = Object.assign(Object.create(Sidebar.prototype), { rows: new Map([[chat.id, chat]]), offeredTitles: new Set(),
+        newTitleTabs: new Set([chat.id]), archiveJobs: new Map(), naming: new Map(), member: async () => chat,
+        activity: { get: () => new Map([[chat.id, { status: 'inProgress', turnId: 'second' }]]) } });
+      await m.offerTabTitle(); assert.equal(prompts, 0);
+      chat.observation.status = 'completed';
+      await m.offerTabTitle(); await m.offerTabTitle(); assert.equal(prompts, 1);
+    }
+  } finally { vs.window = original; }
+});
+
 test('usage details show remaining allowance, daily activity, pacing, and eligible reset credits', () => {
   const { detailsHtml, availableReset, dashboard } = require('../src/usageDetails');
   const now = Date.UTC(2026, 11, 7);

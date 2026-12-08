@@ -28,7 +28,13 @@ The toolbar **+** opens a native editor for a specific Codex thread. Once Codex 
 
 **Figure: The sidebar keeps the active conversation selected when its open state changes.**
 
-The official Codex extension sets the VS Code tab caption when it opens the editor. A tab opened before a title exists can still say **Codex** after the sidebar shows the saved title. To refresh the caption after a turn finishes, right-click the chat and choose **Reopen Chat Editor**. Finish or copy any unsent draft first.
+The official Codex extension reads the tab title when it opens the editor. If the active tab still has its initial caption after the turn finishes, Codex Chats offers **Refresh tab title**. Copy any unsent draft before selecting it. The action reopens the same conversation in its editor group. Dismiss the prompt to keep typing. You can also right-click the chat later and choose **Reopen Chat Editor**.
+
+![Notification offering to refresh a synthetic conversation’s tab title](docs/screenshots/v0.18.8/refresh-title.png)
+
+**Figure: Refresh tab title asks the native editor to read the conversation title again.**
+
+Codex chooses the resulting caption. If its saved history still reports an earlier name, the reopened tab can show that name while the sidebar already shows the newer title and emoji.
 
 The list uses each thread’s recorded starting folder. Multi-root workspaces include each open root. A nested project opened separately, a neighboring project and a separate Git worktree each have their own history. The sidebar needs a local workspace and a local Codex runtime. Remote, WSL and untrusted workspaces are unsupported.
 
