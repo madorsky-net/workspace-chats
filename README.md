@@ -170,6 +170,12 @@ Each window runs its own Codex backend. A permission prompt in another backend c
 
 The collapsible **Codex usage** section shows the percentage used and time until reset for each limit Codex reports, including five-hour and weekly limits. In Settings, **Workspace Chats › Usage Position** places it above or below the chat list. Chats refresh about every seven seconds while the list is visible. Usage refreshes about every 90 seconds and responds to limit updates. Choose **… → Refresh chats and usage** for an immediate check.
 
+If the usage check fails, the footer shows **Usage unavailable** and clears the account email. Refresh after signing back in to see current account details.
+
+![Codex usage footer showing Usage unavailable and the generic Codex label](docs/screenshots/v0.19.1/usage-unavailable.png)
+
+**Figure: The footer identifies the provider while account usage is unavailable.**
+
 **View details** shows reset times, pacing guidance and account-wide token activity. Daily rows cover the current weekly cycle through today, up to seven dates. With only a five-hour limit, they cover the dates touched by that window. Without a reset schedule, they cover the last seven dates. A dash means no reported count. Zero means a reported zero. Whole-day totals can span both sides of a mid-day reset.
 
 Daily totals, the daily peak and **Lifetime tokens (all workspaces)** use compact units such as **10.5K** and **1.2B**. Hover for exact counts. Lifetime tokens come from the account’s all-time Codex activity summary. The allowance bar uses the percentage reported for the current window. **Use one reset…** asks for confirmation when Codex reports a banked reset. **Open usage online** opens the [account usage overview](https://chatgpt.com/settings/usage?tab=overview).
