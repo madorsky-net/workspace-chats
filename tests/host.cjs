@@ -114,6 +114,9 @@ exports.run = async function () {
     pass('Usage footer shows one or two real progress bars and leaves the chat tree free of usage text');
     pass('The unread reply icon has a plain-language tooltip and the status key is available');
     const tabs = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => t.input?.viewType === 'chatgpt.conversationEditor');
+    // The native writer used by the lock test can reindex the fixture. Publish a
+    // saved title through Codex before checking annotation of an existing name.
+    await sidebar.backend().rename(fixture.ids[0], 'PAS - Review SSO configuration');
     await command('open', { id: fixture.ids[0] });
     const savedReceipt = async (id) => (await sidebar.backend().list(fixture.folders.slice(0, 1), false, id))[0].receipt;
     await wait(async () => !(await savedReceipt(fixture.ids[0])).firstUnread, 'Opening the selected chat should acknowledge its saved result');
@@ -122,12 +125,12 @@ exports.run = async function () {
     try {
       assert.equal(setting.get('autoTitleEmoji'), true, 'Installed extension registers the default title setting');
       const records = await independent.list([fixture.folders[0]]);
-      assert.equal(records.find((r) => r.id === fixture.ids[0]).savedName, '🔒️ PAS - Investigate SSO');
+      assert.equal(records.find((r) => r.id === fixture.ids[0]).savedName, '🔒️ PAS - Review SSO configuration');
       assert.equal(records.find((r) => r.id === fixture.ids[1]).title, 'Investigate a load balancer spike');
       await setting.update('titleEmojiRules', '🛡️ Security and access\n🛠️ Otherwise', vscode.ConfigurationTarget.Global);
       await command('open', { id: fixture.ids[0] });
       const changed = await independent.list([fixture.folders[0]]);
-      assert.equal(changed.find((r) => r.id === fixture.ids[0]).savedName, '🛡️ PAS - Investigate SSO');
+      assert.equal(changed.find((r) => r.id === fixture.ids[0]).savedName, '🛡️ PAS - Review SSO configuration');
       assert.equal(changed.find((r) => r.id === fixture.ids[1]).title, 'Investigate a load balancer spike');
       pass('Editing multiline user rules replaced the saved emoji on revisit, verified by a second Codex reader');
       const scoped = vscode.workspace.getConfiguration('codexChats', vscode.workspace.workspaceFolders[0].uri);
@@ -136,13 +139,13 @@ exports.run = async function () {
       await scoped.update('autoTitleEmoji', false, workspace);
       await scoped.update('titleEmojiRules', '🔑 Security and access', workspace);
       await command('open', { id: fixture.ids[0] });
-      assert.equal(await savedTitle(), '🛡️ PAS - Investigate SSO');
+      assert.equal(await savedTitle(), '🛡️ PAS - Review SSO configuration');
       await scoped.update('autoTitleEmoji', undefined, workspace);
       await command('open', { id: fixture.ids[0] });
-      assert.equal(await savedTitle(), '🔑 PAS - Investigate SSO');
+      assert.equal(await savedTitle(), '🔑 PAS - Review SSO configuration');
       await scoped.update('titleEmojiRules', undefined, workspace);
       await command('open', { id: fixture.ids[0] });
-      assert.equal(await savedTitle(), '🛡️ PAS - Investigate SSO');
+      assert.equal(await savedTitle(), '🛡️ PAS - Review SSO configuration');
       await setting.update('titleEmojiRules', undefined, vscode.ConfigurationTarget.Global);
       pass('Workspace rules and opt-out override User settings and removing the overrides restores inheritance');
     } finally { independent.close(); }
@@ -324,6 +327,13 @@ exports.run = async function () {
     assert.ok(first && second && first !== second);
     const opened = tabs().find(t => t.input.uri.path === route(second));
     assert.ok(opened && !opened.isPreview && tabs().some(t => t.input.uri.path === route(first)));
+    const opening = 'Review the synthetic toolbar example and explain the configuration changes needed for the demo project.';
+    const previewDb = new DatabaseSync(path.join(fixture.home, 'state_5.sqlite'));
+    try { previewDb.prepare('UPDATE threads SET has_user_event=1, preview=? WHERE id=?').run(opening, second); }
+    finally { previewDb.close(); }
+    await command('refresh');
+    await wait(() => sidebar.rows.get(second)?.title.endsWith('…'), 'Show the unnamed toolbar chat with a compact preview');
+    assert.ok(!(await client.list([fixture.folders[0]], false, second))[0].savedName);
     const title = 'Review the demo toolbar';
     await client.rename(second, title);
     // Seed the same history visibility flag Codex records after the first message.

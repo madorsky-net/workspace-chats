@@ -88,7 +88,7 @@ Removing a group releases its workspace assignments and leaves the native sectio
 
 **Figure: The plus starts a chat in Design reviews and the pencil edits the group name.**
 
-A grouped draft leaves its title empty so Codex can name it after the first message. If Codex leaves a completed grouped chat unnamed, the sidebar uses a short excerpt from its opening message. Older grouped drafts still named **New chat**, including emoji-prefixed variants, recover their titles from that preview on refresh. Workspace emoji rules apply when a title becomes available.
+A new chat shows a short sidebar preview until Codex supplies a title. The preview stays local to the list. When a saved title arrives, Workspace Chats can add a topic emoji to it. Older drafts explicitly named **New chat** still support the existing placeholder recovery.
 
 ![A synthetic networking conversation with its recovered title and topic emoji](docs/screenshots/v0.18.3/group-titles.png)
 
@@ -206,7 +206,11 @@ Click **Save**, then run **Developer: Reload Window**. The shortlist is a snapsh
 
 **Auto Title Emoji** is on by default. Visiting a saved chat or opening it from the sidebar can add one topic emoji to its saved Codex name. The visible sidebar also watches for new chats and turns in the workspace. The existing title and personal prefixes are preserved. Other clients reading that local thread can retrieve the saved name. The Codex desktop app controls how its search results display titles.
 
-Open Settings and search for `codexChats.titleEmojiRules`. Choose **User** for a default list, **Workspace** for a project, or a folder in a multi-root workspace. Each override replaces the inherited list. **Auto Title Emoji** can also be turned off at any of these scopes.
+Open **… → Settings** to see this extension’s VS Code settings. Turn off **Auto Title Emoji** to stop adding prefixes. Existing saved titles keep their emojis. Choose **User** for a default, **Workspace** for a project, or a folder in a multi-root workspace. **Title Emoji Rules** accepts a different list at each scope.
+
+![Sidebar menu with the Settings shortcut](docs/screenshots/v0.19.5/extension-settings.png)
+
+**Figure: Settings opens VS Code filtered to Workspace Chats.**
 
 ```text
 🧪 Tests, QA and coverage
