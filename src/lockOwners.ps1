@@ -50,9 +50,11 @@ function Get-WriterOwner($holder, $hostPid) {
     if (!$holder) { return }
     $process = Get-CimInstance Win32_Process -Filter "ProcessId=$holder" -Property Name,ProcessId,ParentProcessId,CreationDate
     $leaf = $process
+    if (!$leaf) { return }
+    $startedAt = ([DateTimeOffset]$leaf.CreationDate).ToUnixTimeSeconds()
     $recognized = $false
     while ($process) {
-        if ($process.ProcessId -eq $hostPid) { return @{ pid = $holder; name = $leaf.Name; local = $true } }
+        if ($process.ProcessId -eq $hostPid) { return @{ pid = $holder; name = $leaf.Name; local = $true; startedAt = $startedAt } }
         # The official extension spawns its server in the extension host. An
         # editor host, terminal or desktop app above a different writer identifies
         # another client. Don't infer ownership from an inaccessible ancestry.
@@ -63,7 +65,7 @@ function Get-WriterOwner($holder, $hostPid) {
         if (!$parent -or $parent.CreationDate -gt $process.CreationDate -or $parent.ProcessId -eq $process.ProcessId) { break }
         $process = $parent
     }
-    if ($recognized) { return @{ pid = $holder; name = $leaf.Name } }
+    if ($recognized) { return @{ pid = $holder; name = $leaf.Name; startedAt = $startedAt } }
 }
 
 while ($null -ne ($line = [Console]::ReadLine())) {

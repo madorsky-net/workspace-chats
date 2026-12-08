@@ -90,10 +90,12 @@ exports.run = async function () {
     sidebar.applyUsage({ rateLimits: { primary: { windowDurationMins: 300, usedPercent: 14 }, secondary: { windowDurationMins: 10080, usedPercent: 31 } } });
     assert.equal((footer().html.match(/<progress /g) || []).length, 2);
     const setting = vscode.workspace.getConfiguration('codexChats');
-    await setting.update('usagePosition', 'top', vscode.ConfigurationTarget.Global);
-    await wait(() => footer().top, 'Usage should precede the chat list');
+    assert.equal(setting.inspect('usagePosition').globalValue, undefined);
+    assert.equal(footer().top, true, 'Usage should precede the chat list in a fresh profile');
     await setting.update('usagePosition', 'bottom', vscode.ConfigurationTarget.Global);
     await wait(() => !footer().top, 'Usage should follow the chat list');
+    await setting.update('usagePosition', undefined, vscode.ConfigurationTarget.Global);
+    await wait(() => footer().top, 'Resetting the setting should return usage to the top');
     assert.equal(candidate.packageJSON.displayName, 'Workspace Chats');
     assert.match(sidebar.sessions.view.webview.html, /<summary>Codex usage<\/summary>/);
     const rowCommand = (name, id) => sidebar.sessions.handleAction({ type: 'rowCommand', command: name, id });
@@ -424,19 +426,24 @@ exports.run = async function () {
     if (process.platform === 'win32') {
       const held = fixture.ids[1];
       const releaseLocal = await require('./local-writer.cjs').resumeFixtureThread(sidebar.backend().executable, fixture, held);
+      const offer = sidebar.offerNativeArchive;
+      const offered = [];
+      sidebar.offerNativeArchive = async row => { offered.push(row.id); };
       try {
         await command('open', { id: held });
         await wait(() => sidebar.openIds.has(held), 'The idle chat must have an open editor before archiving');
-        await assert.rejects(sidebar.archive({ id: held }, true), /Archive timed out/);
+        await sidebar.archive({ id: held }, true);
         assert.equal(sidebar.activity.writer(held), 'present');
         assert.equal(sidebar.openIds.has(held), false);
         assert.equal(sidebar.archiveJobs.has(held), false);
+        await sidebar.archive({ id: held }, true);
+        assert.deepEqual(offered, [held, held]);
         assert.ok((await sidebar.backend().list([fixture.folders[0]], false, held))[0]);
-      } finally { await releaseLocal(); }
+      } finally { sidebar.offerNativeArchive = offer; await releaseLocal(); }
       await sidebar.archive({ id: held }, true);
       assert.ok((await sidebar.backend().list([fixture.folders[0]], true, held))[0]);
       await sidebar.archive({ id: held }, false);
-      pass('A writer under the VS Code host retained the chat after tab close; the wait expired and a fresh archive succeeded after release');
+      pass('A retained VS Code writer offered its native editor for open and already-closed chats; archive succeeded after release');
     }
     // Keep the real first turn running until the packaged sidebar persists its name.
     // Only the inference endpoint is simulated. The thread, writer and editor are real.

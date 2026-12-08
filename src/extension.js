@@ -9,7 +9,7 @@ const { SidebarView } = require('./sidebar');
 const { availableReset, dailyAllowance } = require('./usageDetails');
 const { prefixedTitle, placeholderTitle } = require('./titleEmoji');
 const { topicTitle } = require('./topicTitle');
-const { Activity } = require('./activity');
+const { Activity, reconcileWriter } = require('./activity');
 const { validId, pathKey, plain, displayState, usageRows, sortOptions } = require('./catalog');
 const { editorType, ChatTree, openEditor, activeChat, tabChatId, openChatIds, sessionUri } = require('./views');
 const { loadMarkers, showStatusKey } = require('./markers');
@@ -450,11 +450,22 @@ class Sidebar {
     if (epoch !== this.epoch || showArchive !== this.preferences.archived) return;
     const rows = new Map();
     const listed = [...active, ...archived];
+    const inspect = new Set(this.openIds);
+    for (const row of active) {
+      if (this.rows.get(row.id)?.externalWriter || observations.get(row.id)?.owner === 'present') inspect.add(row.id);
+    }
+    const writers = await this.activity.writerOwners(active, inspect);
+    if (epoch !== this.epoch || showArchive !== this.preferences.archived) return;
     const totals = this.activity.tokenTotals(listed);
     for (const row of listed) {
-      row.externalWriter = this.rows.get(row.id)?.externalWriter;
+      const writer = writers[row.id];
+      const previousOwner = this.rows.get(row.id)?.externalWriter;
+      if (writer && !writer.local) row.externalWriter = writer;
+      else if (!writer && previousOwner && !this.openIds.has(row.id) && this.activity.writer(row.id) === 'present') {
+        row.externalWriter = previousOwner;
+      }
       row.tokens = totals.get(row.id);
-      row.observation = observations.get(row.id);
+      row.observation = reconcileWriter(observations.get(row.id), writer);
       row.display = displayState(row, row.observation, this.preferences.seen[row.id]);
       rows.set(row.id, row);
     }
@@ -485,20 +496,6 @@ class Sidebar {
     this.chatNotice = active.length || showArchive || this.preferences.groups.length ? undefined : 'No Codex chats in this workspace yet.';
     this.tree.event.fire();
     void this.recordActive();
-    const inspect = new Set(this.openIds);
-    for (const row of active) if (row.externalWriter) inspect.add(row.id);
-    const writers = await this.activity.externalWriters(active, inspect);
-    if (epoch !== this.epoch || rows !== this.rows) return;
-    let locksChanged = false;
-    for (const row of active) {
-      if (!inspect.has(row.id)) continue;
-      const owner = writers[row.id] || (!this.openIds.has(row.id) && this.activity.writer(row.id) === 'present' && row.externalWriter) || undefined;
-      if (!!owner !== !!row.externalWriter || owner?.pid !== row.externalWriter?.pid || owner?.name !== row.externalWriter?.name) {
-        row.externalWriter = owner;
-        locksChanged = true;
-      }
-    }
-    if (locksChanged) this.tree.event.fire();
     this.updateTabTitleOffer();
     await this.syncGroups();
   }
@@ -894,6 +891,13 @@ class Sidebar {
     try { return await job; } finally { jobs.delete(node?.id); }
   }
 
+  async offerNativeArchive(row) {
+    const epoch = this.epoch, action = 'Open in Codex editor';
+    const choice = await vscode.window.showWarningMessage('The Codex extension in this VS Code window still holds “' +
+      row.title + '” after its tab closed. Open the chat and choose Archive chat in Codex.', action);
+    if (choice === action && epoch === this.epoch) await this.open(row);
+  }
+
   async changeArchived(node, archived) {
     const epoch = this.epoch;
     const row = await this.member(node?.id, !archived);
@@ -915,7 +919,7 @@ class Sidebar {
     if (epoch !== this.epoch) return;
     const tabs = vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(tab => tabChatId(tab) === row.id);
     if (owner && !owner.local || !tabs.length && !owner && this.activity.writer(row.id) === 'present') reportLock(owner);
-    const activity = this.activity.get([row]).get(row.id);
+    const activity = reconcileWriter(this.activity.get([row]).get(row.id), owner);
     if (row.status === 'active' || activity?.status === 'inProgress' && activity.owner !== 'gone') {
       throw new Error('Finish or stop this chat in its Codex tab before archiving it.');
     }
@@ -926,6 +930,11 @@ class Sidebar {
       try { await this.backend().setArchived(row.id, true); return true; }
       catch (error) { if (error.code !== -32600) throw error; return false; }
     };
+    if (!tabs.length && owner?.local) {
+      if (await attempt()) return this.reloadAfterChange();
+      if (!stillClosed()) return;
+      return this.offerNativeArchive(row);
+    }
     if (this.activity.writer(row.id) === 'present' || !await attempt()) {
       const done = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, cancellable: true,
         title: 'Workspace Chats: Waiting to archive “' + row.title + '”' }, async (progress, token) => {
@@ -951,12 +960,20 @@ class Sidebar {
             }
             await new Promise(resolve => setTimeout(resolve, Math.min(1000, Math.max(0, deadline - Date.now()))));
           }
+          if (pending() && owner?.local) {
+            const latestOwner = await queryOwner();
+            if (!pending()) return false;
+            if (latestOwner && !latestOwner.local) reportLock(latestOwner);
+            if (await attempt()) return true;
+            if (pending() && latestOwner?.local) return 'held';
+          }
           if (pending()) throw new Error('Archive timed out for “' + row.title +
             '”. Archive it in the Codex client that last used it. If that was VS Code, finish any running chats, reload that window, then retry Archive.');
           return false;
         } finally { listener.dispose(); }
       });
-      if (!done) return;
+      if (done === 'held' && stillClosed()) return this.offerNativeArchive(row);
+      if (done !== true) return;
     }
     await this.reloadAfterChange();
   }
