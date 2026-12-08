@@ -125,6 +125,11 @@ exports.run = async function () {
     try {
       assert.equal(setting.get('autoTitleEmoji'), true, 'Installed extension registers the default title setting');
       const records = await independent.list([fixture.folders[0]]);
+      const sampleTurn = await independent.lastTurn(fixture.ids[0]);
+      assert.ok(sampleTurn?.turnId);
+      assert.equal(await independent.isOnlyCompletedTurn(fixture.ids[0], sampleTurn.turnId), true);
+      assert.equal(await independent.isOnlyCompletedTurn(fixture.ids[0], randomUUID()), false);
+      pass('Packaged automatic refresh guard verified a single completed fixture turn through the real Codex server');
       assert.equal(records.find((r) => r.id === fixture.ids[0]).savedName, '🔒️ PAS - Review SSO configuration');
       assert.equal(records.find((r) => r.id === fixture.ids[1]).title, 'Investigate a load balancer spike');
       await setting.update('titleEmojiRules', '🛡️ Security and access\n🛠️ Otherwise', vscode.ConfigurationTarget.Global);
@@ -353,6 +358,21 @@ exports.run = async function () {
       assert.ok(!tabEvents.some(t => t.input?.uri?.path === route(second)));
     } finally { observer.dispose(); }
     pass('Two toolbar chats have permanent thread IDs; naming and selecting the active ungrouped chat reused its original editor');
+    const sampleId = fixture.ids[0];
+    await command('open', { id: sampleId });
+    await wait(() => vscode.window.tabGroups.activeTabGroup.activeTab?.input?.uri?.path === route(sampleId), 'Focus the completed sample');
+    const caption = 'Check the sample build';
+    await client.rename(sampleId, caption);
+    await command('refresh');
+    // Use the existing completed fixture to exercise the same native reopen as a newly titled chat.
+    sidebar.newTitleTabs.add(sampleId);
+    const target = sidebar.titleRefreshTarget();
+    assert.equal(target?.title, caption);
+    await sidebar.refreshTabTitle(target);
+    await wait(() => tabs().some(t => t.input.uri.path === route(sampleId) && t.label === caption),
+      'The native editor should display the new saved title after reopening');
+    assert.equal(tabs().filter(t => t.input.uri.path === route(sampleId)).length, 1);
+    pass('The packaged extension reopened the completed fixture in a single native editor showing the updated saved caption');
     report.passed = true;
     save();
   } catch (e) {

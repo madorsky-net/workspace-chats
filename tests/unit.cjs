@@ -19,7 +19,7 @@ const input = (id = ids[0], cwd = project) => ({ id, cwd, name: 'Session', updat
   status: { type: 'notLoaded' } });
 const root = new Set([pathKey(project)]);
 const row = () => workspaceChat(input(), { revision: '1', firstUnread: null }, root, false);
-const vs = { window: {}, workspace: {}, env: {} };
+const vs = { window: {}, workspace: { getConfiguration: () => ({ get: () => false }) }, env: {} };
 const resolver = Module._load;
 let Sidebar, workspaceScope, treeNodes, openChatIds, markerImages;
 try {
@@ -515,6 +515,46 @@ test('the title prompt waits for completion, offers once, and never reopens afte
       assert.equal(m.titleRefreshTarget(), undefined);
     }
   } finally { vs.window = original; }
+});
+
+test('automatic caption refresh checks the saved title, focused editor and first completed turn again before reopening once', async () => {
+  const original = { window: vs.window, workspace: vs.workspace, commands: vs.commands, Uri: vs.Uri };
+  const chat = { ...row(), savedName: undefined, previewTitle: 'First message', observation: { status: 'completed', turnId: 'first' } };
+  const tab = { label: 'Codex', group: { viewColumn: 2 }, input: { viewType: 'chatgpt.conversationEditor',
+    uri: { scheme: 'openai-codex', authority: 'route', path: '/local/' + chat.id } } };
+  const activeTabGroup = { activeTab: tab };
+  let closes = 0, opens = 0, onlyTurn = false, switchAway = false;
+  try {
+    vs.workspace = { getConfiguration: () => ({ get: () => true }) };
+    vs.window = { state: { focused: true }, tabGroups: { all: [], activeTabGroup, close: async (editor) => {
+      assert.equal(editor, tab); closes++; return true;
+    } }, showInformationMessage: () => { throw Error('Unexpected notification'); } };
+    vs.Uri = { from: (uri) => uri };
+    vs.commands = { executeCommand: async (command, uri, type, options) => {
+      assert.equal(command, 'vscode.openWith'); assert.equal(uri.path, tab.input.uri.path);
+      assert.equal(type, tab.input.viewType); assert.equal(options.viewColumn, 2); opens++;
+    } };
+    const m = Object.assign(Object.create(Sidebar.prototype), { rows: new Map([[chat.id, chat]]), offeredTitles: new Set(),
+      newTitleTabs: new Set([chat.id]), archiveJobs: new Map(), naming: new Map(), member: async () => chat,
+      activity: { get: () => new Map([[chat.id, chat.observation]]) },
+      backend: () => ({ isOnlyCompletedTurn: async () => {
+        if (switchAway) activeTabGroup.activeTab = undefined;
+        return onlyTurn;
+      } }) });
+    await m.offerTabTitle();
+    chat.savedName = 'Review sample tests';
+    await m.offerTabTitle();
+    onlyTurn = true;
+    vs.window.state.focused = false; await m.offerTabTitle();
+    vs.window.state.focused = true; switchAway = true; await m.offerTabTitle();
+    activeTabGroup.activeTab = tab; switchAway = false;
+    chat.observation.status = 'inProgress'; await m.offerTabTitle();
+    chat.observation.status = 'completed';
+    assert.equal(closes, 0);
+    await Promise.all([m.offerTabTitle(), m.offerTabTitle()]);
+    await m.offerTabTitle();
+    assert.equal(closes, 1); assert.equal(opens, 1);
+  } finally { Object.assign(vs, original); }
 });
 
 test('usage details show remaining allowance, daily activity, pacing, and eligible reset credits', () => {

@@ -2,7 +2,7 @@
   "name": "workspace-chats",
   "displayName": "Workspace Chats",
   "description": "Organize native Codex chats by project in VS Code. Group conversations, see which need a reply, and reopen the original thread in the official Codex editor.",
-  "version": "0.19.5",
+  "version": "0.19.6",
   "icon": "media/ink-cyan.png",
   "license": "MIT",
   "publisher": "local-workspace-tools",
@@ -26,6 +26,12 @@
           "default": true,
           "scope": "window",
           "description": "Open the last saved Codex chat you viewed in this workspace when VS Code starts or reloads."
+        },
+        "codexChats.autoRefreshTabTitle": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "description": "Reopen the focused editor once when a new sidebar chat has a saved title and its first reply has finished. Unsent images can be lost. Turn this off to choose when to refresh."
         },
         "codexChats.autoTitleEmoji": {
           "type": "boolean",
