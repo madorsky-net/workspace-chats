@@ -178,7 +178,7 @@ class Codex extends EventEmitter {
     return this.request('thread/name/set', { threadId, name });
   }
 
-  static async createGroupDraft(extensionRoot, version, cwd) {
+  static async createDraft(extensionRoot, version, cwd) {
     const client = new Codex(extensionRoot, version);
     const stopped = new Promise((resolve) => client.child.once('close', resolve));
     try {

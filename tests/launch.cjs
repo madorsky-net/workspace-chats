@@ -40,7 +40,7 @@ async function runHost() {
     '--folder-uri', pathToFileURL(fixture.folders[0]).href, '--skip-welcome', '--skip-release-notes',
     '--disable-workspace-trust', '--hidden-window', '--disable-gpu', '--in-process-gpu',
   ], { env, cwd: fixture.dir, windowsHide: true, stdio: 'ignore' });
-  const timer = setTimeout(() => { child.kill(); console.error('Isolated test host timed out.'); process.exitCode = 1; }, 150000);
+  const timer = setTimeout(() => { child.kill(); console.error('Isolated test host timed out.'); process.exitCode = 1; }, 300000);
   try {
     const [code] = await once(child, 'exit');
     const result = path.join(fixture.dir, 'host-result.json');

@@ -174,7 +174,7 @@ class SidebarView {
     if (message.type === 'closeDetails') return this.model.closeDetails();
     if (message.type === 'refreshDetails' && this.model.details && !this.model.detailsBusy) return this.model.loadDetails();
     if (message.type === 'redeemReset') return this.model.redeemReset();
-    if (message.type === 'newGroupChat') return this.model.newGroupChat(message.id);
+    if (message.type === 'newGroupChat' && typeof message.id === 'string') return this.model.newChat(message.id);
     if (message.type === 'saveRename' || message.type === 'saveGroupRename') {
       const web = this.view?.webview;
       let error;

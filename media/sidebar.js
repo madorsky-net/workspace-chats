@@ -80,6 +80,7 @@ const collapsed = new Set(saved.groups || []);
 const selected = new Set(saved.selected || []);
 let focusId = saved.focusId;
 let lastEditorChat;
+let revealEditorChat;
 let anchor;
 let gesture;
 let suppressClick = false;
@@ -130,7 +131,7 @@ function renderList() {
     if (active && statusOK && tabOK) counts.set('active', counts.get('active') + 1);
     if (status && activeOK && tabOK) counts.set(status, counts.get(status) + 1);
     if (activeOK && statusOK) counts.set(tab, counts.get(tab) + 1);
-    if (!activeOK || !statusOK || !tabOK) { row.remove(); continue; }
+    if ((!activeOK || !statusOK || !tabOK) && row.dataset.id !== revealEditorChat) { row.remove(); continue; }
     results.push(row);
     if (pattern) highlight(label, pattern);
   }
@@ -153,6 +154,7 @@ function renderList() {
 }
 
 function updateCriteria() {
+  revealEditorChat = undefined;
   if (editingTitle && !editingTitle.saving) finishRename(false);
   cancelMove();
   tree.scrollTop = 0;
@@ -593,8 +595,9 @@ function updateChats(data) {
     const scroll = tree.childElementCount ? tree.scrollTop : saved.scroll || 0;
     listHtml = data.html;
     tree.setAttribute('aria-label', data.title);
-    renderList();
     const followEditor = data.activeChatId !== lastEditorChat;
+    if (followEditor) revealEditorChat = data.activeChatId;
+    renderList();
     let activeRow;
     if (followEditor) {
       lastEditorChat = data.activeChatId;
