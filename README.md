@@ -120,6 +120,12 @@ On Windows, a small gray padlock after a chat’s title means another process ho
 
 Archiving an idle chat closes its editor tabs in this VS Code window, then moves the chat to **Archived**. Other tabs stay open. A padlock hides **Archive Chat** from the row and its right-click menu. After the other app releases the chat, refresh to make Archive available again.
 
+If VS Code still holds the chat after its editor closes, **Waiting to archive** keeps the request pending in this window. Archiving continues automatically when Codex releases it. Choose **Cancel** or reopen the conversation to stop waiting. Closing or reloading the window also ends a pending request.
+
+![Cancellable Waiting to archive notification for a demo conversation](docs/screenshots/v0.18.7/archive-wait.png)
+
+**Figure: Codex Chats waits for the local writer to release the conversation. Cancel leaves the chat in the workspace.**
+
 ![An archived chat marked Closed below another conversation marked Open](docs/screenshots/v0.18.4/archive-open.png)
 
 **Figure: Archiving the toolbar conversation closes its editor while the release notes stay open.**

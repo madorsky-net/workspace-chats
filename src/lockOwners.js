@@ -8,8 +8,12 @@ const readline = require('node:readline');
 // refreshes, and stop it when there are no open locked chats to inspect.
 class LockOwners {
   async query(directory, ids) {
-    if (!ids.length) { this.close(); return {}; }
-    if (this.pending || Date.now() < (this.retryAt || 0)) return {};
+    if (!ids.length) { if (!this.pending) this.close(); return {}; }
+    if (this.pending) {
+      await this.response;
+      return this.query(directory, ids);
+    }
+    if (Date.now() < (this.retryAt || 0)) return {};
     if (!this.child) {
       const exe = path.join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe');
       const child = spawn(exe, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'RemoteSigned',
@@ -30,7 +34,7 @@ class LockOwners {
         try { this.pending(JSON.parse(line)); } catch { failed(); }
       });
     }
-    return new Promise(resolve => {
+    this.response = new Promise(resolve => {
       const timer = setTimeout(() => {
         this.retryAt = Date.now() + 60000;
         this.close();
@@ -42,6 +46,7 @@ class LockOwners {
       };
       this.child.stdin.write(JSON.stringify({ directory, ids, hostPid: process.pid }) + '\n');
     });
+    return this.response;
   }
 
   close() {
