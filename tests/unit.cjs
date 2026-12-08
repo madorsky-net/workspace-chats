@@ -60,6 +60,24 @@ test('a failed Codex usage refresh clears the previous account from the footer',
   assert.doesNotMatch(sidebar.footer, /previous@example/);
 });
 
+test('an open usage report picks up new daily totals during the normal allowance poll', async () => {
+  let calls = 0;
+  const check = { limits: {}, checked: 1 };
+  const activity = { dailyUsageBuckets: [{ startDate: '2026-12-08', tokens: 100 }] };
+  const sidebar = Object.assign(Object.create(Sidebar.prototype), {
+    details: check, epoch: 1, context: { globalState: { get() {}, async update() {} } },
+    backend: () => ({ usage: async () => ({accountId:'sample'}), accountLabel: async () => undefined,
+      tokenUsage: async () => { calls++; return activity; } }),
+    renderUsage() {}, sessions: { renderDetails() {} },
+  });
+  await sidebar.refreshUsage(true);
+  assert.equal(check.activity, activity);
+  assert.ok(check.checked > 1);
+  sidebar.details = undefined;
+  await sidebar.refreshUsage(true);
+  assert.equal(calls, 1);
+});
+
 test('last viewed chat survives file tabs and ignores stale membership results', async () => {
   const state = new Map();
   const sidebar = Object.assign(Object.create(Sidebar.prototype), {
@@ -655,13 +673,32 @@ test('usage dates follow the current cycle through today and preserve unreported
   assert.deepEqual(dates(week), [3,4,5,6,7].map((n) => '2026-12-0' + n));
   assert.match(week, /Mon, Dec 7/);
   assert.match(week, /value="0" aria-label="Tokens on 2026-12-04"/);
-  assert.match(week, /No count reported/);
+  assert.match(week, /Pending/);
+  assert.match(week, /No report/);
+  assert.match(week, /Latest reported day: Sun, Dec 6/);
+  assert.match(week, /Mon, Dec 7 · today/);
   assert.doesNotMatch(week, /99,999/);
   assert.equal(dates(chart(local(3, 21), weekly(reset))).length, 1);
   assert.equal(dates(chart(local(10, 19), weekly(reset))).length, 7);
   assert.equal(dates(chart(local(10, 21), weekly(local(17, 20)))).length, 1);
   assert.equal(dates(chart(local(7, 1), five(local(7, 3)))).length, 2);
   assert.match(chart(local(7, 15), weekly(local(6, 20))), /last 7 days/);
+});
+
+test('intraday allowance starts again on account, window or local date changes', () => {
+  const { dailyAllowance, detailsHtml } = require('../src/usageDetails');
+  const now = +new Date(2026, 11, 8, 12), reset = now + 2 * 86400000;
+  const limits = { accountId: 'fixture', rateLimits: { secondary: { windowDurationMins: 10080, resetsAt: reset / 1000, usedPercent: 46 } } };
+  const rows = usageRows(limits);
+  const baseline = dailyAllowance(null, limits, rows, now);
+  rows[0].percent += 4;
+  assert.equal(dailyAllowance(baseline, limits, rows, now + 90000), baseline);
+  limits.rateLimits.secondary.usedPercent = 50;
+  assert.match(detailsHtml({ limits, baseline, checked: now }, now + 90000), /4 percentage points used/);
+  for (const other of [{account:'other'}, {reset:reset+1000}, {at:now-86400000}, {percent:80}]) {
+    assert.equal(dailyAllowance({...baseline,...other}, limits, rows, now).percent, 50);
+  }
+  assert.equal(dailyAllowance(baseline, {}, rows, now), undefined);
 });
 
 test('daily tokens abbreviate K, M and B and retain exact hover and progress values', () => {

@@ -27,10 +27,20 @@ function calendarDay(ms) {
   return Date.UTC(local.getFullYear(), local.getMonth(), local.getDate());
 }
 
+// A baseline belongs to one account, local date and allowance window.
+function dailyAllowance(previous, limits, rows, now) {
+  if (!limits?.accountId) return;
+  const row = rows.find(r => r.label === 'Weekly limit') || rows.find(r => r.resetAt > now);
+  if (!row || !(row.resetAt > now)) return;
+  if (previous?.account === limits.accountId && previous.label === row.label && previous.reset === row.resetAt &&
+      calendarDay(previous.at) === calendarDay(now) && previous.percent <= row.percent) return previous;
+  return { account: limits.accountId, label: row.label, reset: row.resetAt, at: now, percent: row.percent };
+}
+
 function activityHtml(activity, rows, now) {
   const total = activity?.summary?.lifetimeTokens;
   const peak = activity?.summary?.peakDailyTokens;
-  const facts = [[total, 'Lifetime tokens (all workspaces)'], [peak, 'Peak tokens in a day']].filter(([n]) => Number.isFinite(n));
+  const facts = [[total, 'Lifetime tokens (all workspaces)'], [peak, 'Highest reported daily total']].filter(([n]) => Number.isFinite(n));
   const buckets = activity?.dailyUsageBuckets;
   if (!Array.isArray(buckets) && !facts.length) return '<p>Token activity is unavailable for this account.</p>';
   const today = calendarDay(now);
@@ -54,25 +64,32 @@ function activityHtml(activity, rows, now) {
     days.push({ key, label: dayLabel.format(t), count: tokens.get(key) });
   }
   const max = Math.max(1, ...days.map((d) => d.count ?? 0));
+  const lastKey = [...tokens.keys()].filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k) && Date.parse(k) <= today).sort().pop();
+  const freshness = lastKey ? 'Latest reported day: ' + esc(dayLabel.format(Date.parse(lastKey))) + '.' : 'No daily totals available yet.';
   const chart = Array.isArray(buckets) ? '<p>' + heading + '</p><div class="activity-days">' + days.map(({ key, label, count }) =>
-    '<div class="activity-day"><time datetime="' + key + '">' + esc(label) + '</time>' +
-    (count === undefined ? '<span class="empty-day" aria-hidden="true"></span><span aria-label="Unreported">—</span>' :
+    '<div class="activity-day"><time datetime="' + key + '">' + esc(label) + (key === days.at(-1).key ? ' · today' : '') + '</time>' +
+    (count === undefined ? '<span class="empty-day" aria-hidden="true"></span><span>' + (lastKey && key < lastKey ? 'No report' : 'Pending') + '</span>' :
       '<progress max="' + max + '" value="' + count + '" aria-label="Tokens on ' + key + '" aria-valuetext="' + number.format(count) +
       ' tokens"></progress><span title="' + number.format(count) + ' tokens">' + compactTokens.format(count) + '</span>') +
-    '</div>').join('') + '</div>' + (days.some((d) => d.count === undefined) ? '<p>— No count reported</p>' : '') : '';
+    '</div>').join('') + '</div><p>' + freshness + (days.some(d => d.count === undefined) ? ' Missing days have no account token total yet.' : '') + '</p>' :
+    '<p>Daily token totals are unavailable for this account.</p>';
   return chart +
-    facts.map(([n, label]) => '<div class="usage-fact"><span>' + label + '</span><b title="' + number.format(n) + ' tokens">' + compactTokens.format(n) + '</b></div>').join('');
+    facts.map(([n, label]) => '<div class="usage-fact"><span>' + label + '</span><b title="' + number.format(n) + ' tokens">' + compactTokens.format(n) + '</b></div>').join('') +
+    (facts.length ? '<p>Both figures cover the account’s recorded Codex history. Codex supplies no subscription start date with these totals.</p>' : '');
 }
 
-function detailsHtml({ limits, activity, checked, loading, notice, busy }, now = Date.now()) {
+function detailsHtml({ limits, activity, baseline, checked, loading, notice, busy }, now = Date.now()) {
   if (loading) return '<p role="status">Checking account usage…</p>';
   const rows = usageRows(limits);
   const windows = rows.map((r) => {
     const reset = r.resetAt ? '<p>' + (r.resetAt > now ? 'Resets ' + esc(resetCountdown(r.resetAt, now)) : 'Reset due') +
       ' · ' + esc(date(r.resetAt)) + '</p>' : '';
+    const tracking = baseline && baseline === dailyAllowance(baseline, limits, rows, now) && baseline.label === r.label ?
+      '<p>Today since ' + esc(new Date(baseline.at).toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'})) +
+      ' · ' + number.format(r.percent - baseline.percent) + ' percentage points used</p>' : '';
     return '<div class="usage-window"><div class="usage-fact"><b>' + esc(r.label) + '</b><strong>' +
       number.format(r.percent) + '% used</strong></div><progress max="100" value="' + r.percent +
-      '" aria-label="' + esc(r.label) + ' used"></progress>' + reset + '</div>';
+      '" aria-label="' + esc(r.label) + ' used"></progress>' + reset + tracking + '</div>';
   }).join('');
   const tightest = rows.filter((r) => r.resetAt > now).sort((a, b) => b.percent - a.percent)[0];
   let tip = '';
@@ -95,4 +112,4 @@ function detailsHtml({ limits, activity, checked, loading, notice, busy }, now =
     '<p class="checked">Checked ' + esc(new Date(checked).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })) + '</p>';
 }
 
-module.exports = { dashboard, availableReset, detailsHtml };
+module.exports = { dashboard, availableReset, dailyAllowance, detailsHtml };
