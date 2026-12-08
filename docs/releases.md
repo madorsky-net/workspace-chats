@@ -17,7 +17,7 @@ Run manual operations from `main`. Leaving the SHA blank selects main as it stoo
 1. In the Marketplace publisher dashboard for `madorsky-net`, add a Trusted Publishing policy for GitHub owner `madorsky-net`, repository `workspace-chats`, workflow `marketplace.yml` and an empty environment field. For a private repository, run the first publisher token exchange within 48 hours.
 2. When ready to go public, set the GitHub Actions repository variable `MARKETPLACE_PUBLISHING` to `enabled` and run the chosen release. Until then, merges build and test the candidate. Leave the variable unset for package-only preparation.
 3. To send a preview on every merge, also set `MARKETPLACE_AUTO_PREVIEW=enabled`. Manual preview and stable releases only require the publishing variable.
-4. Check the public listing, images and selected channel in a signed-out session. The repository can remain private. The Marketplace package supplies its own versioned public screenshot assets.
+4. Check the public listing and selected channel in a signed-out session. From the published revision, run `python tools/verify_listing_images.py <marketplace-version>` once the overview shows that version. It fetches the rendered image links anonymously and compares every PNG with its source. The repository can remain private.
 
 For the first release, include the [legacy organizer migration](../README.md#local-builds-and-existing-installations) in the notes. Select a commit that already contains the new publisher ID, channel-aware packaging and package-path test runner.
 

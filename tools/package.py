@@ -31,7 +31,7 @@ runtime = ["package.json", "README.md", "LICENSE.txt", "media/chats.svg", "src/a
 runtime.extend([icon, "src/sections.js", "src/topicTitle.js", "src/startupRecovery.js"])
 readme = (root / "README.md").read_text(encoding="utf-8")
 image_assets = []
-gallery = f"https://{publisher}.gallery.vsassets.io/_apis/public/gallery/publisher/{publisher}/extension/{identity}/{version}/asset"
+gallery = f"https://{publisher}.gallery.vsassets.io/_apis/public/gallery/publisher/{publisher}/extension/{identity}/{version}/assetbyname"
 for image in dict.fromkeys(re.findall(r"!\[[^\]]*\]\(([^)]+)\)", readme)):
     if not re.fullmatch(r"docs/screenshots/v\d+\.\d+\.\d+/[\w-]+\.png", image):
         raise ValueError(f"README screenshot must be a local versioned PNG: {image}")
