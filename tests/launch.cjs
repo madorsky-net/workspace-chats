@@ -22,8 +22,8 @@ async function run() {
     if (process.platform === 'win32') {
       process.env.CODEX_HOME = fixture.home;
       const { executableAt } = require('../src/rpc');
-      release = await require('./local-writer.cjs').resumeFixtureThread(executableAt(fixture.official), fixture, fixture.ids[0]);
-      env.WORKSPACE_CHATS_TEST_EXTERNAL_WRITER = fixture.ids[0];
+      release = await require('./local-writer.cjs').resumeFixtureThread(executableAt(fixture.official), fixture, fixture.ids[1]);
+      env.WORKSPACE_CHATS_TEST_EXTERNAL_WRITER = fixture.ids[1];
       watcher = setInterval(() => {
         if (fs.existsSync(path.join(fixture.dir, 'release-writer'))) {
           clearInterval(watcher);

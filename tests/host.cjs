@@ -47,7 +47,7 @@ exports.run = async function () {
     pass('Real folder-scoped history omitted the neighboring project');
     const held = process.env.WORKSPACE_CHATS_TEST_EXTERNAL_WRITER;
     if (held) {
-      assert.equal(held, fixture.ids[0]);
+      assert.equal(held, fixture.ids[1]);
       assert.equal(sidebar.openIds.has(held), false);
       assert.equal(sidebar.rows.get(held).externalWriter, undefined);
       assert.equal(sidebar.activity.writer(held), 'present');
@@ -114,8 +114,18 @@ exports.run = async function () {
     pass('Usage footer shows one or two real progress bars and leaves the chat tree free of usage text');
     pass('The unread reply icon has a plain-language tooltip and the status key is available');
     const tabs = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => t.input?.viewType === 'chatgpt.conversationEditor');
-    // The native writer used by the lock test can reindex the fixture. Publish a
-    // saved title through Codex before checking annotation of an existing name.
+    // A recent Codex runtime imports our synthetic JSONL files into paginated history
+    // asynchronously. Its import writes the seed name, so finish it before testing title edits.
+    const historyFile = path.join(fixture.home, 'thread_history_1.sqlite');
+    if (fs.existsSync(historyFile)) {
+      const history = new DatabaseSync(historyFile, { readOnly: true });
+      try {
+        const projected = history.prepare('SELECT 1 FROM thread_history_projection_state WHERE thread_id=?');
+        const until = Date.now() + 90000;
+        while (!projected.get(fixture.ids[0]) && Date.now() < until) await pause(250);
+        assert.ok(projected.get(fixture.ids[0]), 'Codex imported the fixture before editing its title');
+      } finally { history.close(); }
+    }
     assert.equal(setting.get('autoTitleEmoji'), false);
     assert.equal(sidebar.sectionsEnabled(), false);
     await sidebar.backend().rename(fixture.ids[0], 'PAS - Review SSO configuration');
@@ -178,6 +188,25 @@ exports.run = async function () {
     await wait(() => vscode.window.tabGroups.activeTabGroup.activeTab?.input?.uri?.path === route(fixture.ids[0]), 'Existing chat should regain focus');
     assert.equal(tabs().filter((t) => t.input.uri.path === route(fixture.ids[0])).length, 1);
     assert.ok(tabs().some((t) => t.input.uri.path === route(fixture.ids[1]) && !t.isPreview));
+    const restoredTabs = tabs().filter(t => [route(fixture.ids[0]), route(fixture.ids[1])].includes(t.input.uri.path));
+    assert.equal(restoredTabs.length, 2);
+    const reopened = new Set();
+    const replaced = vscode.window.tabGroups.onDidChangeTabs(e => {
+      for (const t of e.closed) if (restoredTabs.includes(t)) reopened.add(t.input.uri.path);
+    });
+    const startupSettings = vscode.workspace.getConfiguration('codexChats');
+    try {
+      await startupSettings.update('reopenRestoredChatsOnStartup', 'always', vscode.ConfigurationTarget.Workspace);
+      await sidebar.startEditors(restoredTabs);
+      await wait(() => reopened.size === 2 && restoredTabs.every(t => !tabs().includes(t)) &&
+        [0, 1].every(i => tabs().some(t => t.input.uri.path === route(fixture.ids[i]))),
+        'Both the active and background saved tabs should have new editor instances');
+      assert.equal(vscode.window.tabGroups.activeTabGroup.activeTab?.input.uri.path, route(fixture.ids[0]));
+      pass('Startup recovery recreated two saved native editors and kept the selected chat active');
+    } finally {
+      replaced.dispose();
+      await startupSettings.update('reopenRestoredChatsOnStartup', undefined, vscode.ConfigurationTarget.Workspace);
+    }
     const before = tabs().length;
     await command('open', { id: fixture.ids[2] });
     await command('archive', { id: fixture.ids[2] });

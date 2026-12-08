@@ -36,6 +36,12 @@ Switching editor tabs highlights the corresponding chat and expands its group. O
 
 If a tab shows **Codex could not start**, right-click that conversation in **Workspace Chats** and choose **Reopen Chat Editor**. This recreates the editor for the same saved conversation. You can keep the standalone Codex app open. If it still holds the chat lock when the editor loads, you can read the conversation in VS Code and see the **This is open in another app** banner. To continue writing in VS Code, close the chat in the other app and select **Retry**.
 
+To recover several tabs automatically, set **Workspace Chats → Reopen Restored Chats On Startup** to `onTimeout` in VS Code Settings. For the first two minutes after the extension host starts, Workspace Chats checks this window’s local Codex log for a panel renderer timeout. One timeout triggers a single recovery pass after workspace history loads. Choose `always` to run the same pass on every startup, including when the native log is unavailable. Background chats reopen in their original editor groups. This runs once and includes healthy editors because the native timeout does not identify the failed chat. It skips new drafts, pinned editor tabs, dirty editors, and chats with a running turn or pending input. Copy unsent attachments before reloading. Leave the setting off to recover individual editors as needed.
+
+![VS Code Settings showing startup editor recovery set to onTimeout](docs/screenshots/v0.20.2/recovery-settings.png)
+
+**Figure: Select onTimeout to recreate restored chat editors after a startup timeout.**
+
 VS Code can also restore Codex editors itself. If the sidebar has loaded but an editor still shows this error, open **Output → Codex** and look for `renderer_ready_timeout`. That entry means the native editor missed its startup deadline. A successful connection to the Codex server can appear in the same log.
 
 ![The Codex editor reports that it could not start its user interface](docs/screenshots/v0.16.0/codex-startup-error.png)

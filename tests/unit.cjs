@@ -756,3 +756,21 @@ test('reset redemption requires confirmation and rechecks the same account and c
     assert.ok(validId(calls[0][1])); assert.equal(notice, 'Reset applied.');
   } finally { vs.window.showWarningMessage = old; }
 });
+
+test('startup recovery matches native panel timeouts only within the current startup window', async t => {
+  const { startupPanelTimeout } = require('../src/startupRecovery');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'editor-recovery-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'Codex.log');
+  const end = Date.now(), start = end - 10000;
+  const event = (time, role) => {
+    const date = new Date(time);
+    const local = new Date(time - date.getTimezoneOffset() * 60000).toISOString().slice(0, 23).replace('T', ' ');
+    return local + ' [error] [CodexWebviewProvider] Webview renderer did not become ready reason=renderer_ready_timeout role=' + role + '\n';
+  };
+  fs.writeFileSync(file, event(start - 1, 'panel') + event(start + 1, 'sidebar') + event(end + 1, 'panel'));
+  assert.equal(await startupPanelTimeout(file, start, () => true, end), false);
+  fs.appendFileSync(file, event(start + 1, 'panel'));
+  assert.equal(await startupPanelTimeout(file, start, () => true, end), true);
+  assert.equal(await startupPanelTimeout(file, start, () => false, end), false);
+});
