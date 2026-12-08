@@ -56,7 +56,9 @@ Hover over a custom group or focus its row. Click the pencil to rename the group
 
 Workspace groups sync to native sections in the local Codex app by default. A sidebar group named **Design reviews** in the **Studio** workspace appears in Codex as **Chats | Studio | Design reviews**. Open **… → Codex sections** to change the workspace name, preview it, or pause sync. An empty name uses the folder name, or the workspace name for multi-root windows.
 
-Each group remembers its native section ID. Renaming a group or changing the workspace name updates that section. If the proposed name already exists, Codex Chats creates a separate section with a numbered suffix. Moving a chat in the app updates its sidebar group on refresh. A chat moved to an unrelated section appears under **Ungrouped** here. During the first sync, chats already organized in the app keep their native placement.
+Each group remembers its native section ID. With sync enabled, renaming a group, saving a new workspace name, or moving a chat starts a sync immediately. A name collision adds a numbered suffix such as **(2)**. Renaming a section directly in the standalone app preserves the link and the sidebar’s existing group label. A later rename of that group or its workspace label updates the native section name again.
+
+Moves made in the standalone app appear on the sidebar’s next refresh, about every seven seconds while it is visible. Choose **… → Refresh chats and usage** to check immediately. A chat moved into another linked section appears in that group. A chat moved to an unrelated section appears under **Ungrouped** here. During the first sync, chats already organized in the app keep their native placement.
 
 Removing a group releases its workspace assignments and leaves the native section available for any chats added from elsewhere. A grouped **+** uses the chosen folder’s configured Codex model and reasoning effort, including inherited user defaults.
 
@@ -106,9 +108,13 @@ Select the funnel to filter by status and by open or closed tabs. **Active** inc
 
 ## Read chat status
 
-On Windows, a small gray padlock after an open chat’s title means another process holds its write lock. Hover over the padlock for the executable name and process ID. Closing the chat in the other app releases it when that app lets go of the lock. The sidebar updates on refresh. If Windows cannot confirm an external owner, the sidebar omits the badge.
+On Windows, a small gray padlock after a chat’s title means another process holds its write lock. Hover over the padlock for the executable name and process ID when available. An unopened chat can appear without a padlock. Choosing **Archive** checks its lock even if you have never opened it in this window. If another process holds it, the sidebar marks the chat and explains that you can archive it in the other app or close it there and try again here.
 
-The padlock also hides **Archive Chat** from the row and its right-click menu. After the other app releases the chat, refresh to make Archive available again.
+Archiving an idle chat closes its editor tabs in this VS Code window, then moves the chat to **Archived**. Other tabs stay open. A padlock hides **Archive Chat** from the row and its right-click menu. After the other app releases the chat, refresh to make Archive available again.
+
+![An archived chat marked Closed below another conversation marked Open](docs/screenshots/v0.18.4/archive-open.png)
+
+**Figure: Archiving the toolbar conversation closes its editor while the release notes stay open.**
 
 ![A locked synthetic chat showing the rename action beside its padlock](docs/screenshots/v0.18.1/locked-chat.png)
 
@@ -190,13 +196,27 @@ The extension requests thread lists and turn metadata, account information, usag
 
 Report bugs with your VS Code and OpenAI Codex extension versions, steps to reproduce, and what you expected to see. Use invented titles, accounts and workspace names in examples and screenshots.
 
-For a change, branch from `main`, make the edit, run the offline checks with a Node.js version that supports `node:sqlite`, then build the VSIX using the command in **Get started**.
+Branch from `main`. When fixing a bug, add a check that reproduces it through the same action a user takes. Describe the change and the checks you ran in the pull request. For a visible change, include a screenshot of the packaged extension with a disposable workspace. Give the image descriptive alt text and a bold **Figure:** caption. See the [contributor instructions](https://github.com/KostaMadorsky/codex-chats/blob/main/AGENTS.md) for the screenshot workflow.
+
+### Running the tests
+
+**Fast checks.** From the repository root, use Node.js with `node:sqlite` support. These checks cover sidebar logic using synthetic data and a stubbed VS Code API. On Windows they also take a real file lock and verify that a second process can identify its owner.
 
 ```sh
 node --test tests/unit.cjs tests/writer.cjs
 ```
 
-The packager verifies the archived files and prints a SHA-256 digest. Test the VSIX in a separate VS Code profile before opening a pull request. Describe the change and the checks you ran. For visible changes, include a screenshot from the packaged extension using a disposable workspace. Use descriptive alt text and a bold **Figure:** caption under every image. See the [contributor instructions](https://github.com/KostaMadorsky/codex-chats/blob/main/AGENTS.md) for the screenshot and review workflow.
+**Packaged integration tests on Windows.** Install VS Code and the official OpenAI Codex extension (`openai.chatgpt`). Make sure PowerShell can find `code.cmd`, Node.js and Python 3. From the repository root run:
+
+```powershell
+.\tests\run-workspace.ps1
+```
+
+The runner performs the fast checks, builds the VSIX, verifies its contents and installs it in a fresh VS Code profile. It creates two project folders and a separate Codex home with invented conversations. It launches real VS Code with the packaged extension and the official Codex app server. The suite exercises editor tabs, model defaults, group assignments, archive and restore. For lock handling, a second Codex process holds a chat that has never been opened in the test window. Usage examples use fixture values. The suite sends no model prompts.
+
+**Checking the result.** A successful run exits with code zero and prints `"passed": true`. The path printed as **Disposable workspace and test receipt** contains `host-result.json`, including the VS Code and Codex versions, completed checks and any failure. The tested VSIX is one directory above it. Runs default to the system temporary directory. Use `-OutputDirectory` to retain artifacts elsewhere or `-Node` and `-Python` to select executables.
+
+Add logic checks to `tests/unit.cjs`, Windows lock checks to `tests/writer.cjs`, and packaged workflows to `tests/host.cjs`. The host suite drives extension commands and sidebar actions. For visual changes, also try the rendered controls in the disposable workspace and capture the result. Keep local profiles and test receipts out of the pull request.
 
 ## License
 
