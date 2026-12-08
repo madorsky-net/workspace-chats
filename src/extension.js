@@ -6,7 +6,7 @@ const path = require('node:path');
 const { syncSections } = require('./sections');
 const { Codex } = require('./rpc');
 const { SidebarView } = require('./sidebar');
-const { availableReset } = require('./usageDetails');
+const { availableReset, dailyAllowance } = require('./usageDetails');
 const { prefixedTitle, placeholderTitle, openingTitle } = require('./titleEmoji');
 const { topicTitle } = require('./topicTitle');
 const { Activity } = require('./activity');
@@ -191,6 +191,12 @@ class Sidebar {
 
   applyUsage(result) {
     const entries = usageRows(result);
+    if (result?.accountId) {
+      const key = 'workspaceChats.dailyAllowance';
+      const previous = this.allowanceBaseline ?? this.context.globalState.get(key);
+      this.allowanceBaseline = dailyAllowance(previous, result, entries, Date.now());
+      if (previous !== this.allowanceBaseline) void this.context.globalState.update(key, this.allowanceBaseline);
+    }
     this.usageRows = entries.length ? entries : [{ label: 'No usage data', detail: 'Codex did not report an account limit.' }];
     this.renderUsage();
   }
@@ -220,6 +226,7 @@ class Sidebar {
       if (this.details !== details) return;
       Object.assign(details, { limits, activity, notice });
       if (limits) this.applyUsage(limits);
+      details.baseline = this.allowanceBaseline;
     } finally {
       if (this.details === details) {
         details.loading = false;
@@ -239,7 +246,7 @@ class Sidebar {
     try {
       const ok = 'Use one reset';
       const answer = await vscode.window.showWarningMessage('Use one banked Codex reset?', {
-        modal: true, detail: 'This spends one reset credit on the signed-in account to reset eligible Codex usage limits.',
+        modal: true, detail: 'This spends one credit to restore eligible Codex allowances to 100%. A restarted window gets a new refresh schedule. Check Usage afterward for the new date.',
       }, ok);
       if (answer !== ok || this.details !== details) return;
       const client = this.backend();
@@ -268,18 +275,28 @@ class Sidebar {
     const epoch = this.epoch;
     this.nextUsage = Date.now() + 90000;
     const task = (async () => {
+      const details = this.details && !this.details.loading && !this.detailsBusy ? this.details : undefined;
       try {
         const client = this.backend();
-        const [data, account] = await Promise.all([
+        const [data, account, activity] = await Promise.all([
           client.usage(), client.accountLabel().catch(() => undefined),
+          details ? client.tokenUsage().catch(() => null) : null,
         ]);
         if (epoch === this.epoch) this.accountLabel = plain(account);
         if (epoch === this.epoch) this.applyUsage(data);
+        if (details && this.details === details && !this.detailsBusy) {
+          Object.assign(details, { limits: data, activity, checked: Date.now(), baseline: this.allowanceBaseline });
+          this.sessions.renderDetails();
+        }
       } catch {
         if (epoch !== this.epoch) return;
         this.accountLabel = undefined;
         this.usageRows = [{ label: 'Usage unavailable', detail: 'Check Codex sign-in or refresh' }];
         this.renderUsage();
+        if (details && this.details === details && !this.detailsBusy) {
+          Object.assign(details, { limits: null, activity: null, baseline: undefined, checked: Date.now() });
+          this.sessions.renderDetails();
+        }
       }
     })();
     this.usageFlight = task;
