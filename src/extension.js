@@ -7,7 +7,7 @@ const { syncSections } = require('./sections');
 const { Codex } = require('./rpc');
 const { SidebarView } = require('./sidebar');
 const { availableReset } = require('./usageDetails');
-const { prefixedTitle } = require('./titleEmoji');
+const { prefixedTitle, placeholderTitle, openingTitle } = require('./titleEmoji');
 const { Activity } = require('./activity');
 const { validId, pathKey, plain, displayState, usageRows, sortOptions } = require('./catalog');
 const { editorType, ChatTree, openEditor, activeChat, openChatIds, newUri, sessionUri } = require('./views');
@@ -329,8 +329,10 @@ class Sidebar {
       const turn = row.observation?.turnId;
       const newHere = this.hasChatSnapshot && !prior && row.created >= this.scopeStarted;
       const newTurn = prior?.observation?.turnId && turn && prior.observation.turnId !== turn;
-      if (newHere || newTurn || this.untitledActivity.has(row.id)) {
-        if (!row.savedName && !(row.previewTitle && row.observation?.status === 'completed')) this.untitledActivity.add(row.id);
+      const titleArrived = !!row.savedName && prior && !prior.savedName;
+      const legacyTitle = row.groupedDraft && placeholderTitle(row.savedName) && !this.preferences.keepTitle?.[row.id];
+      if (newHere || newTurn || titleArrived || legacyTitle || this.untitledActivity.has(row.id) || row.groupedDraft && !row.savedName) {
+        if (!row.savedName && !(row.topic && row.observation?.status === 'completed' && Date.now() / 1000 - row.updated >= 45)) this.untitledActivity.add(row.id);
         else this.untitledActivity.delete(row.id);
         void this.applyTitleEmoji(row);
       }
@@ -430,11 +432,15 @@ class Sidebar {
     const folder = vscode.workspace.workspaceFolders?.find((f) => pathKey(f.uri.fsPath) === cwd);
     if (!folder) return;
     const settings = vscode.workspace.getConfiguration('codexChats', folder.uri);
-    if (!settings.get('autoTitleEmoji')) return;
+    const autoEmoji = settings.get('autoTitleEmoji');
     const rules = settings.get('titleEmojiRules');
     const original = row.savedName;
     const completed = this.rows.get(row.id)?.observation?.status === 'completed';
-    const title = prefixedTitle(original || (completed && row.previewTitle), row.topic, rules);
+    const legacy = row.groupedDraft && placeholderTitle(original) && !this.preferences.keepTitle?.[row.id];
+    const fallback = completed && (!row.groupedDraft || Date.now() / 1000 - row.updated >= 45);
+    const base = legacy ? openingTitle(row.topic) : original || (fallback && (row.groupedDraft ? openingTitle(row.topic) : row.previewTitle));
+    if (!base || legacy && placeholderTitle(base)) return;
+    const title = (autoEmoji && prefixedTitle(base, row.topic, rules)) || ((legacy || row.groupedDraft && !original) && base);
     if (!title || title === original) return;
     if (this.naming.has(row.id)) return this.naming.get(row.id).catch(() => {});
     const epoch = this.epoch;
@@ -442,8 +448,8 @@ class Sidebar {
     const task = (async () => {
       const current = await this.member(row.id, false);
       const latest = vscode.workspace.getConfiguration('codexChats', folder.uri);
-      if (epoch !== this.epoch || !current || current.savedName !== original || !original && current.previewTitle !== row.previewTitle ||
-          !latest.get('autoTitleEmoji') || latest.get('titleEmojiRules') !== rules) return;
+      if (epoch !== this.epoch || !current || current.savedName !== original || (!original || legacy) && current.topic !== row.topic ||
+          latest.get('autoTitleEmoji') !== autoEmoji || latest.get('titleEmojiRules') !== rules) return;
       await this.backend().rename(row.id, title);
       const visible = this.rows.get(row.id);
       if (epoch === this.epoch && visible?.savedName === original) {
@@ -618,6 +624,12 @@ class Sidebar {
     await this.naming.get(id)?.catch(() => {});
     if (epoch !== this.epoch) throw new Error('The workspace changed. Reopen the chat list and try again.');
     await this.backend().rename(id, name.trim());
+    if (placeholderTitle(name.trim()) || this.preferences.keepTitle?.[id]) {
+      this.preferences.keepTitle ??= {};
+      if (placeholderTitle(name.trim())) this.preferences.keepTitle[id] = true;
+      else delete this.preferences.keepTitle[id];
+      await this.save();
+    }
     await this.reloadAfterChange();
   }
 

@@ -80,4 +80,18 @@ function prefixedTitle(name, preview = '', text = defaults) {
   if (emoji) return emoji + ' ' + title;
 }
 
-module.exports = { prefixedTitle };
+function placeholderTitle(value) {
+  if (typeof value !== 'string') return false;
+  const first = graphemes.segment(value)[Symbol.iterator]().next().value?.segment;
+  return value === 'New chat' || !!first && isEmoji.test(first) && value.slice(first.length).trimStart() === 'New chat';
+}
+
+function openingTitle(topic) {
+  const chars = Array.from(topic || '');
+  if (chars.length <= 72) return topic;
+  const prefix = chars.slice(0, 71).join('');
+  const boundary = prefix.lastIndexOf(' ');
+  return (boundary > 36 ? prefix.slice(0, boundary) : prefix) + '…';
+}
+
+module.exports = { prefixedTitle, placeholderTitle, openingTitle };
