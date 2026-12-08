@@ -234,8 +234,6 @@ exports.run = async function () {
     assert.ok(openItem.accessibilityInformation.label.includes((10532).toLocaleString() + ' total tokens'));
     pass('Idle open and closed rows display their tab state and compact or unavailable token count');
     pass('Closing one actual Codex tab removed its idle dot, keeping the other open tab’s gray dot');
-    await command('open', { id: fixture.ids[1] });
-    await wait(() => sidebar.openIds.has(fixture.ids[1]), 'Archive starts with the target editor open');
     let releaseWriter, tabListener;
     try {
       if (process.platform === 'win32' && sidebar.activity.writer(fixture.ids[1]) !== 'present') {
@@ -245,6 +243,8 @@ exports.run = async function () {
         });
       }
       if (process.platform === 'win32') assert.equal(sidebar.activity.writer(fixture.ids[1]), 'present');
+      await command('open', { id: fixture.ids[1] });
+      await wait(() => sidebar.openIds.has(fixture.ids[1]), 'Archive starts with the target editor open');
       await sidebar.sessions.handleAction({ type: 'archive', id: fixture.ids[1] });
       await wait(() => !sidebar.rows.has(fixture.ids[1]), 'Archiving should close the editor and wait for its writer to release');
     } finally {
@@ -373,6 +373,23 @@ exports.run = async function () {
       'The native editor should display the new saved title after reopening');
     assert.equal(tabs().filter(t => t.input.uri.path === route(sampleId)).length, 1);
     pass('The packaged extension reopened the completed fixture in a single native editor showing the updated saved caption');
+    if (process.platform === 'win32') {
+      const held = fixture.ids[1];
+      const releaseLocal = await require('./local-writer.cjs').resumeFixtureThread(sidebar.backend().executable, fixture, held);
+      try {
+        await command('open', { id: held });
+        await wait(() => sidebar.openIds.has(held), 'The idle chat must have an open editor before archiving');
+        await assert.rejects(sidebar.archive({ id: held }, true), /Archive timed out/);
+        assert.equal(sidebar.activity.writer(held), 'present');
+        assert.equal(sidebar.openIds.has(held), false);
+        assert.equal(sidebar.archiveJobs.has(held), false);
+        assert.ok((await sidebar.backend().list([fixture.folders[0]], false, held))[0]);
+      } finally { await releaseLocal(); }
+      await sidebar.archive({ id: held }, true);
+      assert.ok((await sidebar.backend().list([fixture.folders[0]], true, held))[0]);
+      await sidebar.archive({ id: held }, false);
+      pass('A writer under the VS Code host retained the chat after tab close; the wait expired and a fresh archive succeeded after release');
+    }
     report.passed = true;
     save();
   } catch (e) {

@@ -15,6 +15,7 @@ const { loadMarkers, showStatusKey } = require('./markers');
 
 const stateKey = 'workspaceChats.organizer.v1';
 const lastChatKey = 'workspaceChats.lastViewedChat';
+const archiveReleaseWaitMs = 20000;
 const defaults = () => ({ groups: [], assignments: {}, pins: [], sort: 'updated', archived: false, seen: {} });
 
 function workspaceScope() {
@@ -799,33 +800,30 @@ class Sidebar {
     if (this.activity.writer(row.id) === 'present' || !await attempt()) {
       const done = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, cancellable: true,
         title: 'Workspace Chats: Waiting to archive “' + row.title + '”' }, async (progress, token) => {
-        progress.report({ message: 'Waiting for Codex to release the conversation.' });
-        let reopened = false, nextOwnerCheck = 0, declines = 0;
+        progress.report({ message: 'Waiting up to 20 seconds for Codex to release the conversation.' });
+        const deadline = Date.now() + archiveReleaseWaitMs;
+        let reopened = false, declines = 0;
         const listener = vscode.window.tabGroups.onDidChangeTabs(event => {
           if (event.opened.some(tab => tabChatId(tab) === row.id)) reopened = true;
         });
         const pending = () => !token.isCancellationRequested && !reopened && stillClosed();
         try {
-          while (pending()) {
-            if (this.activity.writer(row.id) === 'present') {
-              if (Date.now() >= nextOwnerCheck) {
-                const holder = await queryOwner();
-                if (!pending()) return false;
-                if (holder && !holder.local) reportLock(holder);
-                nextOwnerCheck = Date.now() + 15000;
-              }
-            } else {
+          while (pending() && Date.now() < deadline) {
+            if (this.activity.writer(row.id) !== 'present') {
               const current = await this.member(row.id, false);
               if (!pending()) return false;
               if (!current) return true;
               if (current.status === 'active') throw new Error('Finish or stop this chat before archiving it.');
+              if (Date.now() >= deadline) break;
               if (await attempt()) return true;
               if (++declines >= 5 && this.activity.writer(row.id) !== 'present') {
                 throw new Error('Codex declined the archive request. Refresh the chat list and try again.');
               }
             }
-            await new Promise(resolve => setTimeout(resolve, 1000));
+            await new Promise(resolve => setTimeout(resolve, Math.min(1000, Math.max(0, deadline - Date.now()))));
           }
+          if (pending()) throw new Error('Archive timed out for “' + row.title +
+            '”. Archive it in the Codex client that last used it. If that was VS Code, finish any running chats, reload that window, then retry Archive.');
           return false;
         } finally { listener.dispose(); }
       });
