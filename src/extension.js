@@ -175,6 +175,9 @@ class Sidebar {
         this.tree.event.fire();
       }
     });
+    client.on('titleOrTurnUpdated', (id) => {
+      if (epoch === this.epoch && this.client === client && this.newTitleTabs.has(id) && activeChat(false) === id) void this.refresh();
+    });
     client.on('limits', (result) => { if (epoch === this.epoch && this.client === client) this.applyUsage(result); });
     this.client = client;
     return client;
@@ -571,6 +574,10 @@ class Sidebar {
     const target = this.titleRefreshTarget();
     if (!target || this.offeredTitles.has(target.id)) return;
     const { id, title } = target;
+    if (this.newTitleTabs.has(id) && vscode.workspace.getConfiguration('codexChats').get('autoRefreshTabTitle')) {
+      if (this.rows.get(id)?.savedName === title && vscode.window.state.focused) await this.refreshTabTitle(target, true);
+      return;
+    }
     this.offeredTitles.add(id);
     const action = 'Refresh tab title';
     const choice = await vscode.window.showInformationMessage('Chat title: “' + title +
@@ -578,21 +585,30 @@ class Sidebar {
     if (choice === action) await this.refreshTabTitle(target);
   }
 
-  async refreshTabTitle({ id, turnId, column }) {
+  async refreshTabTitle({ id, title, turnId, column }, automatic = false) {
     const epoch = this.epoch;
+    const originalTab = vscode.window.tabGroups.activeTabGroup.activeTab;
     const sameTab = () => {
       const target = this.titleRefreshTarget();
-      return epoch === this.epoch && target?.id === id && target?.turnId === turnId && target?.column === column;
+      if (epoch !== this.epoch || target?.id !== id || target?.turnId !== turnId || target?.column !== column) return false;
+      return !automatic || (vscode.window.state.focused && this.newTitleTabs.has(id) &&
+        vscode.window.tabGroups.activeTabGroup.activeTab === originalTab && this.rows.get(id)?.savedName === title &&
+        vscode.workspace.getConfiguration('codexChats').get('autoRefreshTabTitle'));
     };
     if (!id || this.refreshingTitle || !sameTab()) return;
     this.refreshingTitle = true;
     try {
       const current = await this.member(id, false);
       if (!current || !sameTab() || current.status === 'active') return;
+      if (automatic && (current.savedName !== title || !await this.backend().isOnlyCompletedTurn(id, turnId))) return;
       const observation = this.activity.get([current]).get(id) ?? await this.backend().lastTurn(id);
       if (!sameTab() || observation?.status !== 'completed' || observation.pendingQuestion || observation.turnId !== turnId) return;
       const active = vscode.window.tabGroups.activeTabGroup.activeTab;
-      if (await vscode.window.tabGroups.close(active, true) && epoch === this.epoch) await openEditor(sessionUri(id), column);
+      if (await vscode.window.tabGroups.close(active, true) && epoch === this.epoch) {
+        this.newTitleTabs.delete(id);
+        this.offeredTitles.add(id);
+        await openEditor(sessionUri(id), column);
+      }
     } finally { this.refreshingTitle = false; }
   }
 

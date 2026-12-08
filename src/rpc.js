@@ -66,6 +66,8 @@ class Codex extends EventEmitter {
         try { this.write({ id: message.id, error: { code: -32601, message: 'Unsupported by Workspace Chats' } }); } catch {}
       } else if (message.method === 'thread/status/changed' && validId(message.params?.threadId)) {
         this.emit('status', message.params.threadId, message.params.status);
+      } else if (['thread/name/updated', 'turn/completed'].includes(message.method) && validId(message.params?.threadId)) {
+        this.emit('titleOrTurnUpdated', message.params.threadId);
       } else if (message.method === 'account/rateLimits/updated') {
         this.emit('limits', message.params);
       }
@@ -211,6 +213,12 @@ class Codex extends EventEmitter {
     const turn = page.data[0];
     // A second app-server may describe an unfinished, externally owned turn as interrupted.
     return turn ? { turnId: turn.id, status: turn.status === 'interrupted' && turn.completedAt == null ? 'unconfirmed' : turn.status } : undefined;
+  }
+
+  async isOnlyCompletedTurn(threadId, turnId) {
+    await this.ready;
+    const page = await this.request('thread/turns/list', { threadId, sortDirection: 'desc', limit: 2, itemsView: 'notLoaded' });
+    return !page.nextCursor && page.data.length === 1 && page.data[0].id === turnId && page.data[0].status === 'completed';
   }
 
   async setArchived(threadId, archived) {
