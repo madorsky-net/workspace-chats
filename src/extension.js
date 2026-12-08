@@ -16,6 +16,7 @@ const { loadMarkers, showStatusKey } = require('./markers');
 
 const stateKey = 'workspaceChats.organizer.v1';
 const lastChatKey = 'workspaceChats.lastViewedChat';
+const { startupPanelTimeout } = require('./startupRecovery');
 const archiveReleaseWaitMs = 20000;
 const defaults = () => ({ groups: [], assignments: {}, pins: [], sort: 'updated', archived: false, seen: {} });
 
@@ -84,7 +85,8 @@ class Sidebar {
     ];
     this.poll = setInterval(refreshVisible, 7000);
     this.changeScope();
-    void this.restoreLastChat();
+    const restored = vscode.window.tabGroups.all.flatMap(group => group.tabs.filter(tabChatId));
+    void this.startEditors(restored);
   }
 
   async rememberChat(id) {
@@ -99,6 +101,72 @@ class Sidebar {
       }
     } catch {
       if (this.lastCandidate === id && this.epoch === epoch) this.lastCandidate = undefined;
+    }
+  }
+
+  async startEditors(restored) {
+    const epoch = this.epoch;
+    await this.restoreLastChat();
+    const mode = () => vscode.workspace.getConfiguration('codexChats').get('reopenRestoredChatsOnStartup');
+    const enabled = () => !this.closed && this.epoch === epoch && this.scope.folders.length &&
+      ['always', 'onTimeout'].includes(mode());
+    if (!restored.length || !enabled()) return;
+    if (this.startupPhase === 'loading') await this.refreshHistory();
+    if (this.startupPhase !== 'ready' || !enabled()) return;
+    if (mode() === 'onTimeout') {
+      const log = vscode.Uri.joinPath(this.context.logUri, '..', 'openai.chatgpt', 'Codex.log');
+      const since = Date.now() - process.uptime() * 1000;
+      if (log.scheme !== 'file' || !await startupPanelTimeout(log.fsPath, since, enabled)) return;
+    }
+    if (!enabled()) return;
+    this.restoringChat = true;
+    try {
+      // VS Code can replace a Tab object while restoring its editor group.
+      // Resolve the startup conversations against the current layout once.
+      const ids = new Set(restored.map(tabChatId));
+      const tabs = vscode.window.tabGroups.all.flatMap(group => group.tabs.filter(tab => ids.has(tabChatId(tab))));
+      for (const tab of tabs) {
+        if (!enabled()) break;
+        try { await this.recreateRestoredTab(tab); }
+        catch (error) { console.warn('Workspace Chats could not reopen a restored editor.', error); }
+      }
+    } finally {
+      this.restoringChat = false;
+      if (enabled()) {
+        await this.rememberChat(activeChat(false));
+        void this.recordActive();
+      }
+    }
+  }
+
+  async recreateRestoredTab(tab) {
+    const groups = vscode.window.tabGroups;
+    const group = groups.all.find(g => g.tabs.includes(tab));
+    const eligible = () => {
+      const row = this.rows.get(tabChatId(tab));
+      return group?.tabs.includes(tab) && row && !row.archived && !tab.isDirty && !tab.isPinned &&
+        !['running', 'approval', 'question', 'waiting', 'recorded'].includes(row.display);
+    };
+    if (!eligible()) return;
+    const uri = tab.input.uri;
+    let guard;
+    try {
+      // Closing the sole tab of a split can remove its editor group. Keep it alive during the swap.
+      if (groups.all.length > 1 && group.tabs.length === 1) {
+        const license = vscode.Uri.joinPath(this.context.extensionUri, 'LICENSE.txt');
+        await vscode.commands.executeCommand('vscode.open', license, { viewColumn: group.viewColumn,
+          background: true, preserveFocus: true, preview: false });
+        guard = group.tabs.find(t => t.input?.uri?.toString() === license.toString());
+        if (!guard || !eligible()) return;
+      }
+      const background = group.activeTab !== tab;
+      const preview = tab.isPreview;
+      const column = group.viewColumn;
+      if (!await groups.close(tab, true)) return;
+      await vscode.commands.executeCommand('vscode.openWith', uri, editorType, {
+        viewColumn: column, background, preserveFocus: true, preview });
+    } finally {
+      if (guard && !guard.isDirty && group.tabs.includes(guard)) await groups.close(guard, true);
     }
   }
 

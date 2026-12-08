@@ -2,7 +2,7 @@
   "name": "workspace-chats",
   "displayName": "Workspace Chats",
   "description": "Organize native Codex chats by project in VS Code. Group conversations, see which need a reply, and reopen the original thread in the official Codex editor.",
-  "version": "0.20.1",
+  "version": "0.20.2",
   "icon": "media/ink-cyan.png",
   "license": "MIT",
   "publisher": "madorsky-net",
@@ -21,6 +21,14 @@
     "configuration": {
       "title": "Workspace Chats",
       "properties": {
+        "codexChats.reopenRestoredChatsOnStartup": {
+          "type": "string",
+          "enum": ["off", "onTimeout", "always"],
+          "default": "off",
+          "scope": "window",
+          "enumDescriptions": ["Use manual editor recovery.", "Recover when the native Codex log reports a panel startup timeout in this window.", "Recover once after workspace history loads on every startup."],
+          "description": "Recreate restored, idle Codex chat editors once. Includes healthy editors. Reopening can discard unsent attachments."
+        },
         "codexChats.restoreLastChatOnStartup": {
           "type": "boolean",
           "default": true,
