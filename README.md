@@ -26,9 +26,11 @@ The toolbar **+** opens a native editor for a specific Codex thread. Once Codex 
 
 The official Codex extension reads the tab title when it opens the editor. If the active tab still has its initial caption after the turn finishes, Workspace Chats offers **Refresh tab title**. Copy any unsent draft before selecting it. The action reopens the same conversation in its editor group. Dismiss the prompt to keep typing. You can also right-click the chat later and choose **Reopen Chat Editor**.
 
-![Notification offering to refresh a synthetic conversation’s tab title](docs/screenshots/v0.18.8/refresh-title.png)
+If you miss the notification, select that tab. **Refresh tab title** stays below the sidebar toolbar while the completed chat has a stale caption. This works for both the toolbar **+** and the **+** beside a group.
 
-**Figure: Refresh tab title asks the native editor to read the conversation title again.**
+![Refresh tab title under the sidebar toolbar for a completed chat](docs/screenshots/v0.19.2/refresh-title.png)
+
+**Figure: The sidebar keeps Refresh tab title available when you return to a conversation.**
 
 Codex chooses the resulting caption. If its saved history still reports an earlier name, the reopened tab can show that name while the sidebar already shows the newer title and emoji.
 

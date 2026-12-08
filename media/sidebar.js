@@ -576,7 +576,20 @@ document.addEventListener('click', (event) => {
   if (editingTitle && !editingTitle.saving && !event.target.closest('.rename-editor, [data-action=rename]')) finishRename(false);
 });
 
+const titleRefresh = document.getElementById('title-refresh');
+const refreshTitleButton = titleRefresh.querySelector('button');
+let titleTarget;
+refreshTitleButton.onclick = () => {
+  if (titleTarget) api.postMessage({ type: 'refreshTabTitle', ...titleTarget });
+};
+
 window.addEventListener('message', ({ data }) => {
+  if (data.type === 'titleRefresh') {
+    titleTarget = data.target;
+    titleRefresh.hidden = !titleTarget;
+    refreshTitleButton.title = titleTarget ? 'Reopen this chat to refresh the tab title: ' + titleTarget.title : '';
+    return;
+  }
   if (data.type === 'sectionSettings') {
     sectionName.value = data.name;
     sectionName.placeholder = data.fallback;
