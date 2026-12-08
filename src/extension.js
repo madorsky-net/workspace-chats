@@ -45,7 +45,9 @@ class Sidebar {
     this.usageRows = [];
     this.reading = new Map();
     this.sessions = new SidebarView(this, context.extensionUri);
-    const refreshVisible = () => { if (this.sessions.visible) void this.refresh(); };
+    const refreshVisible = () => {
+      if (this.sessions.visible || this.newTitleTabs?.has(activeChat(false))) void this.refresh();
+    };
     const syncTab = () => {
       const ids = openChatIds(vscode.window.tabGroups.all);
       const active = activeChat(false);
@@ -123,6 +125,8 @@ class Sidebar {
   changeScope() {
     this.epoch++;
     this.archiveJobs = new Map();
+    this.newTitleTabs = new Set();
+    this.offeredTitles = new Set();
     this.lastCandidate = undefined;
     this.client?.close();
     this.client = undefined;
@@ -360,6 +364,7 @@ class Sidebar {
       }
     }
     if (locksChanged) this.tree.event.fire();
+    void this.offerTabTitle().catch(error => vscode.window.showWarningMessage('Codex Chats: ' + error.message));
     await this.syncGroups();
   }
 
@@ -519,6 +524,41 @@ class Sidebar {
     await this.recordActive(row);
   }
 
+  async offerTabTitle() {
+    const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
+    const id = tabChatId(tab);
+    const row = this.rows.get(id);
+    if (!row?.savedName || row.archived || row.externalWriter || tab.isDirty || this.offeredTitles.has(id) ||
+        this.naming.has(id) || this.archiveJobs.has(id) || placeholderTitle(row.savedName) ||
+        row.observation?.status !== 'completed' || row.observation.pendingQuestion || row.status === 'active') return;
+    if (!this.newTitleTabs.has(id) && tab.label !== 'Codex') return;
+    if (tab.label === row.savedName || tab.label.endsWith('…') && row.savedName.startsWith(tab.label.slice(0, -1))) {
+      this.newTitleTabs.delete(id);
+      return;
+    }
+    const epoch = this.epoch;
+    const column = tab.group.viewColumn;
+    const title = row.savedName;
+    this.offeredTitles.add(id);
+    this.newTitleTabs.delete(id);
+    const action = 'Refresh tab title';
+    const choice = await vscode.window.showInformationMessage('Saved chat title: “' + title +
+      '”. Refreshing reopens this editor. Copy any unsent text first.', action);
+    const sameTab = () => {
+      const active = vscode.window.tabGroups.activeTabGroup.activeTab;
+      return epoch === this.epoch && tabChatId(active) === id && active.group.viewColumn === column &&
+        !active.isDirty && !this.archiveJobs.has(id);
+    };
+    if (choice !== action || !sameTab()) return;
+    const current = await this.member(id, false);
+    if (!current || !sameTab() || current.status === 'active' || !current.savedName || placeholderTitle(current.savedName)) return;
+    const observation = this.activity.get([current]).get(id) ?? await this.backend().lastTurn(id);
+    if (!sameTab() || this.rows.get(id)?.externalWriter || observation?.status !== 'completed' || observation.pendingQuestion ||
+        observation.turnId !== row.observation.turnId) return;
+    const active = vscode.window.tabGroups.activeTabGroup.activeTab;
+    if (await vscode.window.tabGroups.close(active, true) && epoch === this.epoch) await openEditor(sessionUri(id), column);
+  }
+
   async newChat(groupId) {
     if (!this.scope.folders.length) throw new Error(this.scope.message);
     const exists = () => this.preferences.groups.some((g) => g.id === groupId);
@@ -538,6 +578,7 @@ class Sidebar {
       await this.syncGroups({ id, sectionId: null });
     }
     await openEditor(sessionUri(id));
+    if (epoch === this.epoch) this.newTitleTabs.add(id);
     return id;
   }
 
