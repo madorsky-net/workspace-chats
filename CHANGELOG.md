@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Find **Workspace Chats for Codex** by its new Marketplace name or the `codex` tag. Existing installations receive the update under the same extension ID. Development build 0.20.11, PR #70.
+
 ## 0.20.38 — Preview — 2026-12-09
 
 - Open the public source repository, project guide or issue tracker from the extension listing. Queued archives now use Codex’s turn history when the local index is catching up. Development build 0.20.10, PR #68.

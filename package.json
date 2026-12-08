@@ -1,8 +1,8 @@
 {
   "name": "workspace-chats",
-  "displayName": "Workspace Chats",
+  "displayName": "Workspace Chats for Codex",
   "description": "Organize native Codex chats by project in VS Code. Group conversations, see which need a reply, and reopen the original thread in the official Codex editor.",
-  "version": "0.20.10",
+  "version": "0.20.11",
   "icon": "media/ink-cyan.png",
   "license": "MIT",
   "publisher": "madorsky-net",
@@ -12,6 +12,7 @@
   "private": true,
   "engines": { "vscode": "^1.149.0" },
   "categories": ["Other"],
+  "keywords": ["codex"],
   "main": "./src/extension.js",
   "activationEvents": ["onStartupFinished"],
   "extensionKind": ["ui"],
