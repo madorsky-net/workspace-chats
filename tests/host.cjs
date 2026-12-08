@@ -47,7 +47,7 @@ exports.run = async function () {
     pass('Real folder-scoped history omitted the neighboring project');
     const held = process.env.WORKSPACE_CHATS_TEST_EXTERNAL_WRITER;
     if (held) {
-      assert.equal(held, fixture.ids[1]);
+      assert.equal(held, fixture.ids[0]);
       assert.equal(sidebar.openIds.has(held), false);
       assert.equal(sidebar.rows.get(held).externalWriter, undefined);
       assert.equal(sidebar.activity.writer(held), 'present');
@@ -116,6 +116,7 @@ exports.run = async function () {
     const tabs = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => t.input?.viewType === 'chatgpt.conversationEditor');
     // A recent Codex runtime imports our synthetic JSONL files into paginated history
     // asynchronously. Its import writes the seed name, so finish it before testing title edits.
+    await command('open', { id: fixture.ids[0] });
     const catalog = new DatabaseSync(path.join(fixture.home, 'state_5.sqlite'), { readOnly: true });
     try {
       if (catalog.prepare("SELECT 1 FROM sqlite_master WHERE name='rollout_migration_state'").get()) {
