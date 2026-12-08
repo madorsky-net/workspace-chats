@@ -4,6 +4,7 @@ The Marketplace ID is `madorsky-net.workspace-chats`. Both channels use this ID.
 
 | Trigger | Result |
 | --- | --- |
+| Pull request targeting `main` | Build the proposed merge and test its VSIX, including the legacy publisher migration. |
 | Push to `main`, including a merged PR | Build and test the merged revision. Publish a preview when both publishing and automatic previews are enabled. |
 | Actions → Workspace Chats release → Run workflow → `check` | Build and test the selected merged SHA and save its installable VSIX. |
 | Run workflow → `stable`, full merged SHA and release notes | Publish that revision as stable and create its GitHub release. |
