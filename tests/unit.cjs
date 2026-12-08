@@ -109,7 +109,7 @@ test('startup skips a missing chat and yields to a newly selected editor during 
   t.after(() => { vs.window.tabGroups = savedTabs; });
   let saved = ids[0], finish;
   const sidebar = Object.assign(Object.create(Sidebar.prototype), {
-    scope: { folders: [project] }, epoch: 1, startupPhase: 'ready',
+    scope: { folders: [project] }, preferences: {}, epoch: 1, startupPhase: 'ready',
     context: { workspaceState: { get: () => saved, update: (_, value) => { saved = value; } } },
     member: () => new Promise(resolve => { finish = resolve; }), recordActive() {},
   });
@@ -135,7 +135,7 @@ test('startup restoration waits for history and yields when VS Code restores an 
     let release, lookups = 0;
     group.activeTab = undefined;
     const sidebar = Object.assign(Object.create(Sidebar.prototype), {
-      scope: { folders: [project] }, epoch: 1, startupPhase: 'loading',
+      scope: { folders: [project] }, preferences: {}, epoch: 1, startupPhase: 'loading',
       context: { workspaceState: { get: () => ids[0], update() {} } },
       refreshHistory: () => new Promise(resolve => { release = resolve; }),
       member: async () => { lookups++; }, recordActive() {},
@@ -559,6 +559,25 @@ test('a declined archive on an already-closed locally held chat offers its nativ
     assert.equal(attempts, 2);
     assert.equal(chat.externalWriter, undefined);
     assert.equal(sidebar.archiveJobs.size, 0);
+  } finally { vs.window = original; }
+});
+
+test('a persisted archive intent cancels on reopen or changed activity and tolerates an unknown lock', async () => {
+  const chat = row(), original = vs.window;
+  let writes = 0;
+  const m = Object.assign(Object.create(Sidebar.prototype), {
+    epoch: 1, openIds: new Set(), preferences: {}, save: async () => {}, member: async () => chat,
+    activity: { writer: () => 'unknown' }, backend: () => ({setArchived: async () => writes++}),
+  });
+  vs.window = {tabGroups: {all: []}, showInformationMessage: () => {}};
+  const reload = () => { m.preferences = JSON.parse(JSON.stringify({pendingArchives: {[chat.id]: {updated: chat.updated}}})); };
+  const run = () => m.retryPendingArchives(new Map([[chat.id, chat]]), 1);
+  try {
+    reload(); await run(); assert.ok(m.preferences.pendingArchives[chat.id]);
+    m.openIds.add(chat.id); await run(); assert.equal(m.preferences.pendingArchives[chat.id], undefined);
+    m.openIds.clear(); reload(); chat.updated++; await run(); assert.equal(m.preferences.pendingArchives[chat.id], undefined);
+    assert.equal(writes, 0);
+    reload(); m.activity.writer = () => 'gone'; await run(); await run(); assert.equal(writes, 1);
   } finally { vs.window = original; }
 });
 

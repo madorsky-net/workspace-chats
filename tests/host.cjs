@@ -439,11 +439,15 @@ exports.run = async function () {
         await sidebar.archive({ id: held }, true);
         assert.deepEqual(offered, [held, held]);
         assert.ok((await sidebar.backend().list([fixture.folders[0]], false, held))[0]);
+        assert.ok(await sidebar.queueArchive(await sidebar.member(held, false), sidebar.epoch));
+        await sidebar.refreshHistory();
+        assert.ok(sidebar.context.workspaceState.get('workspaceChats.organizer.v1').pendingArchives[held]);
       } finally { sidebar.offerNativeArchive = offer; await releaseLocal(); }
-      await sidebar.archive({ id: held }, true);
+      await sidebar.refreshHistory();
       assert.ok((await sidebar.backend().list([fixture.folders[0]], true, held))[0]);
+      assert.equal(sidebar.preferences.pendingArchives[held], undefined);
       await sidebar.archive({ id: held }, false);
-      pass('A retained VS Code writer offered its native editor for open and already-closed chats; archive succeeded after release');
+      pass('A requested archive survived a locked refresh and succeeded automatically after the actual Codex writer released it');
     }
     // Keep the real first turn running until the packaged sidebar persists its name.
     // Only the inference endpoint is simulated. The thread, writer and editor are real.
