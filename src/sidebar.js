@@ -38,6 +38,8 @@ const renameIcon = `<path d="${renamePath}"/>`;
 const groupActions = actionButtons([['newGroupChat', 'New chat in group', '<path d="M8 2v12M2 8h12"/>'], ['rename', 'Rename group', renameIcon]]);
 const renameAction = ['rename', 'Rename session', renameIcon];
 const lockedActions = actionButtons([renameAction]);
+const cancelPath = 'M3 3l10 10M13 3L3 13';
+const pendingActions = actionButtons([renameAction, ['cancelArchive', 'Cancel pending archive', `<path d="${cancelPath}"/>`]]);
 const rowActions = actionButtons([
   renameAction,
   ['archive', 'Archive session', `<path d="${archivePath}"/>`],
@@ -45,7 +47,7 @@ const rowActions = actionButtons([
 
 const chatCommands = ['rename', 'move', 'markUnread', 'markRead', 'copyId', 'reopen'];
 const menuIcons = {
-  archive: archivePath, restore: 'M3 7V3m0 4h4M3 7a5 5 0 1 1 0 4',
+  archive: archivePath, cancelArchive: cancelPath, restore: 'M3 7V3m0 4h4M3 7a5 5 0 1 1 0 4',
   rename: renamePath, renameGroup: renamePath,
   move: folderPath, pin: 'm6 2 6 3-2 1-1 4 1 2-7-3 2-1 2-4zM6 10l-3 4',
   unpin: 'M2 2l12 12M8 2l4 2-2 2M6 7l-2 2 6 3M6 10l-3 4',
@@ -60,7 +62,8 @@ function rowCommands(model, id) {
   if (chat.archived) return ['restore'];
   const commands = [...chatCommands];
   commands.splice(2, 0, model.preferences.pins.includes(id) ? 'unpin' : 'pin');
-  if (!chat.externalWriter) commands.unshift('archive');
+  if (model.preferences.pendingArchives?.[id]) commands.unshift('cancelArchive');
+  else if (!chat.externalWriter) commands.unshift('archive');
   return commands;
 }
 
@@ -243,7 +246,9 @@ class SidebarView {
       catch (cause) { error = cause.message; }
       return web?.postMessage({ type: 'renameResult', id: message.id, error });
     }
-    if (message.type === 'archive' && this.model.rows.get(message.id)?.archived === false) {
+    if (message.type === 'cancelArchive' && this.model.preferences.pendingArchives?.[message.id]) {
+      await this.model.cancelArchive(message.id);
+    } else if (message.type === 'archive' && this.model.rows.get(message.id)?.archived === false) {
       await vscode.commands.executeCommand('workspaceChats.' + message.type, { id: message.id });
     } else if (message.type === 'open' && this.model.rows.has(message.id)) {
       await vscode.commands.executeCommand('workspaceChats.open', { id: message.id });
@@ -361,6 +366,8 @@ class SidebarView {
       const pin = !isGroup && this.model.preferences.pins.includes(node.id)
         ? `<svg class="chat-pin" data-tooltip="Pinned chat" aria-hidden="true" viewBox="0 0 16 16"><path d="${menuIcons.pin}"/></svg>` : '';
       const writer = chat?.externalWriter;
+      const pending = !!this.model.preferences.pendingArchives?.[node.id];
+      const archiveHint = pending ? 'Archive queued until Codex releases the chat.' : '';
       const commands = rowCommands(this.model, node.id).join(' ');
       const icon = isGroup ? `<span class="caret"></span><svg class="group-icon" aria-hidden="true" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" d="${node.id === ':archived' ? archivePath : folderPath}"/></svg>` :
         '<img width="16" height="16" alt="" src="' + esc(item.iconPath.toString(true)) + '">';
@@ -371,11 +378,11 @@ class SidebarView {
         '<path d="M5 7V5a3 3 0 0 1 6 0v2M8 10v1.5"/></svg></span></span>';
       const row = '<div role="treeitem" tabindex="-1" aria-selected="false" aria-level="' + (group ? 2 : 1) +
         '" data-kind="' + node.kind + '" data-id="' + id + '" data-group="' + esc(group) +
-        '"' + facets + ' data-commands="' + commands + '" data-tooltip="' + esc(item.tooltip || item.label) +
-        '" aria-label="' + esc([item.accessibilityInformation?.label || item.label, lockText].filter(Boolean).join(', ')) + '"' +
+        '"' + facets + ' data-commands="' + commands + '" data-tooltip="' + esc([item.tooltip || item.label, archiveHint].filter(Boolean).join('\n')) +
+        '" aria-label="' + esc([item.accessibilityInformation?.label || item.label, lockText, archiveHint].filter(Boolean).join(', ')) + '"' +
         (isGroup ? ' aria-expanded="true"' : item.contextValue !== 'archivedChat' ? ' data-movable="true"' : '') +
         '>' + icon + title + '<span class="meta">' +
-        pin + esc(item.description) + '</span>' + (item.contextValue === 'customGroup' ? groupActions : chat && !chat.archived ? (writer ? lockedActions : rowActions) : '') + '</div>';
+        pin + esc(item.description) + '</span>' + (item.contextValue === 'customGroup' ? groupActions : chat && !chat.archived ? (pending ? pendingActions : writer ? lockedActions : rowActions) : '') + '</div>';
       return isGroup ? '<div class="chat-group" role="presentation">' + row + '<div role="group">' +
         tree.getChildren(node).map((child) => render(child, node.id)).join('') + '</div></div>' : row;
     };

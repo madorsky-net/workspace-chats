@@ -2,7 +2,7 @@
   "name": "workspace-chats",
   "displayName": "Workspace Chats",
   "description": "Organize native Codex chats by project in VS Code. Group conversations, see which need a reply, and reopen the original thread in the official Codex editor.",
-  "version": "0.20.8",
+  "version": "0.20.9",
   "icon": "media/ink-cyan.png",
   "license": "MIT",
   "publisher": "madorsky-net",
@@ -97,6 +97,7 @@
       { "command": "workspaceChats.pin", "category": "Workspace Chats", "title": "Pin Chat", "icon": "$(pin)" },
       { "command": "workspaceChats.unpin", "category": "Workspace Chats", "title": "Unpin Chat", "icon": "$(pinned)" },
       { "command": "workspaceChats.archive", "category": "Workspace Chats", "title": "Archive Chat", "icon": "$(archive)" },
+      { "command": "workspaceChats.cancelArchive", "category": "Workspace Chats", "title": "Cancel Pending Archive", "icon": "$(close)" },
       { "command": "workspaceChats.restore", "category": "Workspace Chats", "title": "Restore Chat", "icon": "$(discard)" },
       { "command": "workspaceChats.renameGroup", "category": "Workspace Chats", "title": "Rename Group…" },
       { "command": "workspaceChats.removeGroup", "category": "Workspace Chats", "title": "Remove Group" }
@@ -112,6 +113,7 @@
         { "command": "workspaceChats.pin", "when": "false" },
         { "command": "workspaceChats.unpin", "when": "false" },
         { "command": "workspaceChats.archive", "when": "false" },
+        { "command": "workspaceChats.cancelArchive", "when": "false" },
         { "command": "workspaceChats.restore", "when": "false" },
         { "command": "workspaceChats.renameGroup", "when": "false" },
         { "command": "workspaceChats.removeGroup", "when": "false" }

@@ -4,6 +4,10 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Added more space above and below the sidebar search field on narrow and wide layouts. Development build 0.20.9, PR #67.
+
+- **Archive when released** remembers a requested archive for a closed chat still held by this VS Code window. Reopening the chat, new activity or **Cancel Pending Archive** cancels the request. Development build 0.20.9, PR #67.
+
 - Codex usage appears above the chat list by default. An explicit **Bottom** setting still places it below the list. Development build 0.20.8, PR #66.
 
 - Archive tries immediately for an already-closed chat held by this VS Code window. If the native editor still owns it, a button opens that chat so you can archive it there. The sidebar also recognizes an unfinished turn from an earlier process when you reopen its chat. Development build 0.20.8, PR #66.

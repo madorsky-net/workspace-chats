@@ -50,9 +50,11 @@ class Sidebar {
     this.sessions = new SidebarView(this, context.extensionUri);
     const refreshVisible = () => {
       if (this.sessions.visible || this.newTitleTabs?.has(activeChat(false))) void this.refresh();
+      else if (this.scope?.folders.length && Object.keys(this.preferences.pendingArchives || {}).length) void this.refreshHistory();
     };
     const syncTab = () => {
       const ids = openChatIds(vscode.window.tabGroups.all);
+      for (const id of ids) if (this.preferences.pendingArchives?.[id]) void this.cancelArchive(id);
       const active = activeChat(false);
       for (const id of this.openIds) if (!ids.has(id)) this.newTitleTabs.delete(id);
       if (active !== this.editorChatId || ids.size !== this.openIds.size || [...ids].some((id) => !this.openIds.has(id))) {
@@ -173,7 +175,7 @@ class Sidebar {
   async restoreLastChat() {
     const id = this.context.workspaceState.get(lastChatKey);
     const settings = vscode.workspace.getConfiguration('codexChats');
-    if (!this.scope.folders.length || !validId(id) || !settings.get('restoreLastChatOnStartup') || activeChat(false) === id) {
+    if (!this.scope.folders.length || !validId(id) || this.preferences.pendingArchives?.[id] || !settings.get('restoreLastChatOnStartup') || activeChat(false) === id) {
       return this.rememberChat(activeChat(false));
     }
     const initialTab = vscode.window.tabGroups.activeTabGroup.activeTab;
@@ -497,6 +499,7 @@ class Sidebar {
     this.tree.event.fire();
     void this.recordActive();
     this.updateTabTitleOffer();
+    await this.retryPendingArchives(rows, epoch);
     await this.syncGroups();
   }
 
@@ -891,11 +894,66 @@ class Sidebar {
     try { return await job; } finally { jobs.delete(node?.id); }
   }
 
-  async offerNativeArchive(row) {
-    const epoch = this.epoch, action = 'Open in Codex editor';
-    const choice = await vscode.window.showWarningMessage('The Codex extension in this VS Code window still holds “' +
-      row.title + '” after its tab closed. Open the chat and choose Archive chat in Codex.', action);
+  async cancelArchive(id) {
+    if (!this.preferences.pendingArchives?.[id]) return;
+    delete this.preferences.pendingArchives[id];
+    await this.save();
+  }
+
+  async retryPendingArchives(rows, epoch) {
+    for (const [id, intent] of Object.entries(this.preferences.pendingArchives || {})) {
+      if (epoch !== this.epoch || this.closed) return;
+      const row = rows.get(id);
+      if (!row || row.archived || this.openIds.has(id) || row.status === 'active' ||
+          row.updated !== intent.updated || (row.observation?.turnId && row.observation.turnId !== intent.turn)) {
+        await this.cancelArchive(id);
+        continue;
+      }
+      if (this.activity.writer(id) !== 'gone') continue;
+      // Recheck against Codex immediately before sending the original, user-requested archive.
+      const current = await this.member(id, false);
+      if (epoch !== this.epoch || this.preferences.pendingArchives[id] !== intent) continue;
+      if (!current || current.updated !== intent.updated || current.status === 'active' ||
+          openChatIds(vscode.window.tabGroups.all).has(id)) {
+        await this.cancelArchive(id);
+        continue;
+      }
+      if (this.activity.writer(id) !== 'gone') continue;
+      try {
+        await this.backend().setArchived(id, true);
+      } catch (error) {
+        if (epoch !== this.epoch) return;
+        if (error.code === -32600 && this.activity.writer(id) === 'present') continue;
+        await this.cancelArchive(id);
+        void vscode.window.showWarningMessage('Codex declined the pending archive for “' + row.title + '”. You can try Archive again.');
+        continue;
+      }
+      if (epoch !== this.epoch) return;
+      await this.cancelArchive(id);
+      void vscode.window.showInformationMessage('Archived “' + row.title + '”.');
+    }
+  }
+
+  async offerNativeArchive(row, local = true) {
+    const epoch = this.epoch, action = 'Open in Codex editor', defer = 'Archive when released';
+    const holder = local ? 'The Codex extension in this VS Code window' : 'A Codex process';
+    const choice = await vscode.window.showWarningMessage(holder + ' still holds “' +
+      row.title + '” after its tab closed. Workspace Chats can archive it when Codex releases it.', action, defer);
     if (choice === action && epoch === this.epoch) await this.open(row);
+    if (choice !== defer || epoch !== this.epoch) return;
+    if (await this.queueArchive(row, epoch)) {
+      void vscode.window.showInformationMessage('Archive queued for “' + row.title + '”. Reopening the chat cancels it.');
+    }
+  }
+
+  async queueArchive(row, epoch) {
+    const current = await this.member(row.id, false);
+    if (epoch !== this.epoch || !current || current.updated !== row.updated || current.status === 'active' ||
+        openChatIds(vscode.window.tabGroups.all).has(row.id)) return;
+    const pending = this.preferences.pendingArchives ??= {};
+    pending[row.id] = { updated: row.updated, turn: this.activity.get([row]).get(row.id)?.turnId };
+    await this.save();
+    return true;
   }
 
   async changeArchived(node, archived) {
@@ -960,19 +1018,19 @@ class Sidebar {
             }
             await new Promise(resolve => setTimeout(resolve, Math.min(1000, Math.max(0, deadline - Date.now()))));
           }
-          if (pending() && owner?.local) {
+          if (pending() && (tabs.length || owner?.local)) {
             const latestOwner = await queryOwner();
             if (!pending()) return false;
             if (latestOwner && !latestOwner.local) reportLock(latestOwner);
             if (await attempt()) return true;
-            if (pending() && latestOwner?.local) return 'held';
+            if (pending() && this.activity.writer(row.id) === 'present') return latestOwner?.local ? 'held' : 'unknownHolder';
           }
           if (pending()) throw new Error('Archive timed out for “' + row.title +
             '”. Archive it in the Codex client that last used it. If that was VS Code, finish any running chats, reload that window, then retry Archive.');
           return false;
         } finally { listener.dispose(); }
       });
-      if (done === 'held' && stillClosed()) return this.offerNativeArchive(row);
+      if ((done === 'held' || done === 'unknownHolder') && stillClosed()) return this.offerNativeArchive(row, done === 'held');
       if (done !== true) return;
     }
     await this.reloadAfterChange();
@@ -1000,6 +1058,7 @@ function activate(context) {
     copyId: (n) => sidebar.rows.has(n?.id) && vscode.env.clipboard.writeText(n.id),
     reopen: (n) => sidebar.reopen(n), rename: (n) => sidebar.sessions.beginRename(n?.id), move: (n) => sidebar.move(n), pin: (n) => sidebar.pin(n, true), unpin: (n) => sidebar.pin(n, false), sort: () => sidebar.sort(),
     showArchive: () => sidebar.showArchive(), archive: (n) => sidebar.archive(n, true), restore: (n) => sidebar.archive(n, false),
+    cancelArchive: (n) => sidebar.cancelArchive(n?.id),
   };
   context.subscriptions.push(sidebar);
   for (const [name, handler] of Object.entries(handlers)) {

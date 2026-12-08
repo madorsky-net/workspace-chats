@@ -12,7 +12,7 @@ body:not([data-startup=ready]) > :not(#startup), body[data-startup=ready] #start
   color: var(--vscode-textLink-foreground); font: inherit; font-size: .92em; text-decoration: underline; cursor: pointer }
 [data-action=refreshTabTitle]:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px }
 .renaming [data-action=refreshTabTitle] { display: none }
-.browse-tools { display: flex; justify-content: flex-end; gap: 2px; padding: 2px 5px }
+.browse-tools { display: flex; align-items: center; justify-content: flex-end; gap: 2px; padding: 6px 5px }
 .browse-tools > button, #more-tools { flex: none }
 #more-tools summary { display: grid; place-items: center; width: 26px; height: 24px; border-radius: 4px; cursor: pointer; list-style: none }
 #more-tools summary:hover, #more-tools[open] summary { background: var(--vscode-toolbar-hoverBackground) }
@@ -29,7 +29,7 @@ body:not([data-startup=ready]) > :not(#startup), body[data-startup=ready] #start
 #search-box:focus-within { border-color: var(--vscode-focusBorder) }
 #query { flex: 1; min-width: 0; color: var(--vscode-input-foreground); padding: 4px 6px; background: transparent; font: inherit; border: 0 }
 #browse #query:focus { outline: none }
-.tools-menu, #filter-panel { position: absolute; top: 27px; right: 5px; width: min(185px, calc(100% - 10px)); padding: 4px; border-radius: 6px;
+.tools-menu, #filter-panel { position: absolute; top: 100%; right: 5px; width: min(185px, calc(100% - 10px)); padding: 4px; border-radius: 6px;
   background: var(--vscode-menu-background, var(--vscode-editorWidget-background)); color: var(--vscode-menu-foreground, var(--vscode-foreground));
   border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, var(--vscode-descriptionForeground))); box-shadow: 0 3px 10px var(--vscode-widget-shadow);
   max-height: calc(100vh - 34px); overflow: auto }

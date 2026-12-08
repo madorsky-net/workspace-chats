@@ -2,7 +2,7 @@
 
 Workspace Chats organizes your native Codex conversations by project in a VS Code sidebar. Group work in progress, see which chats need a reply, and select a conversation to reopen the original thread in the official Codex editor. Write messages, read replies, and handle approvals there. New chats started from the sidebar are native Codex threads too. The screenshots use invented conversations and accounts.
 
-![Workspace Chats with usage at the top, the search field and an expanded Archived group](docs/screenshots/v0.20.8/top-usage.png)
+![Workspace Chats with usage at the top, the search field and an expanded Archived group](docs/screenshots/v0.20.9/top-usage.png)
 
 **Figure: The sidebar shows two chats in In progress, two ungrouped chats and one archived conversation.**
 
@@ -16,7 +16,7 @@ The list uses each thread’s recorded starting folder. Multi-root workspaces in
 
 On first use, choose whether to add topic emojis to saved Codex titles and sync sidebar groups to native Codex sections. Both options start off in a fresh profile. Select **Save choices** to keep either, both, or neither. Change your defaults later under **… → Settings**. A workspace can override section sync under **… → Codex sections**.
 
-![First-use options for saved title emojis and native section sync, both unchecked](docs/screenshots/v0.20.0/first-use.png)
+![First-use options for saved title emojis and native section sync, both unchecked](docs/screenshots/v0.20.9/first-use.png)
 
 **Figure: Choose either automation or save both unchecked to keep existing Codex titles and sections as they are.**
 
@@ -30,7 +30,7 @@ When you restart VS Code or reload the window, Workspace Chats waits for the off
 
 Switching editor tabs highlights the corresponding chat and expands its group. Opening a chat marks its visible result as read. Background tabs keep their unread indicators. A chat you mark unread stays marked until you revisit it.
 
-![Review sample toolbar selected in the sidebar after restarting VS Code](docs/screenshots/v0.19.8/restored-chat.png)
+![Review sample toolbar selected in the sidebar after restarting VS Code](docs/screenshots/v0.20.9/restored-chat.png)
 
 **Figure: The sidebar highlights the last chat viewed in this workspace after VS Code reopens its editor.**
 
@@ -40,7 +40,7 @@ If a tab shows **Codex could not start**, right-click that conversation in **Wor
 
 To recover several tabs automatically, set **Workspace Chats → Reopen Restored Chats On Startup** to `onTimeout` in VS Code Settings. For the first two minutes after the extension host starts, Workspace Chats checks this window’s local Codex log for a panel renderer timeout. One timeout triggers a single recovery pass after workspace history loads. Choose `always` to run the same pass on every startup, including when the native log is unavailable. Background chats reopen in their original editor groups. This runs once and includes healthy editors because the native timeout does not identify the failed chat. It skips new drafts, pinned editor tabs, dirty editors, and chats with a running turn or pending input. Copy unsent attachments before reloading. Leave the setting off to recover individual editors as needed.
 
-![VS Code Settings showing startup editor recovery set to onTimeout](docs/screenshots/v0.20.2/recovery-settings.png)
+![VS Code Settings showing startup editor recovery set to onTimeout](docs/screenshots/v0.20.9/recovery-settings.png)
 
 **Figure: Select onTimeout to recreate restored chat editors after a startup timeout.**
 
@@ -54,7 +54,7 @@ VS Code can also restore Codex editors itself. If the sidebar has loaded but an 
 
 Open **…** to see the current order beside **Sort chats**. Check **Show archived chats** to include the **Archived** group. To return a conversation to the active list, right-click it in that group and choose **Restore Chat**. Archive and restore update Codex’s own archive. Groups, pins, sorting and archive visibility are saved per workspace.
 
-![More actions with Last updated selected and Show archived chats checked](docs/screenshots/v0.20.0/archive-checkbox.png)
+![More actions with Last updated selected and Show archived chats checked](docs/screenshots/v0.20.9/archive-checkbox.png)
 
 **Figure: The More actions menu shows the current sort order and whether archived chats are visible.**
 
@@ -70,27 +70,27 @@ Moves made in the standalone app appear on the sidebar’s next refresh, about e
 
 Removing a group releases its workspace assignments and leaves the native section available for any chats added from elsewhere. A grouped **+** uses the chosen folder’s configured Codex model and reasoning effort, including inherited user defaults.
 
-![Codex sections with a checked Sync workspace groups option and a section name preview](docs/screenshots/v0.19.4/section-checkbox.png)
+![Codex sections with the Sync workspace groups option and a section name preview](docs/screenshots/v0.20.9/section-checkbox.png)
 
 **Figure: Sync workspace groups uses the same checkbox as the chat filters. The preview shows the linked section name.**
 
-![A custom group row showing the plus and pencil beside its name](docs/screenshots/v0.20.0/group-actions.png)
+![A custom group row showing the plus and pencil beside its name](docs/screenshots/v0.20.9/group-actions.png)
 
-**Figure: The plus starts a chat in Design reviews and the pencil edits the group name.**
+**Figure: The plus starts a chat in In progress and the pencil edits the group name.**
 
 Start a chat with either **+** and send its first message. The sidebar uses the opening message to give an unnamed chat a short title, even while the first reply is running. It skips web links and conversational lead-ins, looks for the requested action, and can pair it with a subject introduced earlier. If the message contains only a link, the title is **Review shared link**. Naming runs locally and uses no model allowance.
 
 Workspace Chats saves the result as the Codex thread name. **Auto Title Emoji** adds the folder’s topic emoji. You can edit the saved name with the pencil. A native editor tab may still say **Codex** until its caption refreshes after the first turn.
 
-![Monitor SilverLeaf sensor selected in the Device lab group](docs/screenshots/v0.19.12/chat-titles.png)
+![Monitor SilverLeaf sensor selected in the Device lab group](docs/screenshots/v0.20.9/chat-titles.png)
 
 **Figure: A message beginning with a product link appears in Device lab as “Monitor SilverLeaf sensor.”**
 
-![A synthetic networking conversation with its recovered title and topic emoji](docs/screenshots/v0.20.0/group-titles.png)
+![A synthetic networking conversation with its recovered title and topic emoji](docs/screenshots/v0.20.9/group-titles.png)
 
 **Figure: A grouped chat shows its opening topic and the matching workspace emoji.**
 
-![A chat being dragged over a group outlined with a dashed border](docs/screenshots/v0.20.0/drag-feedback.png)
+![A chat being dragged over a group outlined with a dashed border](docs/screenshots/v0.20.9/drag-feedback.png)
 
 **Figure: The dashed outline marks the destination group before you drop the selected chat.**
 
@@ -98,17 +98,17 @@ Hover over a chat to rename or archive it, including in search results. With the
 
 **Pin Chat** keeps the chat above unpinned chats in its current group. Workspace Chats saves pins in this VS Code workspace. The standalone Codex app manages its own pins.
 
-![Right-click menu showing icons for archive, rename, move, pin, read status, copy and reopen](docs/screenshots/v0.19.0/chat-actions.png)
+![Right-click menu showing icons for archive, rename, move, pin, read status, copy and reopen](docs/screenshots/v0.20.9/chat-actions.png)
 
 **Figure: Chat actions use the same outline icons as the three-dot toolbar menu. Pin Chat changes to Unpin Chat after selection.**
 
-![Pencil and archive box beside a chat title with the rounded Archive session tooltip visible](docs/screenshots/v0.20.7/hover-actions.png)
+![Pencil and archive box beside a chat title with the rounded Archive session tooltip visible](docs/screenshots/v0.20.9/hover-actions.png)
 
 **Figure: Hovering over or focusing the archive button shows its rounded tooltip beside the chat.**
 
 Click the pencil or right-click the row and choose **Rename Chat** to edit the title in place. Click **✓** or press **Enter** in the field to save the title to the Codex conversation. Click **×** (**Cancel rename**) or press **Escape** to discard the draft. The field keeps your draft while the list refreshes. Group names use the same controls.
 
-![A chat title field with the Save checkmark and the focused Cancel rename cross](docs/screenshots/v0.20.0/inline-rename.png)
+![A chat title field with the Save checkmark and the Cancel rename cross](docs/screenshots/v0.20.9/inline-rename.png)
 
 **Figure: The checkmark saves the edited title. The cross discards the draft.**
 
@@ -116,13 +116,13 @@ Click the pencil or right-click the row and choose **Rename Chat** to edit the t
 
 The toolbar **+** opens a native editor for a specific Codex thread. Once Codex lists the conversation, its **Ungrouped** row follows the active editor. Selecting that row focuses the same tab. A status or tab filter keeps the newly active conversation visible until you change editors or edit the filters. Text search still applies.
 
-![The selected chat and a working chat with the open-tab filter active](docs/screenshots/v0.20.0/toolbar-chat.png)
+![The selected chat and a working chat with the open-tab filter active](docs/screenshots/v0.20.9/toolbar-chat.png)
 
 **Figure: The sidebar keeps the active conversation selected when its open state changes.**
 
 On startup, **Loading Codex…** appears while the official extension activates and the local Codex service loads this workspace’s history. The toolbar appears when that succeeds, including for an empty workspace. If history fails to load, select **Retry**.
 
-![Sidebar waiting for the local history service](docs/screenshots/v0.19.3/startup.png)
+![Sidebar waiting for the local history service](docs/screenshots/v0.20.9/startup.png)
 
 **Figure: The startup view holds the chat controls until Codex responds.**
 
@@ -130,7 +130,7 @@ The official Codex extension reads the tab title when it opens the editor. If th
 
 If you miss the notification, select that tab. **Refresh tab title** appears beside the chat name while its editor caption is stale. Hover or focus the button for the draft reminder. This works for both the toolbar **+** and the **+** beside a group.
 
-![Refresh tab title beside the completed chat in a narrow sidebar](docs/screenshots/v0.20.1/row-refresh-title.png)
+![Refresh tab title beside the completed chat in a narrow sidebar](docs/screenshots/v0.20.9/row-refresh-title.png)
 
 **Figure: Refresh tab title appears on the conversation whose editor tab still has its old name.**
 
@@ -138,7 +138,7 @@ To refresh new tabs automatically, open **… → Settings → Auto Refresh Tab 
 
 Workspace Chats cannot inspect unsent text or images in the native composer. Reopening can discard an attached image. Leave the setting off to keep control of the timing.
 
-![Auto Refresh Tab Title enabled in VS Code Settings](docs/screenshots/v0.19.6/auto-refresh.png)
+![Auto Refresh Tab Title enabled in VS Code Settings](docs/screenshots/v0.20.9/auto-refresh.png)
 
 **Figure: Auto Refresh Tab Title enables a one-time reopen after the first reply and explains the risk to unsent images.**
 
@@ -148,13 +148,13 @@ Codex chooses the resulting caption. If its saved history still reports an earli
 
 Type in **Search chats** in the sidebar toolbar to find chats across groups, including collapsed ones. To focus the field from the Command Palette, run **Workspace Chats: Find Chat in This Workspace**. Select a result or press **Enter** to open the first match. When the field contains text, click **×** or press **Escape** to clear it and return to the grouped list with your filters applied. In a narrow sidebar, **Create group** moves into **…**.
 
-![Toolbar search for “view” showing two matching titles and a clear button](docs/screenshots/v0.20.7/sidebar-search.png)
+![Toolbar search for “view” showing two matching titles and a clear button](docs/screenshots/v0.20.9/sidebar-search.png)
 
 **Figure: Typing in the toolbar narrows the list and highlights the matching text in each title.**
 
 Select the funnel to filter by status and by open or closed tabs. **Active** includes chats that are working or need input, including chats whose tab is closed here. A completed chat can still have an open tab. Selecting multiple statuses includes any of them. A tab filter narrows that set further. Counts update with your search and filters. **Clear filters** keeps the search text.
 
-![Filter panel with Active checked, one working chat and one chat waiting for input](docs/screenshots/v0.20.0/active-filter.png)
+![Filter panel with Active checked, one working chat and one chat waiting for input](docs/screenshots/v0.20.9/active-filter.png)
 
 **Figure: Active shows two chats here. One is working and one needs input. The tab counts show one open and one closed.**
 
@@ -164,31 +164,31 @@ On Windows, a small gray padlock after a chat’s title means another process ho
 
 Archiving an idle chat closes its editor tabs in this VS Code window, then moves the chat to **Archived**. Other tabs stay open. A padlock hides **Archive Chat** from the row and its right-click menu. After the other app releases the chat, refresh to make Archive available again.
 
-If you already closed the tab and this window’s Codex process still holds the chat, Workspace Chats tries the archive immediately. If Codex declines, choose **Open in Codex editor** and use Codex’s **Archive chat** action for that conversation. The standalone app can be closed while the VS Code extension still holds a chat.
+If this window’s Codex process still holds a chat after its tab closes, an archive request can fail in both Workspace Chats and the standalone app. Choose **Archive when released** to retry automatically once the lock clears. The request survives a VS Code restart. The chat stays in its group until Codex accepts the archive. Reopen the chat or choose **Cancel Pending Archive** to cancel. New activity also cancels the request.
 
-![Notification for a synthetic chat still held by the local Codex editor](docs/screenshots/v0.20.8/archive-in-editor.png)
+![Notification for a synthetic chat still held by the local Codex editor](docs/screenshots/v0.20.9/archive-in-editor.png)
 
-**Figure: Open in Codex editor takes you to the conversation that the local Codex process still holds.**
+**Figure: Archive when released queues this closed chat. Open in Codex editor returns to the conversation.**
 
 When Workspace Chats closes the editor for you, it gives Codex up to 20 seconds to release the chat and finishes the archive as soon as it can. Choose **Cancel** or reopen the conversation to stop waiting.
 
-![Cancellable archive wait for a disposable chat](docs/screenshots/v0.19.7/archive-progress.png)
+![Cancellable archive wait for a disposable chat](docs/screenshots/v0.20.9/archive-progress.png)
 
 **Figure: The notification names the chat, shows the 20-second wait limit and offers Cancel.**
 
 After a timeout the chat remains in history. You can retry **Archive** after its writer releases it.
 
-![An archived chat marked Closed below another conversation marked Open](docs/screenshots/v0.20.0/archive-open.png)
+![The expanded Archived group with an archive box and a sample conversation](docs/screenshots/v0.20.9/archive-open.png)
 
-**Figure: Review old design is closed in Archived while Review navigation has an open editor.**
+**Figure: The archive box distinguishes Archived from workspace groups. Expand it to see archived chats.**
 
-![A locked synthetic chat showing the rename action beside its padlock](docs/screenshots/v0.20.0/locked-chat.png)
+![A locked synthetic chat showing the rename action beside its padlock](docs/screenshots/v0.20.9/locked-chat.png)
 
 **Figure: A locked chat keeps its rename pencil while another process holds the write lock.**
 
 Hover over a chat for turn details, or choose **… → Chat status key**.
 
-![Chat Status Key displaying each dot, ring and empty marker](docs/screenshots/v0.8.0/status-key.png)
+![Chat Status Key displaying each dot, ring and empty marker](docs/screenshots/v0.20.9/status-key.png)
 
 **Figure: The status key illustrates which markers mean working, waiting for input, unread, open or closed.**
 
@@ -204,11 +204,11 @@ Hover over a chat for turn details, or choose **… → Chat status key**.
 
 The leading marker shows chat status. A request for input takes priority over work in progress, then unread results, then open or closed state. A small outline pin marks a pinned chat. The compact number is the chat’s cumulative token count, followed by the time since its last activity. A dash means the local index has no total. Hover over a row for its exact token count and tab state, including when an unread marker is showing. Viewing a tab alone can leave its age unchanged.
 
-![Five chat titles with status markers at the left and token count and age indented underneath](docs/screenshots/v0.20.7/chat-rows-narrow.png)
+![Five chat titles with status markers at the left and token count and age indented underneath](docs/screenshots/v0.20.9/chat-rows-narrow.png)
 
 **Figure: In a narrow sidebar, the indented second line keeps each chat’s details together under its title.**
 
-![The same five chats with their details aligned along the right edge](docs/screenshots/v0.20.7/chat-rows-wide.png)
+![The same five chats with their details aligned along the right edge](docs/screenshots/v0.20.9/chat-rows-wide.png)
 
 **Figure: Widening the sidebar puts the details on the same line and aligns them to the right.**
 
@@ -216,17 +216,17 @@ Each window runs its own Codex backend. A permission prompt in another backend c
 
 ## Account usage
 
-![Expanded usage above the toolbar with two limits and a View details link](docs/screenshots/v0.20.8/top-usage.png)
+![Expanded usage above the toolbar with two limits and a View details link](docs/screenshots/v0.20.9/top-usage.png)
 
 **Figure: A small gap separates View details from the toolbar when usage is at the top.**
 
 The collapsible **Codex usage** section appears above the toolbar by default. It shows the percentage used and time until reset for each limit Codex reports, including five-hour and weekly limits. Choose **Bottom** in **Workspace Chats › Usage Position** to move it below the chat list. Chats refresh about every seven seconds while the list is visible. Usage refreshes about every 90 seconds and responds to limit updates. Choose **… → Refresh chats and usage** for an immediate check.
 
-If the usage check fails, the footer shows **Usage unavailable** and clears the account email. Refresh after signing back in to see current account details.
+If the usage check fails, the usage section shows **Usage unavailable** and clears the account email. Refresh after signing back in to see current account details.
 
-![Codex usage footer showing Usage unavailable and the generic Codex label](docs/screenshots/v0.19.1/usage-unavailable.png)
+![The usage section showing Usage unavailable and the generic Codex label](docs/screenshots/v0.20.9/usage-unavailable.png)
 
-**Figure: The footer identifies the provider while account usage is unavailable.**
+**Figure: The usage section identifies the provider while account usage is unavailable.**
 
 **View details** checks allowance and token activity about every 90 seconds while visible. The allowance shows the percentage used in the current window. The **Today since** line measures percentage points used since the first allowance check on this device that day, or since the window restarted. The timestamp identifies when measurement began.
 
@@ -236,11 +236,11 @@ The Codex app server supplies the daily totals through `account/usage/read`. **P
 
 **Use one reset…** selects the available credit with the earliest reported expiry. The confirmation gives its name, expiry date and local time. Credits without an expiry come last. The extension checks the account and selected credit again before redeeming. A full reset restores eligible allowances to 100% and restarts their schedules. Check **Open usage online** afterward for the next refresh time. [OpenAI’s reset guide](https://help.openai.com/en/articles/20001498-how-resets-work-in-codex) · [Account usage overview](https://chatgpt.com/settings/usage?tab=overview)
 
-![Usage details with daily token totals, pending reports, and a borderless close button](docs/screenshots/v0.20.6/daily-usage.png)
+![Usage details with daily token totals, pending reports, and a borderless close button](docs/screenshots/v0.20.9/daily-usage.png)
 
 **Figure: Last 7 days shows the latest reported token totals and identifies dates still pending.**
 
-![Reset confirmation naming the selected credit and its expiry](docs/screenshots/v0.19.13/reset-expiry.png)
+![Reset confirmation naming the selected credit and its expiry](docs/screenshots/v0.20.9/reset-expiry.png)
 
 **Figure: The confirmation identifies the banked reset and gives its expiry before you spend it.**
 
@@ -248,7 +248,7 @@ The Codex app server supplies the daily totals through `account/usage/read`. **P
 
 Choose **… → Model configuration** to set the default model and reasoning effort. Under **Models shown in chat**, check the models you want in the native Codex editor picker. Keep at least one checked. The default model selector uses this same shortlist.
 
-![Default model and effort above a model checklist with two entries selected](docs/screenshots/v0.20.0/model-configuration.png)
+![Default model and effort above a model checklist with two entries selected](docs/screenshots/v0.20.9/model-configuration.png)
 
 **Figure: Two checked models form the editor shortlist, with the default model and reasoning effort selected above.**
 
@@ -260,7 +260,7 @@ Enable **Auto Title Emoji** to prefix saved Codex titles. Visiting a saved chat 
 
 Open **… → Settings** to see this extension’s VS Code settings. Turn off **Auto Title Emoji** to stop adding prefixes. Existing saved titles keep their emojis. Choose **User** for a default, **Workspace** for a project, or a folder in a multi-root workspace. **Title Emoji Rules** accepts a different list at each scope.
 
-![Sidebar menu with the Settings shortcut](docs/screenshots/v0.19.5/extension-settings.png)
+![Sidebar menu with the Settings shortcut](docs/screenshots/v0.20.9/extension-settings.png)
 
 **Figure: Settings opens VS Code filtered to Workspace Chats.**
 
@@ -272,7 +272,7 @@ Open **… → Settings** to see this extension’s VS Code settings. Turn off *
 
 Rules match words in the title and short opening preview locally. Earlier lines win ties. **Otherwise** is an optional fallback. Without it, unmatched titles keep their names. Rename a chat with an approved emoji to override the automatic choice. If you remove a prefix from the rules, a subsequent visit or new activity can replace it. **Reset Setting** restores the inherited rules.
 
-![Workspace Settings open to three custom emoji rules](docs/screenshots/v0.20.0/workspace-emoji.png)
+![Workspace Settings open to three custom emoji rules](docs/screenshots/v0.20.9/workspace-emoji.png)
 
 **Figure: Workspace rules give one project its own topic emojis while other projects inherit the user defaults.**
 
