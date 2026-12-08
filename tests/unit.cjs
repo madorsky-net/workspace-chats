@@ -44,6 +44,22 @@ test('exact normalized roots, Windows namespaced drive and UNC, POSIX case and n
   assert.equal(plain('  A\nB\u202eC '), 'A B C');
 });
 
+test('a failed Codex usage refresh clears the previous account from the footer', async () => {
+  const sidebar = Object.assign(Object.create(Sidebar.prototype), {
+    epoch: 1, accountLabel: 'previous@example.invalid',
+    backend: () => ({
+      usage: async () => { throw new Error('Usage unavailable'); },
+      accountLabel: async () => undefined,
+    }),
+    renderUsage() { this.footer = usageHtml(this.usageRows, this.accountLabel); },
+  });
+  await sidebar.refreshUsage(true);
+  assert.equal(sidebar.accountLabel, undefined);
+  assert.match(sidebar.footer, /Usage unavailable/);
+  assert.match(sidebar.footer, />Codex<\/span>/);
+  assert.doesNotMatch(sidebar.footer, /previous@example/);
+});
+
 test('last viewed chat survives file tabs and ignores stale membership results', async () => {
   const state = new Map();
   const sidebar = Object.assign(Object.create(Sidebar.prototype), {

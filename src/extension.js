@@ -264,6 +264,7 @@ class Sidebar {
         if (epoch === this.epoch) this.applyUsage(data);
       } catch {
         if (epoch !== this.epoch) return;
+        this.accountLabel = undefined;
         this.usageRows = [{ label: 'Usage unavailable', detail: 'Check Codex sign-in or refresh' }];
         this.renderUsage();
       }
