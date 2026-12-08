@@ -1,5 +1,6 @@
 """Build and verify a deterministic, allowlisted local VSIX with the standard library."""
 import argparse
+from datetime import date
 import hashlib
 import json
 from pathlib import Path
@@ -14,6 +15,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("output", type=Path)
 parser.add_argument("--channel", choices=("preview", "stable"))
 parser.add_argument("--version")
+parser.add_argument("--release-date", type=date.fromisoformat)
 args = parser.parse_args()
 if args.version:
     if not re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", args.version):
@@ -25,7 +27,7 @@ identity = package["name"]
 publisher = package["publisher"]
 version = package["version"]
 icon = package["icon"]
-runtime = ["package.json", "README.md", "LICENSE.txt", "media/chats.svg", "src/activity.js", "src/catalog.js", "src/lockOwners.js", "src/lockOwners.ps1",
+runtime = ["package.json", "README.md", "CHANGELOG.md", "LICENSE.txt", "media/chats.svg", "src/activity.js", "src/catalog.js", "src/lockOwners.js", "src/lockOwners.ps1",
            "src/extension.js", "src/markers.js", "src/rpc.js", "src/views.js", "src/usage.js", "src/usageDetails.js",
            "src/sidebar.js", "src/titleEmoji.js", "src/modelCatalog.js", "media/sidebar.css", "media/sidebar.js"]
 runtime.extend([icon, "src/sections.js", "src/topicTitle.js", "src/startupRecovery.js"])
@@ -41,6 +43,7 @@ for image in dict.fromkeys(re.findall(r"!\[[^\]]*\]\(([^)]+)\)", readme)):
         image_assets.append(f'<Asset Type="{asset_type}" Path="extension/{image}" Addressable="true" />')
         readme = readme.replace(f"]({image})", f"]({gallery}/{asset_type})")
 if args.channel:
+    readme = readme.replace("](CHANGELOG.md)", f"]({gallery}/Microsoft.VisualStudio.Services.Content.Changelog)")
     readme = readme.replace("](LICENSE.txt)", f"]({gallery}/Microsoft.VisualStudio.Services.Content.License)")
 preview_property = '<Property Id="Microsoft.VisualStudio.Code.PreRelease" Value="true" />' if args.channel == "preview" else ""
 gallery_flags = "<GalleryFlags>Public</GalleryFlags>" if args.channel else ""
@@ -68,6 +71,7 @@ manifest = f"""<?xml version="1.0" encoding="utf-8"?>
     <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true" />
     <Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/{icon}" Addressable="true" />
     <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true" />
+    <Asset Type="Microsoft.VisualStudio.Services.Content.Changelog" Path="extension/CHANGELOG.md" Addressable="true" />
     <Asset Type="Microsoft.VisualStudio.Services.Content.License" Path="extension/LICENSE.txt" Addressable="true" />
   </Assets>
 </PackageManifest>
@@ -80,6 +84,15 @@ content_types = ('<?xml version="1.0" encoding="utf-8"?>\n'
                  + "</Types>\n")
 entries = {"[Content_Types].xml": content_types.encode(), "extension.vsixmanifest": manifest.encode()}
 entries.update({"extension/" + p: (root / p).read_bytes() for p in runtime})
+if args.channel:
+    changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+    heading = f"## {version} — {args.channel.title()}"
+    if args.release_date:
+        heading += f" — {args.release_date}"
+    changelog, count = re.subn(r"^## Unreleased$", heading, changelog, flags=re.MULTILINE)
+    if count != 1:
+        raise ValueError("The changelog must have exactly one Unreleased section")
+    entries["extension/CHANGELOG.md"] = changelog.encode()
 if args.channel or args.version:
     entries["extension/package.json"] = (json.dumps(package, ensure_ascii=False, indent=2) + "\n").encode()
     entries["extension/README.md"] = readme.encode()

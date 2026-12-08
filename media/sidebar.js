@@ -134,7 +134,7 @@ function renderList() {
   for (const row of tree.querySelectorAll('[data-kind=chat]')) {
     const { status, tab } = row.dataset;
     const label = row.querySelector('.label');
-    const searchable = [label.textContent, status === 'waiting' ? 'Needs input' : status, tab + ' in this window',
+    const searchable = [label.textContent, status === 'waiting' ? 'Needs input' : status, tab + ' in this window', row.hasAttribute('data-unread') ? 'Unread' : '',
       row.querySelector('.chat-pin') ? 'Pinned' : '', row.querySelector('.meta').textContent].join(' ').toLowerCase();
     if (!searchable.includes(folded)) { row.remove(); continue; }
     // Archive visibility has its own switch. Status and tab filters describe the current chat list.

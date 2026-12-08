@@ -109,6 +109,8 @@ exports.run = async function () {
     const item = sidebar.tree.getTreeItem({ kind: 'chat', id: fixture.ids[0] });
     assert.equal(item.iconPath, sidebar.icons.unread);
     assert.match(item.tooltip, /reply you haven’t read/);
+    assert.doesNotMatch(item.description, /Unread|Working|Needs input|Open|Closed/);
+    assert.match(item.accessibilityInformation.label, /Unread/);
     const commands = await vscode.commands.getCommands(true);
     assert.ok(commands.includes('workspaceChats.usageDetails') && commands.includes('workspaceChats.statusKey'));
     pass('Usage footer shows one or two real progress bars and leaves the chat tree free of usage text');

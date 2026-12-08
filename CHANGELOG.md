@@ -1,0 +1,104 @@
+# Workspace Chats changelog
+
+Marketplace releases are listed newest first. Dates use Sydney time. The development history below records the local versions and pull requests that went into the first preview.
+
+## Unreleased
+
+- Search stays open in the sidebar. Type to filter, then click × or press Escape to clear. Chat rows use a monochrome pin and compact counts such as `41.7M`. Hover for the exact token total and whether the tab is open. Development build 0.20.4, PR #62.
+- Toolbar, chat and action tooltips have rounded corners and support keyboard focus. Development build 0.20.5, PR #63.
+- Usage details shows **Lifetime tokens**, neutral action buttons and a borderless close ×. Development build 0.20.6, PR #63.
+- Chat rows now show just the token count and last activity time. The leading marker identifies working, needs-input and unread chats. Hover over a row for details or use the status filters. Development build 0.20.7, PR #64.
+- Sidebar tooltips have a slightly brighter outline that follows the current theme. Open **Changelog** on the extension’s VS Code details page to read the bundled release history. PR #64.
+
+## 0.20.21 — Preview — 2026-12-09
+
+- Fixed the screenshot and license URLs in the public Marketplace description. Added a signed-out check that compares the rendered screenshots with the original PNGs. PR #61.
+
+## 0.20.16 — Preview — 2026-12-09
+
+- In narrow sidebars, chat details are indented below the title. In wider sidebars, they align at the right edge. Development build 0.20.3, PR #59.
+- Set the Marketplace package visibility to public so people can download the VSIX without signing in. PR #60.
+
+## 0.20.11 — Preview — 2026-12-09
+
+The first Marketplace upload brought the local organizer to the **madorsky-net** publisher. It opens native Codex chats, organizes them by workspace and group, and shows activity, quota and account usage. The published package requires desktop VS Code 1.149 or later and the official OpenAI Codex extension. Existing local-build users can transfer their saved organizer settings using the publisher migration described in the README.
+
+### Development history included in the first preview
+
+The dates below record when a build entered the main branch. PR numbers identify the changes for contributors.
+
+#### 2026-12-09
+
+| Local version | PR | Change |
+| --- | --- | --- |
+| 0.20.2 | #58 | Added startup recovery for restored Codex editors after a native panel timeout. |
+
+#### 2026-12-08
+
+| Local version | PR | Change |
+| --- | --- | --- |
+| 0.20.1 | #57 | Put **Refresh tab title** beside the chat it affects. |
+| 0.20.0 | #56 | Added packaged extension and publisher-migration checks before release changes merge. |
+| 0.20.0 | #52 | Prepared preview and stable publishing, the publisher migration and a first-use choice for title emojis and section sync. |
+| 0.19.13 | #55 | Added the last seven days of token history and identified the expiring banked credit before redemption. |
+| 0.19.12 | #54 | Improved first-message titles for chats started in the sidebar. |
+| 0.19.11 | #53 | Gave the Archived section its own archive-box icon. |
+| 0.19.10 | #51 | Fixed archived-chat visibility and distinguished missing daily usage reports from reported totals. |
+| 0.19.9 | #50 | Named sidebar chats from the first message while their first turn was running. |
+| 0.19.8 | #49 | Waited for Codex history before restoring the last viewed chat. |
+| 0.19.7 | #48 | Bounded the archive wait when Codex continued to hold a closed conversation. |
+| 0.19.6 | #47 | Refreshed new chat tab titles after the first completed reply. |
+| 0.19.5 | #46 | Kept opening-message previews out of saved titles and linked to the extension’s VS Code settings. |
+| 0.19.4 | #45 | Applied the filter menu’s checkbox style across the sidebar. |
+| 0.19.3 | #44 | Showed a loading state until Codex history was ready. |
+| 0.19.2 | #43 | Kept the tab-title refresh action available after switching editors. |
+| 0.19.1 | #42 | Cleared the previous account address when usage became unavailable. |
+| 0.19.0 | #41 | Renamed the extension to Workspace Chats and unified its chat action icons. |
+| 0.18.9 | #40 | Added icons to the chat and group context menus. |
+| 0.18.8 | #39 | Offered to refresh a native editor tab after its chat received a title. |
+| 0.18.7 | #38 | Allowed time for a local writer to release a closed chat before archiving. |
+| 0.18.6 | #37 | Kept chats started from the main toolbar associated with their original Codex editor. |
+| 0.18.5 | #36 | Added an inline cancel button when renaming chats or groups. |
+| 0.18.4 | #35 | Checked external locks and closed local editors before archiving. |
+| 0.18.3 | #34 | Preserved native naming for chats created within a group. |
+| 0.18.2 | #33 | Added space between top-positioned usage details and the toolbar. |
+| 0.18.1 | #32 | Hid the archive action on chats locked by another process. |
+| 0.18.0 | #31 | Added sync between workspace groups and native Codex sections, with a configurable workspace name. |
+| 0.17.2 | #30 | Added a checkmark to save inline renames. |
+| 0.17.1 | #29 | Adopted the cyan branching-chat icon. |
+| 0.17.0 | #28 | Added group-row shortcuts to rename a group or start a chat directly in it. |
+| 0.16.0 | #27 | Made chat titles editable in the sidebar and documented how to recover a failed editor. |
+| 0.15.0 | #26 | Added a gray lock icon for externally held chats. |
+
+#### 2026-12-07
+
+| Local version | PR | Change |
+| --- | --- | --- |
+| 0.14.0 | #25 | Restored the last viewed workspace chat on startup. |
+| 0.13.4 | #24 | Matched the archive checkbox to the filter controls. |
+| 0.13.3 | #23 | Updated the illustrated README, added figure captions and included the MIT license. |
+| 0.13.2 | #22 | Showed the current sort order and archive visibility in **More actions**. |
+| 0.13.1 | #21 | Added icons to **More actions**. |
+| 0.13.0 | #20 | Added controls for the models visible in the native Codex model picker. |
+| 0.12.4 | #19 | Made the usage details bar show the share of the allowance consumed. |
+| 0.12.3 | #18 | Followed the active Codex editor and moved manual refresh into **More actions**. |
+| 0.12.2 | #17 | Moved default model and reasoning effort into **More actions**. |
+| 0.12.1 | #16 | Removed duplicate settings and usage actions from the menu. |
+| 0.12.0 | #15 | Moved chat controls, inline search and model defaults into the sidebar. |
+| 0.11.0 | #14 | Added workspace-specific overrides for global title emoji rules. |
+| 0.10.1 | #13 | Clarified the account-wide lifetime token total and linked to the online usage overview. |
+| 0.10.0 | #12 | Added rename and archive shortcuts on chat rows. |
+| 0.9.0 | #11 | Added search and status filters inside the sidebar. |
+| 0.8.0 | #10 | Added tab state, per-chat token counts and an illustrated status key. |
+| 0.7.1 | #9 | Abbreviated daily token counts in thousands, millions and billions. |
+| 0.7.0 | #8 | Made automatic title emoji rules editable in VS Code settings. |
+| 0.6.1 | #7 | Showed daily token usage across the current allowance cycle. |
+| 0.6.0 | #6 | Added contextual emojis to saved Codex chat titles. |
+| 0.5.0 | #5 | Added usage details, allowance pacing and confirmation before using a banked reset. |
+| 0.4.3 | #4 | Previewed chat moves while dragging between groups. |
+| 0.4.2 | #3 | Added **Create group** to the toolbar. |
+| 0.4.1 | #2 | Sized the usage view to its contents. |
+| 0.4.0 | #1 | Made the sidebar usage bars configurable. |
+| 0.3.0 | — | Added the visual status key and distinguished open, working, needs-input and unread chats. |
+| 0.2.0 | — | Added drag-and-drop grouping, native chat renaming, read controls, editor recovery and a collapsible usage footer. |
+| 0.1.0 | — | Opened local Codex threads in native editors and added workspace history, groups, pins, sorting, archive and restore. |
