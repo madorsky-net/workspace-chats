@@ -95,6 +95,8 @@ class SidebarView {
         if (message.type === 'ready') {
           this.ready = true;
           this.last = {};
+          this.renderStartup();
+          if (this.model.startupPhase === 'loading') void this.model.refresh();
           this.renderDetails();
           this.renderChats();
           this.renderUsage();
@@ -106,6 +108,7 @@ class SidebarView {
       }),
       view.onDidChangeVisibility(() => {
         if (view.visible) {
+          this.renderStartup();
           if (this.searchPending) this.focusSearch();
           if (this.defaultsPending) this.openModelDefaults();
           void this.model.refresh();
@@ -127,7 +130,8 @@ class SidebarView {
     web.html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
       <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src ${web.cspSource}; script-src 'nonce-${nonce}'">
       <meta name="viewport" content="width=device-width, initial-scale=1">
-      <link rel="stylesheet" href="${asset('sidebar.css')}"></head><body>
+      <link rel="stylesheet" href="${asset('sidebar.css')}"></head><body data-startup="loading">
+      <div id="startup"><span role="status" id="startup-message">Loading Codex…</span><button type="button" id="startup-retry" hidden>Retry</button></div>
       <div id="browse">
         <div class="browse-tools">
           ${toolsHtml}
@@ -193,6 +197,7 @@ class SidebarView {
   }
 
   async handleAction(message) {
+    if (message.type === 'retryStartup') return this.model.refresh(true);
     if (message.type === 'refreshTabTitle') return this.model.refreshTabTitle(message);
     if (message.type === 'rowCommand') {
       if (rowCommands(this.model, message.id).includes(message.command)) {
@@ -302,6 +307,10 @@ class SidebarView {
     const enabled = scope.folders.length > 0;
     this.publish('usage', usageHtml(enabled ? usageRows : [{ label: scope.message }], accountLabel, enabled),
       { top: vscode.workspace.getConfiguration('codexChats').get('usagePosition') === 'top' });
+  }
+
+  renderStartup() {
+    this.publish('startup', '', { phase: this.model.startupPhase, message: this.model.startupMessage });
   }
 
   renderChats() {

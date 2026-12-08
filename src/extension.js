@@ -148,10 +148,13 @@ class Sidebar {
     this.accountLabel = undefined;
     this.closeDetails();
     this.scope = workspaceScope();
+    this.startupPhase = this.scope.folders.length ? 'loading' : 'unavailable';
+    this.startupMessage = this.scope.message;
     this.sectionWarning = undefined;
     this.usageRows = [{ label: 'Loading usage…' }];
     this.chatNotice = this.scope.message || 'Loading workspace chats…';
     this.sessions.title = 'Workspace Chats';
+    this.sessions.renderStartup();
     this.renderUsage();
     this.tree.event.fire();
     if (this.sessions.visible) void this.refresh();
@@ -278,12 +281,23 @@ class Sidebar {
 
   async refresh(force = false) {
     if (!this.scope.folders.length || this.closed) return;
+    if (this.startupPhase === 'error') {
+      if (!force) return;
+      this.startupPhase = 'loading';
+      this.startupMessage = undefined;
+      this.sessions.renderStartup();
+    }
     this.renderUsage();
     const usage = this.refreshUsage(force);
     if (!this.inFlight) {
       const task = this.load(this.epoch).catch((error) => {
         if (this.inFlight === task) {
           this.chatNotice = 'Could not refresh workspace chats. ' + error.message;
+          if (this.startupPhase === 'loading') {
+            this.startupPhase = 'error';
+            this.startupMessage = 'Could not load Codex chats. ' + error.message;
+            this.sessions.renderStartup();
+          }
           this.tree.event.fire();
         }
       });
@@ -295,6 +309,12 @@ class Sidebar {
 
   async load(epoch) {
     const { folders } = this.scope;
+    if (this.startupPhase === 'loading') {
+      const official = vscode.extensions.getExtension('openai.chatgpt');
+      if (!official) throw new Error('The official OpenAI Codex extension is required.');
+      await official.activate();
+      if (epoch !== this.epoch) return;
+    }
     const client = this.backend();
     const showArchive = this.preferences.archived;
     const [active, archived] = await Promise.all([client.list(folders), showArchive ? client.list(folders, true) : []]);
@@ -332,6 +352,10 @@ class Sidebar {
     }
     const previousRows = this.rows;
     this.rows = rows;
+    if (this.startupPhase === 'loading') {
+      this.startupPhase = 'ready';
+      this.sessions.renderStartup();
+    }
     for (const row of active) {
       const prior = previousRows.get(row.id);
       const turn = row.observation?.turnId;
@@ -579,9 +603,14 @@ class Sidebar {
 
   async newChat(groupId) {
     if (!this.scope.folders.length) throw new Error(this.scope.message);
+    const epoch = this.epoch;
+    if (this.startupPhase !== 'ready') {
+      await this.refresh(true);
+      if (epoch !== this.epoch || this.closed) return;
+      if (this.startupPhase !== 'ready') throw new Error(this.startupMessage || 'Codex is still loading.');
+    }
     const exists = () => this.preferences.groups.some((g) => g.id === groupId);
     if (groupId !== undefined && !exists()) return;
-    const epoch = this.epoch;
     const folders = vscode.workspace.workspaceFolders;
     const folder = folders.length === 1 ? folders[0] : await vscode.window.showWorkspaceFolderPick({ placeHolder: 'Choose a folder for this chat' });
     if (!folder || epoch !== this.epoch || groupId !== undefined && !exists()) return;

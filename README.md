@@ -24,6 +24,12 @@ The toolbar **+** opens a native editor for a specific Codex thread. Once Codex 
 
 **Figure: The sidebar keeps the active conversation selected when its open state changes.**
 
+On startup, **Loading Codex…** appears while the official extension activates and the local Codex service loads this workspace’s history. The toolbar appears when that succeeds, including for an empty workspace. If history fails to load, select **Retry**.
+
+![Sidebar waiting for the local history service](docs/screenshots/v0.19.3/startup.png)
+
+**Figure: The startup view holds the chat controls until Codex responds.**
+
 The official Codex extension reads the tab title when it opens the editor. If the active tab still has its initial caption after the turn finishes, Workspace Chats offers **Refresh tab title**. Copy any unsent draft before selecting it. The action reopens the same conversation in its editor group. Dismiss the prompt to keep typing. You can also right-click the chat later and choose **Reopen Chat Editor**.
 
 If you miss the notification, select that tab. **Refresh tab title** stays below the sidebar toolbar while the completed chat has a stale caption. This works for both the toolbar **+** and the **+** beside a group.
