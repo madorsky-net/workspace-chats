@@ -223,8 +223,10 @@ exports.run = async function () {
     assert.ok(!sidebar.rows.get(fixture.ids[0]).receipt.firstUnread);
     await assert.rejects(sidebar.rename(fixture.ids[1], '  '), /single-line title/);
     await sidebar.rename(fixture.ids[1], 'Renamed fixture chat');
-    await sidebar.reloadAfterChange();
-    assert.equal(sidebar.rows.get(fixture.ids[1]).title, 'Renamed fixture chat');
+    await wait(async () => {
+      await sidebar.refreshHistory();
+      return sidebar.rows.get(fixture.ids[1])?.title === 'Renamed fixture chat';
+    }, 'The renamed fixture must appear in the folder-scoped Codex history');
     await command('reopen', {id: fixture.ids[1]});
     await wait(() => vscode.window.tabGroups.activeTabGroup.activeTab?.input?.uri?.path === route(fixture.ids[1]), 'Recovery should reopen the same thread');
     pass('The drop handler, persisted Codex rename, and reopen worked on synthetic threads');

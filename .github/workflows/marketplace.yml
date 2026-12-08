@@ -1,6 +1,8 @@
 name: Workspace Chats release
 run-name: "${{ inputs.operation || 'preview' }} · ${{ inputs.commit || github.sha }}"
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
@@ -26,7 +28,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: windows-latest
     outputs:
       version: ${{ steps.build.outputs.version }}
@@ -90,7 +92,7 @@ jobs:
           if-no-files-found: error
   publish:
     needs: build
-    if: vars.MARKETPLACE_PUBLISHING == 'enabled' && inputs.operation != 'check' && (github.event_name != 'push' || vars.MARKETPLACE_AUTO_PREVIEW == 'enabled')
+    if: vars.MARKETPLACE_PUBLISHING == 'enabled' && ((github.event_name == 'workflow_dispatch' && (inputs.operation == 'preview' || inputs.operation == 'stable')) || (github.event_name == 'push' && vars.MARKETPLACE_AUTO_PREVIEW == 'enabled'))
     runs-on: ubuntu-latest
     permissions:
       id-token: write
