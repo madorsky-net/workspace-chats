@@ -273,8 +273,14 @@ function beginRename(row) {
   confirm.textContent = '✓';
   confirm.title = group ? 'Save group name' : 'Save chat title';
   confirm.setAttribute('aria-label', confirm.title);
-  editor.append(input, confirm);
-  const edit = { row, editor, input, confirm, label, saving: false };
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'rename-cancel';
+  cancel.textContent = '×';
+  cancel.title = 'Cancel rename';
+  cancel.setAttribute('aria-label', cancel.title);
+  editor.append(input, confirm, cancel);
+  const edit = { row, editor, input, confirm, cancel, label, saving: false };
   editingTitle = edit;
   row.classList.add('renaming');
   label.hidden = true;
@@ -294,9 +300,11 @@ function beginRename(row) {
     if (name === label.textContent) { finishRename(true); return; }
     edit.saving = input.readOnly = true;
     confirm.setAttribute('aria-disabled', 'true');
+    cancel.disabled = true;
     api.postMessage({ type: group ? 'saveGroupRename' : 'saveRename', id: row.dataset.id, name });
   }
   confirm.onclick = submit;
+  cancel.onclick = () => { if (editingTitle === edit && !edit.saving) finishRename(true); };
   editor.onkeydown = (event) => {
     event.stopPropagation();
     if (event.isComposing || edit.saving) return;
@@ -524,6 +532,7 @@ window.addEventListener('message', ({ data }) => {
     if (data.error) {
       editingTitle.saving = input.readOnly = false;
       editingTitle.confirm.removeAttribute('aria-disabled');
+      editingTitle.cancel.disabled = false;
       input.setCustomValidity(data.error);
       input.focus();
       input.reportValidity();
