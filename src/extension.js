@@ -10,7 +10,7 @@ const { availableReset } = require('./usageDetails');
 const { prefixedTitle, placeholderTitle, openingTitle } = require('./titleEmoji');
 const { Activity } = require('./activity');
 const { validId, pathKey, plain, displayState, usageRows, sortOptions } = require('./catalog');
-const { editorType, ChatTree, openEditor, activeChat, tabChatId, openChatIds, newUri, sessionUri } = require('./views');
+const { editorType, ChatTree, openEditor, activeChat, tabChatId, openChatIds, sessionUri } = require('./views');
 const { loadMarkers, showStatusKey } = require('./markers');
 
 const stateKey = 'workspaceChats.organizer.v1';
@@ -518,23 +518,19 @@ class Sidebar {
     await this.recordActive(row);
   }
 
-  newChat() {
+  async newChat(groupId) {
     if (!this.scope.folders.length) throw new Error(this.scope.message);
-    return openEditor(newUri());
-  }
-
-  async newGroupChat(groupId) {
     const exists = () => this.preferences.groups.some((g) => g.id === groupId);
-    if (!this.scope.folders.length || !exists()) return;
+    if (groupId !== undefined && !exists()) return;
     const epoch = this.epoch;
     const folders = vscode.workspace.workspaceFolders;
     const folder = folders.length === 1 ? folders[0] : await vscode.window.showWorkspaceFolderPick({ placeHolder: 'Choose a folder for this chat' });
-    if (!folder || epoch !== this.epoch || !exists()) return;
+    if (!folder || epoch !== this.epoch || groupId !== undefined && !exists()) return;
     const official = vscode.extensions.getExtension('openai.chatgpt');
     if (!official) throw new Error('The official OpenAI Codex extension is required.');
-    const id = await Codex.createGroupDraft(official.extensionPath, this.context.extension.packageJSON.version, folder.uri.fsPath);
+    const id = await Codex.createDraft(official.extensionPath, this.context.extension.packageJSON.version, folder.uri.fsPath);
     if (epoch !== this.epoch) return;
-    if (exists()) {
+    if (groupId !== undefined && exists()) {
       this.preferences.assignments[id] = groupId;
       this.preferences.sectionMoves[id] = {};
       await this.save();
