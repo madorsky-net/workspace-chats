@@ -2,7 +2,7 @@
   "name": "workspace-chats",
   "displayName": "Codex Chats",
   "description": "Browse Codex chats for the folders open in this VS Code window.",
-  "version": "0.18.0",
+  "version": "0.18.1",
   "icon": "media/ink-cyan.png",
   "license": "MIT",
   "publisher": "local-workspace-tools",
@@ -91,7 +91,7 @@
         { "command": "workspaceChats.move", "when": "webviewId == workspaceChats.sessions && (webviewSection == chat || webviewSection == pinnedChat)", "group": "organize@1" },
         { "command": "workspaceChats.pin", "when": "webviewId == workspaceChats.sessions && webviewSection == chat", "group": "organize@2" },
         { "command": "workspaceChats.unpin", "when": "webviewId == workspaceChats.sessions && webviewSection == pinnedChat", "group": "organize@2" },
-        { "command": "workspaceChats.archive", "when": "webviewId == workspaceChats.sessions && (webviewSection == chat || webviewSection == pinnedChat)", "group": "archive@1" },
+        { "command": "workspaceChats.archive", "when": "webviewId == workspaceChats.sessions && !workspaceChatLocked && (webviewSection == chat || webviewSection == pinnedChat)", "group": "archive@1" },
         { "command": "workspaceChats.restore", "when": "webviewId == workspaceChats.sessions && webviewSection == archivedChat", "group": "inline" },
         { "command": "workspaceChats.renameGroup", "when": "webviewId == workspaceChats.sessions && webviewSection == customGroup", "group": "organize@1" },
         { "command": "workspaceChats.removeGroup", "when": "webviewId == workspaceChats.sessions && webviewSection == customGroup", "group": "organize@2" }
