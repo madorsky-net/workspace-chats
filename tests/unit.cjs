@@ -352,7 +352,7 @@ test('read-only activity lookup returns status and question presence only, scope
 
 test('workspace groups survive storage, ignore cancelled input and keep chats after group removal', async () => {
   const m = Object.create(Sidebar.prototype);
-  const p = m.preferences = { groups: [], assignments: {}, archived: false, pins: [], seen: {}, sort: 'updated' };
+  const p = m.preferences = { groups: [], assignments: {}, sectionMoves: {}, archived: false, pins: [], seen: {}, sort: 'updated' };
   m.epoch = 1; m.sessions = {}; m.tree = { event: { fire() {} } };
   const written = []; m.context = { workspaceState: { update: async (_key, value) => written.push(value) } };
   m.rows = new Map(ids.map((id, i) => [id, { ...row(), id, title: ['C','A','B'][i], updated: i, created: 3-i, archived: i === 2 }]));
