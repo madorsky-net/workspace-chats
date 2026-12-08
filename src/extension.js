@@ -7,7 +7,7 @@ const { syncSections } = require('./sections');
 const { Codex } = require('./rpc');
 const { SidebarView } = require('./sidebar');
 const { availableReset, dailyAllowance } = require('./usageDetails');
-const { prefixedTitle, placeholderTitle, openingTitle } = require('./titleEmoji');
+const { prefixedTitle, placeholderTitle } = require('./titleEmoji');
 const { topicTitle } = require('./topicTitle');
 const { Activity } = require('./activity');
 const { validId, pathKey, plain, displayState, usageRows, sortOptions } = require('./catalog');
@@ -502,10 +502,12 @@ class Sidebar {
     const original = row.savedName;
     const legacy = row.groupedDraft && placeholderTitle(original) && !this.preferences.keepTitle?.[row.id];
     const needsTitle = row.groupedDraft && !original && !!row.topic;
-    const base = needsTitle ? topicTitle(row.topic) : legacy ? openingTitle(row.topic) : original;
+    const base = needsTitle || legacy ? topicTitle(row.topic) : original;
     if (!base || legacy && placeholderTitle(base)) return;
     const title = (autoEmoji && prefixedTitle(base, row.topic, rules)) || ((needsTitle || legacy) && base);
     if (!title || title === original) return;
+    // Show the same title across refreshes while Codex acknowledges the metadata write.
+    if (needsTitle && this.rows.get(row.id) === row) row.title = plain(title);
     if (this.naming.has(row.id)) return this.naming.get(row.id).catch(() => {});
     const epoch = this.epoch;
     const naming = this.naming;
@@ -586,7 +588,7 @@ class Sidebar {
     const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
     const id = tabChatId(tab);
     const row = this.rows.get(id);
-    const title = row?.savedName || row?.previewTitle;
+    const title = row?.savedName || (!row?.groupedDraft && row?.previewTitle);
     if (!title || this.closed || row.archived || row.externalWriter || tab.isDirty ||
         this.naming.has(id) || this.archiveJobs.has(id) || placeholderTitle(title) ||
         row.observation?.status !== 'completed' || row.observation.pendingQuestion || row.status === 'active') return;
