@@ -22,7 +22,15 @@ Organize the Codex conversations for your current project in a VS Code sidebar. 
 
 3. Open a trusted local folder and select **Codex Chats** (the hub with three chat bubbles) in the Activity Bar. Click **+** to start a new chat in its own editor tab, or select a saved chat to open it. Selecting the same chat again focuses its existing tab.
 
-The list uses each thread’s recorded starting folder. Multi-root workspaces include each open root. A nested project opened separately, a neighboring project and a separate Git worktree each have their own history. The sidebar needs a local workspace and a local Codex runtime. Remote, WSL and untrusted workspaces are unsupported. A draft appears once Codex saves its thread and starting folder.
+The toolbar **+** opens a native editor for a specific Codex thread. Once Codex lists the conversation, its **Ungrouped** row shows **Open** and follows the active editor. Selecting that row focuses the same tab. A status or tab filter keeps the newly active conversation visible until you change editors or edit the filters. Text search still applies.
+
+![A selected toolbar chat marked Open alongside two closed chats with the filter active](docs/screenshots/v0.18.6/toolbar-chat.png)
+
+**Figure: The sidebar keeps the active conversation selected when its open state changes.**
+
+The official Codex extension sets the VS Code tab caption when it opens the editor. A tab opened before a title exists can still say **Codex** after the sidebar shows the saved title. To refresh the caption after a turn finishes, right-click the chat and choose **Reopen Chat Editor**. Finish or copy any unsent draft first.
+
+The list uses each thread’s recorded starting folder. Multi-root workspaces include each open root. A nested project opened separately, a neighboring project and a separate Git worktree each have their own history. The sidebar needs a local workspace and a local Codex runtime. Remote, WSL and untrusted workspaces are unsupported.
 
 ## Open and organize chats
 

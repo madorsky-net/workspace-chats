@@ -104,13 +104,6 @@ exports.run = async function () {
     pass('Usage footer shows one or two real progress bars and leaves the chat tree free of usage text');
     pass('The unread reply icon has a plain-language tooltip and the status key is available');
     const tabs = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => t.input?.viewType === 'chatgpt.conversationEditor');
-    await command('new');
-    await command('new');
-    await wait(() => tabs().filter((t) => t.input.uri.path === '/extension/panel/new').length === 2, 'Two different Codex draft tabs must be open');
-    const drafts = tabs().filter((t) => t.input.uri.path === '/extension/panel/new');
-    assert.notEqual(drafts[0].input.uri.toString(), drafts[1].input.uri.toString());
-    assert.ok(drafts.every((t) => !t.isPreview));
-    pass('Two new chats opened two distinct permanent official Codex editor tabs');
     await command('open', { id: fixture.ids[0] });
     const savedReceipt = async (id) => (await sidebar.backend().list(fixture.folders.slice(0, 1), false, id))[0].receipt;
     await wait(async () => !(await savedReceipt(fixture.ids[0])).firstUnread, 'Opening the selected chat should acknowledge its saved result');
@@ -290,7 +283,7 @@ exports.run = async function () {
     const draftGroup = sidebar.preferences.groups.find((g) => g.label === 'Design reviews');
     await sidebar.groupName(draftGroup.id, 'Design backlog');
     assert.equal(draftGroup.label, 'Design backlog');
-    const groupedDraft = await sidebar.newGroupChat(draftGroup.id);
+    const groupedDraft = await sidebar.newChat(draftGroup.id);
     await wait(() => tabs().some((t) => t.input.uri.path === route(groupedDraft)), 'Open the exact grouped conversation');
     assert.equal(sidebar.context.workspaceState.get('workspaceChats.organizer.v1').assignments[groupedDraft], draftGroup.id);
     const state = new DatabaseSync(path.join(fixture.home, 'state_5.sqlite'), { readOnly: true });
@@ -302,7 +295,7 @@ exports.run = async function () {
       assert.equal(draft.thread_section_id, draftGroup.sectionId);
     } finally { state.close(); }
     assert.equal(sidebar.preferences.sectionMoves[groupedDraft], undefined);
-    assert.equal(await sidebar.newGroupChat('missing'), undefined);
+    assert.equal(await sidebar.newChat('missing'), undefined);
     pass('A group draft opened in its own native editor with its exact session ID saved to the renamed group');
     const legacyId = fixture.ids[1];
     await setting.update('autoTitleEmoji', false, vscode.ConfigurationTarget.Workspace);
@@ -316,6 +309,30 @@ exports.run = async function () {
     const repaired = async () => (await client.list([fixture.folders[0]], false, legacyId))[0]?.savedName;
     await wait(async () => await repaired() === 'Check the demo router', 'Recover an old grouped placeholder even with emojis disabled');
     pass('The grouped draft persisted Astra High without a placeholder and existing grouped placeholder titles recovered from their preview');
+    const first = await command('new');
+    const second = await command('new');
+    assert.ok(first && second && first !== second);
+    const opened = tabs().find(t => t.input.uri.path === route(second));
+    assert.ok(opened && !opened.isPreview && tabs().some(t => t.input.uri.path === route(first)));
+    const title = 'Review the demo toolbar';
+    await client.rename(second, title);
+    // Seed the same history visibility flag Codex records after the first message.
+    const db = new DatabaseSync(path.join(fixture.home, 'state_5.sqlite'));
+    try { db.prepare('UPDATE threads SET has_user_event=1, preview=? WHERE id=?').run(title, second); }
+    finally { db.close(); }
+    await command('refresh');
+    await wait(() => sidebar.rows.get(second)?.title === title && sidebar.editorChatId === second, 'Follow the named toolbar conversation');
+    assert.ok(sidebar.openIds.has(second));
+    assert.equal(sidebar.preferences.assignments[second], undefined);
+    const tabEvents = [];
+    const observer = vscode.window.tabGroups.onDidChangeTabs(e => tabEvents.push(...e.opened, ...e.closed));
+    try {
+      await sidebar.sessions.handleAction({ type: 'open', id: second });
+      assert.equal(vscode.window.tabGroups.activeTabGroup.activeTab.input.uri.toString(), opened.input.uri.toString());
+      assert.equal(tabs().filter(t => t.input.uri.path === route(second)).length, 1);
+      assert.ok(!tabEvents.some(t => t.input?.uri?.path === route(second)));
+    } finally { observer.dispose(); }
+    pass('Two toolbar chats have permanent thread IDs; naming and selecting the active ungrouped chat reused its original editor');
     report.passed = true;
     save();
   } catch (e) {

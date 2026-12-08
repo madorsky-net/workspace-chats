@@ -1,6 +1,5 @@
 'use strict';
 
-const crypto = require('node:crypto');
 const vscode = require('vscode');
 const { sessionStatus, sortChats, validId, compactTokens } = require('./catalog');
 
@@ -8,11 +7,6 @@ const editorType = 'chatgpt.conversationEditor';
 function sessionUri(id) {
   if (!validId(id)) throw new Error('Invalid Codex session ID.');
   return vscode.Uri.from({ scheme: 'openai-codex', authority: 'route', path: '/local/' + id });
-}
-function newUri() {
-  // Codex registers a single new-panel route. A distinct query keeps two
-  // consecutive blank drafts in separate, non-preview editor tabs.
-  return vscode.Uri.from({ scheme: 'openai-codex', authority: 'route', path: '/extension/panel/new', query: 'draft=' + crypto.randomUUID() });
 }
 function openEditor(uri) {
   const existing = vscode.window.tabGroups.all.find((group) => group.tabs.some((tab) =>
@@ -102,4 +96,4 @@ class ChatTree {
   dispose() { this.event.dispose(); }
 }
 
-module.exports = { ChatTree, treeNodes, activeChat, tabChatId, openChatIds, openEditor, newUri, sessionUri, editorType };
+module.exports = { ChatTree, treeNodes, activeChat, tabChatId, openChatIds, openEditor, sessionUri, editorType };
