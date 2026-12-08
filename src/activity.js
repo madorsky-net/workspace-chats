@@ -50,7 +50,7 @@ class Activity {
     }
   }
 
-  async externalWriters(chats, openIds) {
+  async writerOwners(chats, openIds) {
     if (process.platform !== 'win32' || !this.home) return {};
     const ids = chats.map(chat => chat.id).filter(id => validId(id) && openIds.has(id) && this.writer(id) === 'present');
     const owners = await this.lockOwners.query(path.join(this.home, 'thread-writer-locks'), ids);
@@ -58,6 +58,11 @@ class Activity {
       if (this.writer(id) !== 'present') delete owners[id];
     }
     return owners;
+  }
+
+  async externalWriters(chats, openIds) {
+    const owners = await this.writerOwners(chats, openIds);
+    return Object.fromEntries(Object.entries(owners).filter(([, owner]) => !owner.local));
   }
 
   get(chats) {

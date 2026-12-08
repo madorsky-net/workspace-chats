@@ -33,6 +33,9 @@ test('Windows distinguishes a local writer from the same lock seen by a differen
     const ready = await Promise.race([once(child.stdout, 'data').then(([data]) => data.toString().trim()), exit.then(() => 'exited')]);
     assert.equal(ready, 'locked');
     assert.equal(history.writer(id), 'present');
+    const owner = (await history.writerOwners([{ id }], new Set([id])))[id];
+    assert.equal(owner?.pid, child.pid);
+    assert.equal(owner.local, true);
     assert.deepEqual(await history.externalWriters([{ id }], new Set([id])), {});
     // A sibling process sees this writer outside its own host tree.
     const probe = `(async () => {
