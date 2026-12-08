@@ -102,4 +102,4 @@ class ChatTree {
   dispose() { this.event.dispose(); }
 }
 
-module.exports = { ChatTree, treeNodes, activeChat, openChatIds, openEditor, newUri, sessionUri, editorType };
+module.exports = { ChatTree, treeNodes, activeChat, tabChatId, openChatIds, openEditor, newUri, sessionUri, editorType };
