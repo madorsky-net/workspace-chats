@@ -147,6 +147,7 @@ class SidebarView {
         <div id="filter-panel" role="group" aria-label="Chat filters" hidden>${filterFields}<button id="reset-filters" disabled>Clear filters</button></div>
       </div>
       <div id="no-matches" role="status" hidden>No matching chats</div>
+      <div id="title-refresh" hidden><button type="button">Refresh tab title</button><span>Copy any unsent draft before reopening.</span></div>
       <div id="chats" role="tree" tabindex="0" aria-label="Codex chats" aria-multiselectable="true"></div>
       <details id="usage" open><summary>Codex usage</summary><div id="meters"></div></details>
       <dialog id="section-dialog" aria-labelledby="section-title">
@@ -192,6 +193,7 @@ class SidebarView {
   }
 
   async handleAction(message) {
+    if (message.type === 'refreshTabTitle') return this.model.refreshTabTitle(message);
     if (message.type === 'rowCommand') {
       if (rowCommands(this.model, message.id).includes(message.command)) {
         return vscode.commands.executeCommand('workspaceChats.' + message.command, { id: message.id });
@@ -304,6 +306,7 @@ class SidebarView {
 
   renderChats() {
     if (!this.ready || !this.visible) return;
+    this.renderTitleRefresh();
     const tree = this.model.tree;
     const ranks = new Map(sortChats([...this.model.rows.values()], this.model.preferences).map((r, i) => [r.id, i]));
     const render = (node, group = '') => {
@@ -352,6 +355,10 @@ class SidebarView {
   }
 
   dispose() { this.view = undefined; this.ready = false; }
+
+  renderTitleRefresh() {
+    if (this.ready && this.visible) this.publish('titleRefresh', '', { target: this.model.titleRefreshTarget() ?? null });
+  }
 }
 
 module.exports = { SidebarView };
