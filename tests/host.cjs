@@ -41,6 +41,7 @@ exports.run = async function () {
     assert.equal(typeof process.getBuiltinModule('node:sqlite')?.DatabaseSync, 'function');
     await wait(() => sidebar?.rows.size === 2, 'Expected exactly two chats from the open fixture workspace');
     assert.equal(sidebar.startupPhase, 'ready');
+    assert.equal(sidebar.preferences.sort, 'updated', 'A fresh workspace should use Last updated');
     assert.ok(official.isActive);
     assert.deepEqual([...sidebar.rows.keys()].sort(), fixture.ids.slice(0, 2).sort());
     assert.equal(sidebar.sessions.title, '2 chats');

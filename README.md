@@ -54,7 +54,9 @@ VS Code can also restore Codex editors itself. If the sidebar has loaded but an 
 
 ### Organize and rename chats
 
-Open **…** to see the current order beside **Sort chats**. Check **Show archived chats** to include the **Archived** group. To return a conversation to the active list, right-click it in that group and choose **Restore Chat**. Archive and restore update Codex’s own archive. Groups, pins, sorting and archive visibility are saved per workspace.
+New workspaces default to **Last updated**, newest first within each group. Pinned chats come first. Open **… → Sort chats** to see or change the order for this workspace.
+
+Check **Show archived chats** to include the **Archived** group. To return a conversation to the active list, right-click it in that group and choose **Restore Chat**. Archive and restore update Codex’s own archive. Groups, pins, sorting and archive visibility are saved per workspace.
 
 ![More actions with Last updated selected and Show archived chats checked](docs/screenshots/v0.20.9/archive-checkbox.png)
 
