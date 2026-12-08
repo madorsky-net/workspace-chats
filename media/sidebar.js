@@ -355,15 +355,78 @@ tree.addEventListener('click', (event) => {
   select(row, event);
   if (!event.ctrlKey && !event.metaKey && !event.shiftKey) activate(row);
 });
-tree.addEventListener('contextmenu', (event) => {
+const rowMenu = document.getElementById('row-menu');
+let menuTarget;
+function closeRowMenu(restoreFocus = false) {
+  if (rowMenu.hidden) return;
+  rowMenu.hidden = true;
+  if (restoreFocus) focus(visibleRows().find(row => row.dataset.id === menuTarget));
+  menuTarget = undefined;
+}
+function showRowMenu(row, x, y) {
+  const commands = row?.dataset.commands?.split(' ').filter(Boolean);
+  if (!commands?.length) return false;
+  hideActionTip();
+  moreTools.open = false;
+  focus(row);
+  menuTarget = row.dataset.id;
+  for (const button of rowMenu.children) button.hidden = true;
+  for (const command of commands) {
+    const button = rowMenu.querySelector('[data-row-command="' + command + '"]');
+    rowMenu.append(button);
+    button.hidden = false;
+  }
+  rowMenu.hidden = false;
+  rowMenu.style.left = Math.max(0, Math.min(x, innerWidth - rowMenu.offsetWidth)) + 'px';
+  rowMenu.style.top = Math.max(0, Math.min(y, innerHeight - rowMenu.offsetHeight)) + 'px';
+  rowMenu.querySelector('button:not([hidden])').focus();
+  return true;
+}
+tree.addEventListener('contextmenu', event => {
   if (event.target.closest('.rename-editor')) return;
-  const row = event.target.closest('[role=treeitem]');
-  if (row) focus(row);
+  if (showRowMenu(event.target.closest('[role=treeitem]'), event.clientX, event.clientY)) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
 });
+rowMenu.onclick = event => {
+  const button = event.target.closest('[data-row-command]');
+  if (!button || button.hidden) return;
+  const id = menuTarget;
+  closeRowMenu(true);
+  api.postMessage({ type: 'rowCommand', command: button.dataset.rowCommand, id });
+};
+rowMenu.onkeydown = event => {
+  const buttons = [...rowMenu.querySelectorAll('button:not([hidden])')];
+  const index = buttons.indexOf(document.activeElement);
+  switch (event.key) {
+    case 'Escape': closeRowMenu(true); break;
+    case 'ArrowDown': buttons[(index + 1) % buttons.length].focus(); break;
+    case 'ArrowUp': buttons[(index + buttons.length - 1) % buttons.length].focus(); break;
+    case 'Home': buttons[0].focus(); break;
+    case 'End': buttons.at(-1).focus(); break;
+    case 'Tab': closeRowMenu(true); return;
+    default: return;
+  }
+  event.preventDefault();
+  event.stopPropagation();
+};
+for (const type of ['pointerdown', 'focusin']) document.addEventListener(type, event => {
+  if (!rowMenu.contains(event.target)) closeRowMenu();
+});
+window.addEventListener('blur', () => closeRowMenu());
+window.addEventListener('resize', () => closeRowMenu());
+tree.addEventListener('scroll', () => closeRowMenu());
 tree.addEventListener('keydown', (event) => {
   const list = visibleRows();
   const row = event.target.closest('[role=treeitem]') || list[0];
   if (!row) return;
+  if ((event.shiftKey && event.key === 'F10') || event.key === 'ContextMenu') {
+    if (event.target.closest('.rename-editor')) return;
+    const rect = row.getBoundingClientRect();
+    if (showRowMenu(row, rect.left + 12, rect.bottom)) event.preventDefault();
+    return;
+  }
   if (event.target.closest('button[data-action]')) {
     if (event.key === 'Escape') { hideActionTip(); focus(row); }
     return;

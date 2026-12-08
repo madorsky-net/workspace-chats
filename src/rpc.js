@@ -45,7 +45,7 @@ class Codex extends EventEmitter {
     this.lines = readline.createInterface({ input: this.child.stdout, crlfDelay: Infinity });
     this.lines.on('line', (line) => this.receive(line));
     this.ready = this.request('initialize', {
-      clientInfo: { name: 'workspace_chats', title: 'Codex Chats', version },
+      clientInfo: { name: 'workspace_chats', title: 'Workspace Chats', version },
       capabilities: { experimentalApi: true },
     }).then(() => this.write({ method: 'initialized' }));
     this.ready.catch(() => this.close('Codex could not initialize.'));
@@ -63,7 +63,7 @@ class Codex extends EventEmitter {
     if (message.method) {
       if (message.id != null) {
         // This observer never services approval, authentication or tool requests.
-        try { this.write({ id: message.id, error: { code: -32601, message: 'Unsupported by Codex Chats' } }); } catch {}
+        try { this.write({ id: message.id, error: { code: -32601, message: 'Unsupported by Workspace Chats' } }); } catch {}
       } else if (message.method === 'thread/status/changed' && validId(message.params?.threadId)) {
         this.emit('status', message.params.threadId, message.params.status);
       } else if (message.method === 'account/rateLimits/updated') {
@@ -218,7 +218,7 @@ class Codex extends EventEmitter {
     return this.request(archived ? 'thread/archive' : 'thread/unarchive', { threadId });
   }
 
-  close(reason = 'Codex Chats closed.') {
+  close(reason = 'Workspace Chats closed.') {
     if (this.closed) return;
     this.closed = true;
     this.lines?.close();
