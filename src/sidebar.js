@@ -23,6 +23,7 @@ const moreActions = [
   ['modelDefaults', 'Model configuration', 'M2 4h5m4 0h3M2 12h2m4 0h6M7 2v4h4V2zM4 10v4h4v-4z'],
   ['sectionSettings', 'Codex sections', folderPath],
   ['statusKey', 'Chat status key', 'M14 8a6 6 0 1 1-12 0 6 6 0 0 1 12 0zM8 7.5v3.5M8 5v.2'],
+  ['settings', 'Settings', 'M2 4h6m3 0h3M2 12h2m3 0h7M8 2v4h3V2zM4 10v4h3v-4z'],
 ];
 const compactActions = toolbarActions.filter(([id]) => id === 'newGroup');
 const toolbarCommands = new Set([...toolbarActions, ...moreActions].map(([id]) => id));
@@ -197,6 +198,9 @@ class SidebarView {
   }
 
   async handleAction(message) {
+    if (message.type === 'toolbar' && message.command === 'settings') {
+      return vscode.commands.executeCommand('workbench.action.openSettings', '@ext:' + this.model.context.extension.id);
+    }
     if (message.type === 'retryStartup') return this.model.refresh(true);
     if (message.type === 'refreshTabTitle') return this.model.refreshTabTitle(message);
     if (message.type === 'rowCommand') {
