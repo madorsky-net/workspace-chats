@@ -70,11 +70,11 @@ Hover over a chat to rename or archive it, including in search results. With the
 
 **Figure: Hovering over a row reveals the rename and archive shortcuts.**
 
-Click the pencil or right-click the row and choose **Rename Chat** to edit the title in place. Press **Enter** to save the name to the Codex conversation or **Escape** to cancel. The field keeps your draft while the list refreshes.
+Click the pencil or right-click the row and choose **Rename Chat** to edit the title in place. Click the **✓** beside the title or press **Enter** to save it to the Codex conversation. Press **Escape** to cancel. The field keeps your draft while the list refreshes. The same checkmark saves a group name when editing a group.
 
-![A chat title being edited directly in its sidebar row](docs/screenshots/v0.16.0/inline-rename.png)
+![A chat title field with a Save checkmark on its right](docs/screenshots/v0.17.2/inline-rename.png)
 
-**Figure: The title becomes an editable field in the same row.**
+**Figure: The checkmark beside the chat title saves the edit in the sidebar.**
 
 ## Search and filter
 
