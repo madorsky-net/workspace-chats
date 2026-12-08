@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+## 0.20.38 — Preview — 2026-12-09
+
 - Open the public source repository, project guide or issue tracker from the extension listing. Queued archives now use Codex’s turn history when the local index is catching up. Development build 0.20.10, PR #68.
 
 - Added more space above and below the sidebar search field on narrow and wide layouts. Development build 0.20.9, PR #67.
@@ -14,7 +16,7 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 - Archive tries immediately for an already-closed chat held by this VS Code window. If the native editor still owns it, a button opens that chat so you can archive it there. The sidebar also recognizes an unfinished turn from an earlier process when you reopen its chat. Development build 0.20.8, PR #66.
 
-## 0.20.28 — Preview — 2026-08-12
+## 0.20.28 — Preview — 2026-12-09
 
 - Search stays open in the sidebar. Type to filter, then click × or press Escape to clear. Chat rows use a monochrome pin and compact counts such as `41.7M`. Hover for the exact token total and whether the tab is open. Development build 0.20.4, PR #62.
 - Toolbar, chat and action tooltips have rounded corners and support keyboard focus. Development build 0.20.5, PR #63.
