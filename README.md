@@ -38,6 +38,14 @@ If you miss the notification, select that tab. **Refresh tab title** stays below
 
 **Figure: The sidebar keeps Refresh tab title available when you return to a conversation.**
 
+To refresh new tabs automatically, open **… → Settings → Auto Refresh Tab Title**. Choose **Workspace** to enable it for one project. After Codex saves a title and completes the first reply, Workspace Chats reopens the focused chat once in the same editor group. It checks when it receives a title or completion event and also during the sidebar’s seven-second refresh. A title based only on the opening message stays a preview.
+
+Workspace Chats cannot inspect unsent text or images in the native composer. Reopening can discard an attached image. Leave the setting off to keep control of the timing.
+
+![Auto Refresh Tab Title enabled in VS Code Settings](docs/screenshots/v0.19.6/auto-refresh.png)
+
+**Figure: Auto Refresh Tab Title enables a one-time reopen after the first reply and explains the risk to unsent images.**
+
 Codex chooses the resulting caption. If its saved history still reports an earlier name, the reopened tab can show that name while the sidebar already shows the newer title and emoji.
 
 The list uses each thread’s recorded starting folder. Multi-root workspaces include each open root. A nested project opened separately, a neighboring project and a separate Git worktree each have their own history. The sidebar needs a local workspace and a local Codex runtime. Remote, WSL and untrusted workspaces are unsupported.
