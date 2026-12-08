@@ -37,7 +37,7 @@ function dailyAllowance(previous, limits, rows, now) {
   return { account: limits.accountId, label: row.label, reset: row.resetAt, at: now, percent: row.percent };
 }
 
-function activityHtml(activity, rows, now) {
+function activityHtml(activity, rows, now, period) {
   const total = activity?.summary?.lifetimeTokens;
   const peak = activity?.summary?.peakDailyTokens;
   const facts = [[total, 'Lifetime tokens (all workspaces)'], [peak, 'Highest reported daily total']].filter(([n]) => Number.isFinite(n));
@@ -45,12 +45,12 @@ function activityHtml(activity, rows, now) {
   if (!Array.isArray(buckets) && !facts.length) return '<p>Token activity is unavailable for this account.</p>';
   const today = calendarDay(now);
   let first = today - 6 * dayMs;
-  let heading = 'Daily tokens · last 7 days';
+  let cycle;
   for (const [label, duration, description] of [['Weekly limit', 7 * dayMs, 'weekly cycle'], ['5-hour limit', 5 * 3600000, '5-hour cycle']]) {
     const reset = rows.find((r) => r.label === label)?.resetAt;
     if (reset > now && reset - duration <= now) {
-      first = Math.max(first, calendarDay(reset - duration));
-      heading = 'Daily tokens · current ' + description;
+      cycle = description;
+      if (period === 'cycle') first = Math.max(first, calendarDay(reset - duration));
       break;
     }
   }
@@ -66,19 +66,24 @@ function activityHtml(activity, rows, now) {
   const max = Math.max(1, ...days.map((d) => d.count ?? 0));
   const lastKey = [...tokens.keys()].filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k) && Date.parse(k) <= today).sort().pop();
   const freshness = lastKey ? 'Latest reported day: ' + esc(dayLabel.format(Date.parse(lastKey))) + '.' : 'No daily totals available yet.';
-  const chart = Array.isArray(buckets) ? '<p>' + heading + '</p><div class="activity-days">' + days.map(({ key, label, count }) =>
+  const range = cycle ? '<label class="activity-range">Daily tokens <select id="usage-period">' +
+    '<option value="recent"' + (period !== 'cycle' ? ' selected' : '') + '>Last 7 days</option>' +
+    '<option value="cycle"' + (period === 'cycle' ? ' selected' : '') + '>Current ' + cycle + '</option></select></label>' :
+    '<p>Daily tokens · last 7 days</p>';
+  const chart = Array.isArray(buckets) ? range + '<div class="activity-days">' + days.map(({ key, label, count }) =>
     '<div class="activity-day"><time datetime="' + key + '">' + esc(label) + (key === days.at(-1).key ? ' · today' : '') + '</time>' +
     (count === undefined ? '<span class="empty-day" aria-hidden="true"></span><span>' + (lastKey && key < lastKey ? 'No report' : 'Pending') + '</span>' :
       '<progress max="' + max + '" value="' + count + '" aria-label="Tokens on ' + key + '" aria-valuetext="' + number.format(count) +
       ' tokens"></progress><span title="' + number.format(count) + ' tokens">' + compactTokens.format(count) + '</span>') +
-    '</div>').join('') + '</div><p>' + freshness + (days.some(d => d.count === undefined) ? ' Missing days have no account token total yet.' : '') + '</p>' :
+    '</div>').join('') + '</div><p>' + freshness + (days.some(d => d.count === undefined) ?
+      ' Codex has not supplied totals for the missing dates. Refresh checks the account report again.' : '') + '</p>' :
     '<p>Daily token totals are unavailable for this account.</p>';
   return chart +
     facts.map(([n, label]) => '<div class="usage-fact"><span>' + label + '</span><b title="' + number.format(n) + ' tokens">' + compactTokens.format(n) + '</b></div>').join('') +
     (facts.length ? '<p>Both figures cover the account’s recorded Codex history. Codex supplies no subscription start date with these totals.</p>' : '');
 }
 
-function detailsHtml({ limits, activity, baseline, checked, loading, notice, busy }, now = Date.now()) {
+function detailsHtml({ limits, activity, baseline, checked, loading, notice, busy, period }, now = Date.now()) {
   if (loading) return '<p role="status">Checking account usage…</p>';
   const rows = usageRows(limits);
   const windows = rows.map((r) => {
@@ -104,7 +109,7 @@ function detailsHtml({ limits, activity, baseline, checked, loading, notice, bus
   const count = limits?.rateLimitResetCredits?.availableCount;
   const credit = availableReset(limits, now);
   return (windows || '<p>Codex did not report current limits. Check usage online or refresh.</p>') +
-    (tip ? '<aside>' + tip + '</aside>' : '') + '<h3>Account activity</h3>' + activityHtml(activity, rows, now) +
+    (tip ? '<aside>' + tip + '</aside>' : '') + '<h3>Account activity</h3>' + activityHtml(activity, rows, now, period) +
     '<h3>Banked resets</h3><p>' + (Number.isSafeInteger(count) ? count + (count === 1 ? ' reset available.' : ' resets available.') :
       'Check available resets on the usage dashboard.') + (credit?.expiresAt ? ' Next credit expires ' + esc(date(credit.expiresAt * 1000)) + '.' : '') + '</p>' +
     (credit ? '<button id="redeem-reset"' + (busy ? ' disabled' : '') + '>Use one reset…</button>' : '') +
