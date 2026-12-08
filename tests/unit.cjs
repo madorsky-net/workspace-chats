@@ -211,7 +211,8 @@ test('sidebar drafts save a task title during the first turn and native-origin c
   for (const originator of ['workspace_chats', 'codex_vscode']) {
     const preview = 'Please review the sample configuration and explain which option handles our integration tests.';
     const chat = workspaceChat({ ...input(), name: null, preview, originator }, undefined, root, false);
-    assert.ok(chat.title.endsWith('…') && Array.from(chat.title).length <= 54);
+    if (originator === 'workspace_chats') assert.equal(chat.title, 'Review the sample configuration');
+    else assert.ok(chat.title.endsWith('…') && Array.from(chat.title).length <= 54);
     chat.observation = { status: 'inProgress' };
     const writes = [];
     const sidebar = Object.assign(Object.create(Sidebar.prototype), {
@@ -236,6 +237,11 @@ test('local topic names prefer an actionable clause to a conversational introduc
   assert.equal(topicTitle('Okay, we talked about this before. Could you please publish the Atlas extension into the marketplace?'), 'Publish the Atlas extension');
   assert.equal(topicTitle('Please fix DNS resolution and then check the logs.'), 'Fix DNS resolution');
   assert.equal(topicTitle('Test'), 'Test');
+  assert.equal(topicTitle('https://example.invalid/catalog/item?q=sample All right, so I have a sensor. It is a SilverLeaf. And I want to monitor it.'), 'Monitor SilverLeaf sensor');
+  assert.equal(topicTitle('Testing out again just to see if it will offer me to reopen the dashboard after I save.'), 'Test dashboard reopen prompt');
+  assert.equal(topicTitle('[Setup guide](https://example.invalid/guide?query=private) — please fix DNS discovery.'), 'Fix DNS discovery');
+  assert.equal(topicTitle('https://example.invalid/a?key=private'), 'Review shared link');
+  assert.equal(topicTitle('Something seems odd in the latest report. The delivery queue is growing and the delivery queue was empty this morning.'), 'Delivery queue');
   assert.equal(topicTitle('I have a sample router. It is in the lab.'), 'Sample router');
   assert.equal(topicTitle('配置测试路由器。'), '配置测试路由器');
   assert.equal(topicTitle(''), undefined);
