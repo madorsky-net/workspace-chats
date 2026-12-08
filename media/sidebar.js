@@ -39,6 +39,19 @@ const searchButton = document.getElementById('search-button');
 const filterPanel = document.getElementById('filter-panel');
 const filterButton = document.getElementById('filters-button');
 const moreTools = document.getElementById('more-tools');
+const sectionDialog = document.getElementById('section-dialog');
+const sectionName = document.getElementById('section-workspace');
+const sectionEnabled = document.getElementById('section-enabled');
+const sectionPreview = document.getElementById('section-preview');
+sectionName.oninput = () => {
+  sectionPreview.textContent = ['Chats', sectionName.value.trim() || sectionName.placeholder, sectionPreview.dataset.group].join(' | ');
+};
+document.getElementById('cancel-section').onclick = () => sectionDialog.close();
+document.getElementById('section-form').onsubmit = event => {
+  event.preventDefault();
+  api.postMessage({ type: 'saveSections', name: sectionName.value.trim(), enabled: sectionEnabled.checked });
+  sectionDialog.close();
+};
 const archiveToggle = moreTools.querySelector('[data-command=showArchive]');
 const sortLabel = moreTools.querySelector('[data-command=sort] span');
 document.querySelector('.browse-tools').addEventListener('click', (event) => {
@@ -491,6 +504,16 @@ document.addEventListener('click', (event) => {
 });
 
 window.addEventListener('message', ({ data }) => {
+  if (data.type === 'sectionSettings') {
+    sectionName.value = data.name;
+    sectionName.placeholder = data.fallback;
+    sectionEnabled.checked = data.enabled;
+    sectionPreview.dataset.group = data.group;
+    sectionName.oninput();
+    if (!sectionDialog.open) sectionDialog.showModal();
+    sectionName.focus();
+    return;
+  }
   if (data.type === 'beginRename') {
     beginRename(visibleRows().find((row) => row.dataset.id === data.id));
     return;
