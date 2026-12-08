@@ -8,27 +8,34 @@ function hideActionTip() {
   clearTimeout(tipTimer);
   actionTip.hidden = true;
 }
+function tipAnchor(target) {
+  return target?.closest?.('[data-tooltip], [aria-description], [data-action]');
+}
 function showActionTip(event) {
-  const button = event.target.closest('[data-action]');
-  if (!button || button.contains(event.relatedTarget)) return;
+  const anchor = tipAnchor(event.target);
+  if (!anchor || anchor === tipAnchor(event.relatedTarget)) return;
   hideActionTip();
   tipTimer = setTimeout(() => {
-    if (!button.isConnected || !button.matches(':hover,:focus-visible')) return;
-    const rect = button.getBoundingClientRect();
-    actionTip.textContent = button.getAttribute('aria-label');
+    if (!anchor.isConnected || !anchor.matches(':hover,:focus-visible')) return;
+    const parent = anchor.closest('dialog[open]') || document.body;
+    if (parent !== actionTip.parentElement) parent.append(actionTip);
+    const rect = anchor.getBoundingClientRect();
+    actionTip.textContent = anchor.dataset.tooltip || anchor.getAttribute('aria-description') || anchor.getAttribute('aria-label');
     actionTip.hidden = false;
-    actionTip.style.left = Math.max(3, Math.min(rect.right - actionTip.offsetWidth, innerWidth - actionTip.offsetWidth - 3)) + 'px';
+    actionTip.style.left = Math.max(3, Math.min(rect.left, innerWidth - actionTip.offsetWidth - 3)) + 'px';
     const below = rect.bottom + 5;
     actionTip.style.top = (below + actionTip.offsetHeight <= innerHeight ? below : Math.max(0, rect.top - actionTip.offsetHeight - 5)) + 'px';
   }, 350);
 }
-tree.addEventListener('pointerover', showActionTip);
-tree.addEventListener('focusin', showActionTip);
-for (const type of ['pointerout', 'focusout']) tree.addEventListener(type, (event) => {
-  const button = event.target.closest('[data-action]');
-  if (button && !button.contains(event.relatedTarget)) hideActionTip();
+document.addEventListener('pointerover', showActionTip);
+document.addEventListener('focusin', showActionTip);
+for (const type of ['pointerout', 'focusout']) document.addEventListener(type, (event) => {
+  if (tipAnchor(event.target) !== tipAnchor(event.relatedTarget)) hideActionTip();
 });
-tree.addEventListener('scroll', hideActionTip);
+document.addEventListener('scroll', hideActionTip, true);
+document.addEventListener('pointerdown', hideActionTip);
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape') hideActionTip(); });
+document.addEventListener('close', hideActionTip, true);
 window.addEventListener('blur', hideActionTip);
 const usage = document.getElementById('usage');
 const preview = document.getElementById('drag-preview');
@@ -128,7 +135,7 @@ function renderList() {
     const { status, tab } = row.dataset;
     const label = row.querySelector('.label');
     const searchable = [label.textContent, status === 'waiting' ? 'Needs input' : status, tab + ' in this window',
-      row.querySelector('.meta').textContent].join(' ').toLowerCase();
+      row.querySelector('.chat-pin') ? 'Pinned' : '', row.querySelector('.meta').textContent].join(' ').toLowerCase();
     if (!searchable.includes(folded)) { row.remove(); continue; }
     // Archive visibility has its own switch. Status and tab filters describe the current chat list.
     if (row.dataset.group === ':archived') {
@@ -274,20 +281,20 @@ function beginRename(row) {
   input.className = 'chat-title-input';
   const group = row.dataset.kind === 'group';
   input.setAttribute('aria-label', group ? 'Rename group' : 'Rename chat');
-  input.title = 'Enter to save, Escape to cancel';
+  input.setAttribute('aria-description', 'Enter to save, Escape to cancel');
   input.value = label.textContent;
   const confirm = document.createElement('button');
   confirm.type = 'button';
   confirm.className = 'rename-save';
   confirm.textContent = '✓';
-  confirm.title = group ? 'Save group name' : 'Save chat title';
-  confirm.setAttribute('aria-label', confirm.title);
+  confirm.dataset.tooltip = group ? 'Save group name' : 'Save chat title';
+  confirm.setAttribute('aria-label', confirm.dataset.tooltip);
   const cancel = document.createElement('button');
   cancel.type = 'button';
   cancel.className = 'rename-cancel';
   cancel.textContent = '×';
-  cancel.title = 'Cancel rename';
-  cancel.setAttribute('aria-label', cancel.title);
+  cancel.dataset.tooltip = 'Cancel rename';
+  cancel.setAttribute('aria-label', cancel.dataset.tooltip);
   editor.append(input, confirm, cancel);
   const edit = { row, editor, input, confirm, cancel, label, saving: false };
   editingTitle = edit;

@@ -659,7 +659,7 @@ test('usage details show remaining allowance, daily activity, pacing, and eligib
   const lifetime = 2468100000;
   const account = detailsHtml({ activity: { summary: { lifetimeTokens: lifetime } }, checked: now }, now);
   assert.ok(account.includes('Lifetime tokens (all workspaces)'));
-  assert.ok(account.includes('title="' + lifetime.toLocaleString() + ' tokens">2.5B</b>'));
+  assert.ok(account.includes('aria-description="' + lifetime.toLocaleString() + ' tokens">2.5B</b>'));
   assert.equal(availableReset(limits, now + 3600000), undefined);
   assert.equal(availableReset({ ...limits, accountId: null }, now), undefined);
   assert.doesNotMatch(detailsHtml({ checked: now, limits: null }), /id="redeem-reset"/);
@@ -719,7 +719,7 @@ test('daily tokens abbreviate K, M and B and retain exact hover and progress val
   const html = detailsHtml({ activity, checked: now }, now);
   for (const [value, short] of cases) {
     const exact = value.toLocaleString();
-    assert.ok(html.includes('title="' + exact + ' tokens">' + short + '</span>'));
+    assert.ok(html.includes('aria-description="' + exact + ' tokens">' + short + '</span>'));
     assert.ok(html.includes('aria-valuetext="' + exact + ' tokens"'));
   }
   assert.ok(html.includes('>1.2B</b>'));

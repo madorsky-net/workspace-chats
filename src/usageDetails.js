@@ -74,12 +74,12 @@ function activityHtml(activity, rows, now, period) {
     '<div class="activity-day"><time datetime="' + key + '">' + esc(label) + (key === days.at(-1).key ? ' · today' : '') + '</time>' +
     (count === undefined ? '<span class="empty-day" aria-hidden="true"></span><span>' + (lastKey && key < lastKey ? 'No report' : 'Pending') + '</span>' :
       '<progress max="' + max + '" value="' + count + '" aria-label="Tokens on ' + key + '" aria-valuetext="' + number.format(count) +
-      ' tokens"></progress><span title="' + number.format(count) + ' tokens">' + compactTokens.format(count) + '</span>') +
+      ' tokens"></progress><span aria-description="' + number.format(count) + ' tokens">' + compactTokens.format(count) + '</span>') +
     '</div>').join('') + '</div><p>' + freshness + (days.some(d => d.count === undefined) ?
       ' Codex has not supplied totals for the missing dates. Refresh checks the account report again.' : '') + '</p>' :
     '<p>Daily token totals are unavailable for this account.</p>';
   return chart +
-    facts.map(([n, label]) => '<div class="usage-fact"><span>' + label + '</span><b title="' + number.format(n) + ' tokens">' + compactTokens.format(n) + '</b></div>').join('') +
+    facts.map(([n, label]) => '<div class="usage-fact"><span>' + label + '</span><b aria-description="' + number.format(n) + ' tokens">' + compactTokens.format(n) + '</b></div>').join('') +
     (facts.length ? '<p>Both figures cover the account’s recorded Codex history. Codex supplies no subscription start date with these totals.</p>' : '');
 }
 

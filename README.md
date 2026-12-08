@@ -100,9 +100,9 @@ Hover over a chat to rename or archive it, including in search results. With the
 
 **Figure: Chat actions use the same outline icons as the three-dot toolbar menu. Pin Chat changes to Unpin Chat after selection.**
 
-![Pencil and archive box beside a chat title with the Archive session tooltip visible](docs/screenshots/v0.20.0/hover-actions.png)
+![Pencil and archive box beside a chat title with the rounded Archive session tooltip visible](docs/screenshots/v0.20.5/hover-actions.png)
 
-**Figure: Hovering over a row reveals the rename and archive shortcuts.**
+**Figure: Hovering over or focusing the archive button shows its rounded tooltip beside the chat.**
 
 Click the pencil or right-click the row and choose **Rename Chat** to edit the title in place. Click **✓** or press **Enter** in the field to save the title to the Codex conversation. Click **×** (**Cancel rename**) or press **Escape** to discard the draft. The field keeps your draft while the list refreshes. Group names use the same controls.
 

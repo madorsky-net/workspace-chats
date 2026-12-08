@@ -116,7 +116,8 @@ input.sidebar-checkbox:focus, #browse [role=checkbox]:focus { outline: none }
 .row-actions button:is(:hover,:focus-visible) { background: var(--vscode-toolbar-hoverBackground) }
 .row-actions button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px }
 .row-actions svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round }
-#action-tip { position: fixed; z-index: 11; pointer-events: none; border-radius: 4px; padding: 4px 8px;
+#action-tip { position: fixed; z-index: 11; pointer-events: none; border-radius: 8px; padding: 5px 9px;
+  width: max-content; max-width: min(420px, calc(100vw - 6px)); max-height: calc(100vh - 6px); overflow: hidden; white-space: pre-line; overflow-wrap: anywhere;
   color: var(--vscode-editorHoverWidget-foreground); background: var(--vscode-editorHoverWidget-background);
   border: 1px solid var(--vscode-editorHoverWidget-border, var(--vscode-widget-border)); box-shadow: 0 2px 6px var(--vscode-widget-shadow) }
 @media (max-width: 420px) {
