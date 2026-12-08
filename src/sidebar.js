@@ -157,7 +157,7 @@ class SidebarView {
       <dialog id="section-dialog" aria-labelledby="section-title">
         <form id="section-form">
           <h2 id="section-title">Codex sections</h2>
-          <label><input id="section-enabled" type="checkbox" class="sidebar-checkbox"> Sync workspace groups</label>
+          <label><input id="section-enabled" type="checkbox" class="sidebar-checkbox"><span>Sync workspace groups</span></label>
           <label for="section-workspace">Workspace name</label>
           <input id="section-workspace" maxlength="80" pattern="[^|]*" title="Workspace name without a pipe">
           <output id="section-preview" for="section-workspace"></output>

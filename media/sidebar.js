@@ -640,7 +640,10 @@ window.addEventListener('message', ({ data }) => {
     modelChecks.replaceChildren(...data.models.map((model) => {
       const label = document.createElement('label'), box = document.createElement('input');
       box.type = 'checkbox'; box.value = model.id; box.checked = data.enabled.includes(model.id);
-      label.append(box, document.createTextNode(model.label));
+      box.className = 'sidebar-checkbox';
+      const caption = document.createElement('span');
+      caption.textContent = model.label;
+      label.append(box, caption);
       return label;
     }));
     modelChoice.disabled = effortChoice.disabled = false;
