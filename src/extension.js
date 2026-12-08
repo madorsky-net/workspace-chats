@@ -8,6 +8,7 @@ const { Codex } = require('./rpc');
 const { SidebarView } = require('./sidebar');
 const { availableReset } = require('./usageDetails');
 const { prefixedTitle, placeholderTitle, openingTitle } = require('./titleEmoji');
+const { topicTitle } = require('./topicTitle');
 const { Activity } = require('./activity');
 const { validId, pathKey, plain, displayState, usageRows, sortOptions } = require('./catalog');
 const { editorType, ChatTree, openEditor, activeChat, tabChatId, openChatIds, sessionUri } = require('./views');
@@ -374,7 +375,9 @@ class Sidebar {
       const newTurn = prior?.observation?.turnId && turn && prior.observation.turnId !== turn;
       const titleArrived = !!row.savedName && prior && !prior.savedName;
       const legacyTitle = row.groupedDraft && placeholderTitle(row.savedName) && !this.preferences.keepTitle?.[row.id];
-      if (row.savedName && (newHere || newTurn || titleArrived || legacyTitle)) {
+      const unnamedOpenDraft = row.groupedDraft && !row.savedName && row.topic &&
+        (this.newTitleTabs.has(row.id) || this.openIds.has(row.id));
+      if (unnamedOpenDraft || row.savedName && (newHere || newTurn || titleArrived || legacyTitle)) {
         void this.applyTitleEmoji(row);
       }
     }
@@ -481,9 +484,10 @@ class Sidebar {
     const rules = settings.get('titleEmojiRules');
     const original = row.savedName;
     const legacy = row.groupedDraft && placeholderTitle(original) && !this.preferences.keepTitle?.[row.id];
-    const base = legacy ? openingTitle(row.topic) : original;
+    const needsTitle = row.groupedDraft && !original && !!row.topic;
+    const base = needsTitle ? topicTitle(row.topic) : legacy ? openingTitle(row.topic) : original;
     if (!base || legacy && placeholderTitle(base)) return;
-    const title = (autoEmoji && prefixedTitle(base, row.topic, rules)) || (legacy && base);
+    const title = (autoEmoji && prefixedTitle(base, row.topic, rules)) || ((needsTitle || legacy) && base);
     if (!title || title === original) return;
     if (this.naming.has(row.id)) return this.naming.get(row.id).catch(() => {});
     const epoch = this.epoch;
@@ -495,7 +499,7 @@ class Sidebar {
           latest.get('autoTitleEmoji') !== autoEmoji || latest.get('titleEmojiRules') !== rules) return;
       await this.backend().rename(row.id, title);
       const visible = this.rows.get(row.id);
-      if (epoch === this.epoch && visible?.savedName === original) {
+      if (epoch === this.epoch && visible && visible.savedName === original) {
         visible.savedName = title;
         visible.title = plain(title);
         this.tree.event.fire();
