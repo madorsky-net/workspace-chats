@@ -139,7 +139,6 @@ class Sidebar {
     this.naming = new Map();
     this.scopeStarted = Math.floor(Date.now() / 1000);
     this.hasChatSnapshot = false;
-    this.untitledActivity = new Set();
     this.activeId = undefined;
     this.activeTurn = undefined;
     this.inFlight = undefined;
@@ -363,9 +362,7 @@ class Sidebar {
       const newTurn = prior?.observation?.turnId && turn && prior.observation.turnId !== turn;
       const titleArrived = !!row.savedName && prior && !prior.savedName;
       const legacyTitle = row.groupedDraft && placeholderTitle(row.savedName) && !this.preferences.keepTitle?.[row.id];
-      if (newHere || newTurn || titleArrived || legacyTitle || this.untitledActivity.has(row.id) || row.groupedDraft && !row.savedName) {
-        if (!row.savedName && !(row.topic && row.observation?.status === 'completed' && Date.now() / 1000 - row.updated >= 45)) this.untitledActivity.add(row.id);
-        else this.untitledActivity.delete(row.id);
+      if (row.savedName && (newHere || newTurn || titleArrived || legacyTitle)) {
         void this.applyTitleEmoji(row);
       }
     }
@@ -471,12 +468,10 @@ class Sidebar {
     const autoEmoji = settings.get('autoTitleEmoji');
     const rules = settings.get('titleEmojiRules');
     const original = row.savedName;
-    const completed = this.rows.get(row.id)?.observation?.status === 'completed';
     const legacy = row.groupedDraft && placeholderTitle(original) && !this.preferences.keepTitle?.[row.id];
-    const fallback = completed && (!row.groupedDraft || Date.now() / 1000 - row.updated >= 45);
-    const base = legacy ? openingTitle(row.topic) : original || (fallback && (row.groupedDraft ? openingTitle(row.topic) : row.previewTitle));
+    const base = legacy ? openingTitle(row.topic) : original;
     if (!base || legacy && placeholderTitle(base)) return;
-    const title = (autoEmoji && prefixedTitle(base, row.topic, rules)) || ((legacy || row.groupedDraft && !original) && base);
+    const title = (autoEmoji && prefixedTitle(base, row.topic, rules)) || (legacy && base);
     if (!title || title === original) return;
     if (this.naming.has(row.id)) return this.naming.get(row.id).catch(() => {});
     const epoch = this.epoch;
@@ -578,7 +573,7 @@ class Sidebar {
     const { id, title } = target;
     this.offeredTitles.add(id);
     const action = 'Refresh tab title';
-    const choice = await vscode.window.showInformationMessage('Saved chat title: “' + title +
+    const choice = await vscode.window.showInformationMessage('Chat title: “' + title +
       '”. Refreshing reopens this editor. Copy any unsent text first.', action);
     if (choice === action) await this.refreshTabTitle(target);
   }

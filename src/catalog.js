@@ -1,6 +1,7 @@
 'use strict';
 
 const path = require('node:path');
+const { openingTitle } = require('./titleEmoji');
 const compactTokens = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 
 const validId = (id) => typeof id === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
@@ -25,11 +26,12 @@ function plain(value, limit = 180) {
 
 function workspaceChat(raw, receipt, roots, archived) {
   if (!validId(raw?.id) || !roots.has(pathKey(raw.cwd))) return undefined;
+  const topic = plain(raw.preview, 400);
+  const previewTitle = openingTitle(topic, 54);
   return {
     id: raw.id, cwd: raw.cwd, archived, sectionId: raw.section?.id ?? null,
-    savedName: raw.name, topic: plain(raw.preview, 400), groupedDraft: raw.originator === 'workspace_chats',
-    previewTitle: raw.preview && raw.preview === plain(raw.preview) ? raw.preview : undefined,
-    title: plain(raw.name) || plain(raw.preview) || 'Untitled chat',
+    savedName: raw.name, topic, groupedDraft: raw.originator === 'workspace_chats', previewTitle,
+    title: plain(raw.name) || previewTitle || 'Untitled chat',
     updated: raw.recencyAt ?? raw.updatedAt ?? raw.createdAt ?? 0,
     created: raw.createdAt ?? 0, status: raw.status?.type ?? 'notLoaded',
     flags: raw.status?.activeFlags ?? [], receipt,
