@@ -116,7 +116,8 @@ input.sidebar-checkbox:focus, #browse [role=checkbox]:focus { outline: none }
 .row-actions button:is(:hover,:focus-visible) { background: var(--vscode-toolbar-hoverBackground) }
 .row-actions button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px }
 .row-actions svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round }
-#action-tip { position: fixed; z-index: 11; pointer-events: none; border-radius: 4px; padding: 4px 8px;
+#action-tip { position: fixed; z-index: 11; pointer-events: none; border-radius: 8px; padding: 5px 9px;
+  width: max-content; max-width: min(420px, calc(100vw - 6px)); max-height: calc(100vh - 6px); overflow: hidden; white-space: pre-line; overflow-wrap: anywhere;
   color: var(--vscode-editorHoverWidget-foreground); background: var(--vscode-editorHoverWidget-background);
   border: 1px solid var(--vscode-editorHoverWidget-border, var(--vscode-widget-border)); box-shadow: 0 2px 6px var(--vscode-widget-shadow) }
 @media (max-width: 420px) {
@@ -164,9 +165,13 @@ summary { cursor: pointer; height: 22px; line-height: 22px; font-weight: 600; us
 #usage-dialog h2 { font-size: 1.15em; margin: 0 }
 #usage-dialog h3 { margin: 16px 0 5px; font-size: 1em }
 #usage-dialog button { font: inherit; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground);
-  border: 1px solid var(--vscode-button-border, transparent); border-radius: 3px; padding: 3px 7px; cursor: pointer }
+  border: 1px solid var(--vscode-contrastBorder, color-mix(in srgb, currentColor 22%, transparent)); border-radius: 3px; padding: 3px 7px; cursor: pointer }
+#usage-dialog button:enabled:hover { background: var(--vscode-button-secondaryHoverBackground) }
+#usage-dialog button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px }
 #usage-dialog button:disabled { opacity: .55; cursor: default }
-#usage-dialog #close-usage { font-size: 18px; background: transparent; color: inherit; line-height: 1 }
+#usage-dialog #close-usage { font-size: 18px; background: transparent; color: inherit; line-height: 1; border: 0 }
+#usage-dialog #close-usage:is(:hover, :focus-visible) { background: var(--vscode-toolbar-hoverBackground) }
+#usage-dialog #close-usage:focus-visible { outline: none; text-decoration: underline }
 #usage-report { padding: 0 12px; overflow: auto; min-height: 0; font-variant-numeric: tabular-nums }
 #usage-report p { margin: 4px 0 8px; color: var(--vscode-descriptionForeground) }
 .usage-window { padding-top: 8px }

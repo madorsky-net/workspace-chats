@@ -29,9 +29,9 @@ const compactActions = toolbarActions.filter(([id]) => id === 'newGroup');
 const toolbarCommands = new Set([...toolbarActions, ...moreActions].map(([id]) => id));
 const actionIcon = (path) => `<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
 const toolsHtml = toolbarActions.map(([id, label, path]) =>
-  `<button data-command="${id}" aria-label="${label}" title="${label}">${actionIcon(path)}</button>`).join('');
+  `<button data-command="${id}" aria-label="${label}" data-tooltip>${actionIcon(path)}</button>`).join('');
 
-const actionButtons = (actions) => '<span class="row-actions" title="">' + actions.map(([action, label, path]) =>
+const actionButtons = (actions) => '<span class="row-actions">' + actions.map(([action, label, path]) =>
   '<button type="button" data-action="' + action + '" aria-label="' + label +
   '"><svg viewBox="0 0 16 16" aria-hidden="true">' + path + '</svg></button>').join('') + '</span>';
 const renameIcon = `<path d="${renamePath}"/>`;
@@ -136,13 +136,13 @@ class SidebarView {
       <div id="browse">
         <div class="browse-tools">
           ${toolsHtml}
-          <details id="more-tools"><summary title="More actions" aria-label="More actions"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h1m4.5 0h1M13 8h1"/></svg></summary>
+          <details id="more-tools"><summary data-tooltip aria-label="More actions"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h1m4.5 0h1M13 8h1"/></svg></summary>
             <div class="tools-menu">${[...compactActions, ...moreActions].map(([id, label, path]) =>
               `<button data-command="${id}"${id === 'showArchive' ? ' role="checkbox" aria-checked="false"' : ''}>${actionIcon(path)}<span>${label}</span>${id === 'showArchive' ? '<span class="sidebar-checkbox" aria-hidden="true"></span>' : ''}</button>`).join('')}</div></details>
           <div id="search-box"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="m10 10 4 4"/></svg>
             <input id="query" type="text" autocomplete="off" spellcheck="false" aria-label="Search chats" placeholder="Search chats">
-            <button id="clear-search" aria-label="Clear search" title="Clear search">×</button></div>
-          <button id="filters-button" aria-label="Filter chats" title="Filter chats" aria-expanded="false" aria-controls="filter-panel">
+            <button id="clear-search" aria-label="Clear search" data-tooltip>×</button></div>
+          <button id="filters-button" aria-label="Filter chats" data-tooltip aria-expanded="false" aria-controls="filter-panel">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 2.5h13L10 8v4.5L6.5 14V8z"/></svg></button>
         </div>
         <div id="row-menu" class="tools-menu" role="menu" aria-label="Actions" hidden>${rowMenu}</div>
@@ -162,7 +162,7 @@ class SidebarView {
           <h2 id="section-title">Codex sections</h2>
           <label><input id="section-enabled" type="checkbox" class="sidebar-checkbox"><span>Sync workspace groups</span></label>
           <label for="section-workspace">Workspace name</label>
-          <input id="section-workspace" maxlength="80" pattern="[^|]*" title="Workspace name without a pipe">
+          <input id="section-workspace" maxlength="80" pattern="[^|]*" aria-description="Workspace name without a pipe">
           <output id="section-preview" for="section-workspace"></output>
           <div class="model-actions"><button type="button" id="cancel-section">Cancel</button><button>Save</button></div>
         </form>
@@ -358,19 +358,19 @@ class SidebarView {
       }
       const id = esc(node.id);
       const pin = !isGroup && this.model.preferences.pins.includes(node.id)
-        ? `<svg class="chat-pin" aria-hidden="true" viewBox="0 0 16 16"><title>Pinned chat</title><path d="${menuIcons.pin}"/></svg>` : '';
+        ? `<svg class="chat-pin" data-tooltip="Pinned chat" aria-hidden="true" viewBox="0 0 16 16"><path d="${menuIcons.pin}"/></svg>` : '';
       const writer = chat?.externalWriter;
       const commands = rowCommands(this.model, node.id).join(' ');
       const icon = isGroup ? `<span class="caret"></span><svg class="group-icon" aria-hidden="true" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" d="${node.id === ':archived' ? archivePath : folderPath}"/></svg>` :
         '<img width="16" height="16" alt="" src="' + esc(item.iconPath.toString(true)) + '">';
       const lockText = writer?.name ? 'Locked by another process (' + writer.name + ', PID ' + writer.pid + ').' : writer ? 'Locked by another process.' : '';
       let title = '<span class="label">' + esc(item.label) + '</span>';
-      if (writer) title = '<span class="locked-title">' + title + '<span class="chat-lock" title="' + esc(lockText) +
+      if (writer) title = '<span class="locked-title">' + title + '<span class="chat-lock" data-tooltip="' + esc(lockText) +
         '" aria-hidden="true"><svg viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="7.5" rx="1.5"/>' +
         '<path d="M5 7V5a3 3 0 0 1 6 0v2M8 10v1.5"/></svg></span></span>';
       const row = '<div role="treeitem" tabindex="-1" aria-selected="false" aria-level="' + (group ? 2 : 1) +
         '" data-kind="' + node.kind + '" data-id="' + id + '" data-group="' + esc(group) +
-        '"' + facets + ' data-commands="' + commands + '" title="' + esc(item.tooltip || item.label) +
+        '"' + facets + ' data-commands="' + commands + '" data-tooltip="' + esc(item.tooltip || item.label) +
         '" aria-label="' + esc([item.accessibilityInformation?.label || item.label, lockText].filter(Boolean).join(', ')) + '"' +
         (isGroup ? ' aria-expanded="true"' : item.contextValue !== 'archivedChat' ? ' data-movable="true"' : '') +
         '>' + icon + title + '<span class="meta">' +

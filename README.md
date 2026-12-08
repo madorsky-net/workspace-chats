@@ -100,9 +100,9 @@ Hover over a chat to rename or archive it, including in search results. With the
 
 **Figure: Chat actions use the same outline icons as the three-dot toolbar menu. Pin Chat changes to Unpin Chat after selection.**
 
-![Pencil and archive box beside a chat title with the Archive session tooltip visible](docs/screenshots/v0.20.0/hover-actions.png)
+![Pencil and archive box beside a chat title with the rounded Archive session tooltip visible](docs/screenshots/v0.20.5/hover-actions.png)
 
-**Figure: Hovering over a row reveals the rename and archive shortcuts.**
+**Figure: Hovering over or focusing the archive button shows its rounded tooltip beside the chat.**
 
 Click the pencil or right-click the row and choose **Rename Chat** to edit the title in place. Click **✓** or press **Enter** in the field to save the title to the Codex conversation. Click **×** (**Cancel rename**) or press **Escape** to discard the draft. The field keeps your draft while the list refreshes. Group names use the same controls.
 
@@ -228,7 +228,7 @@ The Codex app server supplies the daily totals through `account/usage/read`. **P
 
 **Use one reset…** selects the available credit with the earliest reported expiry. The confirmation gives its name, expiry date and local time. Credits without an expiry come last. The extension checks the account and selected credit again before redeeming. A full reset restores eligible allowances to 100% and restarts their schedules. Check **Open usage online** afterward for the next refresh time. [OpenAI’s reset guide](https://help.openai.com/en/articles/20001498-how-resets-work-in-codex) · [Account usage overview](https://chatgpt.com/settings/usage?tab=overview)
 
-![Daily token usage for the last seven days, including pending reports](docs/screenshots/v0.19.13/daily-usage.png)
+![Usage details with daily token totals, pending reports, and a borderless close button](docs/screenshots/v0.20.6/daily-usage.png)
 
 **Figure: Last 7 days shows the latest reported token totals and identifies dates still pending.**
 
