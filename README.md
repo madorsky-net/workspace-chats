@@ -102,9 +102,11 @@ Select the funnel to filter by status and by open or closed tabs. **Active** inc
 
 On Windows, a small gray padlock after an open chat’s title means another process holds its write lock. Hover over the padlock for the executable name and process ID. Closing the chat in the other app releases it when that app lets go of the lock. The sidebar updates on refresh. If Windows cannot confirm an external owner, the sidebar omits the badge.
 
-![An open demo chat with a gray padlock immediately after its title](docs/screenshots/v0.15.0/locked-chat.png)
+The padlock also hides **Archive Chat** from the row and its right-click menu. After the other app releases the chat, refresh to make Archive available again.
 
-**Figure: The padlock after “Review the demo toolbar” identifies the chat held by another writer.**
+![A locked synthetic chat showing the rename action beside its padlock](docs/screenshots/v0.18.1/locked-chat.png)
+
+**Figure: A locked chat keeps its rename pencil while another process holds the write lock.**
 
 Hover over a chat for turn details, or choose **… → Chat status key**. The default markers follow the Claude Code Sessions **New Look**, checked against version 2.1.337.
 
