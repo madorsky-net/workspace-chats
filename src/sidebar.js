@@ -198,6 +198,10 @@ class SidebarView {
   }
 
   async handleAction(message) {
+    if (message.type === 'usagePeriod' && ['recent', 'cycle'].includes(message.period)) {
+      this.usagePeriod = message.period;
+      return this.renderDetails();
+    }
     if (message.type === 'toolbar' && message.command === 'settings') {
       return vscode.commands.executeCommand('workbench.action.openSettings', '@ext:' + this.model.context.extension.id);
     }
@@ -300,7 +304,7 @@ class SidebarView {
   renderDetails() {
     if (!this.ready || !this.visible) return;
     const details = this.model.details;
-    this.publish('details', details ? detailsHtml({ ...details, busy: this.model.detailsBusy }) : '', {
+    this.publish('details', details ? detailsHtml({ ...details, busy: this.model.detailsBusy, period: this.usagePeriod }) : '', {
       open: !!details, busy: !!(details?.loading || this.model.detailsBusy),
     });
   }

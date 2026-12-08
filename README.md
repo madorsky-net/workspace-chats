@@ -196,13 +196,19 @@ If the usage check fails, the footer shows **Usage unavailable** and clears the 
 
 **View details** checks allowance and token activity about every 90 seconds while visible. The allowance shows the percentage used in the current window. The **Today since** line measures percentage points used since the first allowance check on this device that day, or since the window restarted. The timestamp identifies when measurement began.
 
-Daily rows cover the current cycle through today, up to seven dates. Whole-day counts can span a mid-day reset. **Pending** means account activity has yet to report a total for that recent date. **No report** marks a gap between reported dates. A reported zero displays as **0**. The latest reported date appears below the chart. **Lifetime tokens** and **Highest reported daily total** describe the account’s recorded Codex history across workspaces. The report supplies no subscription start date. Hover over a value for its exact token count.
+**Daily tokens** opens on **Last 7 days**, including today and dates before an allowance reset. Choose **Current weekly cycle** to see only the dates in that window. Accounts with only a five-hour window can select that cycle. The bars show whole calendar days, so the reset day can include activity from both windows.
 
-**Use one reset…** asks for confirmation before spending a banked credit. A full reset restores eligible allowances to 100%, and each restarted window gets a new refresh schedule. Check **Open usage online** afterward for the next refresh time. [OpenAI’s reset guide](https://help.openai.com/en/articles/20001498-how-resets-work-in-codex) · [Account usage overview](https://chatgpt.com/settings/usage?tab=overview)
+The Codex app server supplies the daily totals through `account/usage/read`. **Pending** means the account report has yet to include that recent date. **No report** marks an earlier missing date. A reported zero displays as **0**. **Refresh** requests the latest report. **Lifetime tokens** and **Highest reported daily total** cover the account’s recorded Codex history across workspaces. The report supplies no subscription start date.
 
-![Usage details with intraday allowance movement and pending daily token reports](docs/screenshots/v0.19.10/daily-usage.png)
+**Use one reset…** selects the available credit with the earliest reported expiry. The confirmation gives its name, expiry date and local time. Credits without an expiry come last. The extension checks the account and selected credit again before redeeming. A full reset restores eligible allowances to 100% and restarts their schedules. Check **Open usage online** afterward for the next refresh time. [OpenAI’s reset guide](https://help.openai.com/en/articles/20001498-how-resets-work-in-codex) · [Account usage overview](https://chatgpt.com/settings/usage?tab=overview)
 
-**Figure: The allowance updates throughout the day. The daily chart identifies today and the latest date with a reported account token count.**
+![Daily token usage for the last seven days, including pending reports](docs/screenshots/v0.19.13/daily-usage.png)
+
+**Figure: Last 7 days shows the latest reported token totals and identifies dates still pending.**
+
+![Reset confirmation naming the selected credit and its expiry](docs/screenshots/v0.19.13/reset-expiry.png)
+
+**Figure: The confirmation identifies the banked reset and gives its expiry before you spend it.**
 
 ## Configure models
 

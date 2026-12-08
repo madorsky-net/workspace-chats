@@ -245,15 +245,22 @@ class Sidebar {
     let attempted = false;
     try {
       const ok = 'Use one reset';
+      const name = plain(credit.title, 100) || 'Codex rate-limit reset';
+      const expiry = credit.expiresAt == null ? 'This credit has no expiry date.' :
+        'This credit expires on ' + new Date(credit.expiresAt * 1000).toLocaleString(undefined, {
+          weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+        }) + '.';
       const answer = await vscode.window.showWarningMessage('Use one banked Codex reset?', {
-        modal: true, detail: 'This spends one credit to restore eligible Codex allowances to 100%. A restarted window gets a new refresh schedule. Check Usage afterward for the new date.',
+        modal: true, detail: name + '. ' + expiry + '\n\nUsing it restores eligible Codex allowances to 100% and restarts their refresh schedules.',
       }, ok);
       if (answer !== ok || this.details !== details) return;
       const client = this.backend();
       const fresh = await client.usage();
       if (this.details !== details) return;
       let notice = 'Available resets changed. Review the updated balance.';
-      if (fresh.accountId === details.limits.accountId && availableReset(fresh)?.id === credit.id) {
+      const selected = availableReset(fresh);
+      if (fresh.accountId === details.limits.accountId && selected?.id === credit.id &&
+          selected.expiresAt === credit.expiresAt && selected.title === credit.title) {
         attempted = true;
         const result = await client.consumeReset(credit.id, randomUUID());
         const outcomes = { reset: 'Reset applied.', nothingToReset: 'There are no eligible limits to reset.',
