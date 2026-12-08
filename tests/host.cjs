@@ -258,13 +258,26 @@ exports.run = async function () {
     assert.equal(sidebar.context.workspaceState.get('workspaceChats.organizer.v1').assignments[groupedDraft], draftGroup.id);
     const state = new DatabaseSync(path.join(fixture.home, 'state_5.sqlite'), { readOnly: true });
     try {
-      const draft = state.prepare('SELECT model, reasoning_effort FROM threads WHERE id=?').get(groupedDraft);
+      const draft = state.prepare('SELECT model, reasoning_effort, name, thread_section_id FROM threads WHERE id=?').get(groupedDraft);
       assert.equal(draft.model, shortlist[1]);
       assert.equal(draft.reasoning_effort, 'high');
+      assert.equal(draft.name, null);
+      assert.equal(draft.thread_section_id, draftGroup.sectionId);
     } finally { state.close(); }
     assert.equal(sidebar.preferences.sectionMoves[groupedDraft], undefined);
     assert.equal(await sidebar.newGroupChat('missing'), undefined);
     pass('A group draft opened in its own native editor with its exact session ID saved to the renamed group');
+    const legacyId = fixture.ids[1];
+    const legacyDb = new DatabaseSync(path.join(fixture.home, 'state_5.sqlite'));
+    try {
+      legacyDb.prepare('UPDATE threads SET name=?, originator=?, preview=? WHERE id=?')
+        .run('🌐 New chat', 'workspace_chats', 'Check the demo router', legacyId);
+    } finally { legacyDb.close(); }
+    await setting.update('autoTitleEmoji', false, vscode.ConfigurationTarget.Workspace);
+    await sidebar.refresh();
+    const repaired = async () => (await client.list([fixture.folders[0]], false, legacyId))[0]?.savedName;
+    await wait(async () => await repaired() === 'Check the demo router', 'Recover an old grouped placeholder even with emojis disabled');
+    pass('The grouped draft persisted Astra High without a placeholder and existing grouped placeholder titles recovered from their preview');
     report.passed = true;
     save();
   } catch (e) {

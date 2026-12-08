@@ -68,6 +68,12 @@ Removing a group releases its workspace assignments and leaves the native sectio
 
 **Figure: The plus starts a chat in Design reviews and the pencil edits the group name.**
 
+A grouped draft leaves its title empty so Codex can name it after the first message. If Codex leaves a completed grouped chat unnamed, the sidebar uses a short excerpt from its opening message. Older grouped drafts still named **New chat**, including emoji-prefixed variants, recover their titles from that preview on refresh. Workspace emoji rules apply when a title becomes available.
+
+![A synthetic networking conversation with its recovered title and topic emoji](docs/screenshots/v0.18.3/group-titles.png)
+
+**Figure: A grouped chat shows its opening topic and the matching workspace emoji.**
+
 ![A chat being dragged over a group outlined with a dashed border](docs/screenshots/v0.4.3/drag-feedback.png)
 
 **Figure: The dashed outline marks the destination group before you drop the selected chat.**
