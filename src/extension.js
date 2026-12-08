@@ -105,14 +105,18 @@ class Sidebar {
     }
     const initialTab = vscode.window.tabGroups.activeTabGroup.activeTab;
     const epoch = this.epoch;
+    const shouldRestore = () => epoch === this.epoch && !this.closed && this.startupPhase === 'ready' &&
+      initialTab === vscode.window.tabGroups.activeTabGroup.activeTab && activeChat(false) !== id &&
+      vscode.workspace.getConfiguration('codexChats').get('restoreLastChatOnStartup');
     this.restoringChat = true;
     try {
+      if (this.startupPhase === 'loading') await this.refreshHistory();
+      if (!shouldRestore()) return;
       const row = await this.member(id, false);
-      if (this.epoch !== epoch) return;
+      if (!shouldRestore()) return;
       if (!row) {
         await this.context.workspaceState.update(lastChatKey, undefined);
-      } else if ((!initialTab || initialTab === vscode.window.tabGroups.activeTabGroup.activeTab) &&
-          vscode.workspace.getConfiguration('codexChats').get('restoreLastChatOnStartup')) {
+      } else {
         await openEditor(sessionUri(id));
       }
     } catch (error) {
@@ -120,8 +124,8 @@ class Sidebar {
       return;
     } finally {
       this.restoringChat = false;
+      if (epoch === this.epoch) await this.rememberChat(activeChat(false));
     }
-    await this.rememberChat(activeChat(false));
     void this.recordActive();
   }
 
@@ -292,6 +296,10 @@ class Sidebar {
     }
     this.renderUsage();
     const usage = this.refreshUsage(force);
+    await Promise.all([this.refreshHistory(), usage]);
+  }
+
+  refreshHistory() {
     if (!this.inFlight) {
       const task = this.load(this.epoch).catch((error) => {
         if (this.inFlight === task) {
@@ -307,7 +315,7 @@ class Sidebar {
       this.inFlight = task;
       void task.finally(() => { if (this.inFlight === task) this.inFlight = undefined; });
     }
-    await Promise.all([this.inFlight, usage]);
+    return this.inFlight;
   }
 
   async load(epoch) {
