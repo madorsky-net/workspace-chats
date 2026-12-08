@@ -6,8 +6,8 @@ const path = require('node:path');
 const { syncSections } = require('./sections');
 const { Codex } = require('./rpc');
 const { SidebarView } = require('./sidebar');
-const { availableReset } = require('./usageDetails');
-const { prefixedTitle, placeholderTitle, openingTitle } = require('./titleEmoji');
+const { availableReset, dailyAllowance } = require('./usageDetails');
+const { prefixedTitle, placeholderTitle } = require('./titleEmoji');
 const { topicTitle } = require('./topicTitle');
 const { Activity } = require('./activity');
 const { validId, pathKey, plain, displayState, usageRows, sortOptions } = require('./catalog');
@@ -71,6 +71,10 @@ class Sidebar {
       vscode.workspace.onDidGrantWorkspaceTrust(() => this.changeScope()),
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (e.affectsConfiguration('chatgpt.runCodexInWindowsSubsystemForLinux')) this.changeScope();
+        if (e.affectsConfiguration('codexChats.syncWorkspaceGroups') || e.affectsConfiguration('codexChats.autoTitleEmoji')) {
+          this.sessions.renderFirstUse();
+          refreshVisible();
+        }
         if (e.affectsConfiguration('codexChats.usagePosition')) this.renderUsage();
         if (e.affectsConfiguration('claudeCode.newLook')) syncLook();
       }),
@@ -191,6 +195,12 @@ class Sidebar {
 
   applyUsage(result) {
     const entries = usageRows(result);
+    if (result?.accountId) {
+      const key = 'workspaceChats.dailyAllowance';
+      const previous = this.allowanceBaseline ?? this.context.globalState.get(key);
+      this.allowanceBaseline = dailyAllowance(previous, result, entries, Date.now());
+      if (previous !== this.allowanceBaseline) void this.context.globalState.update(key, this.allowanceBaseline);
+    }
     this.usageRows = entries.length ? entries : [{ label: 'No usage data', detail: 'Codex did not report an account limit.' }];
     this.renderUsage();
   }
@@ -220,6 +230,7 @@ class Sidebar {
       if (this.details !== details) return;
       Object.assign(details, { limits, activity, notice });
       if (limits) this.applyUsage(limits);
+      details.baseline = this.allowanceBaseline;
     } finally {
       if (this.details === details) {
         details.loading = false;
@@ -238,15 +249,22 @@ class Sidebar {
     let attempted = false;
     try {
       const ok = 'Use one reset';
+      const name = plain(credit.title, 100) || 'Codex rate-limit reset';
+      const expiry = credit.expiresAt == null ? 'This credit has no expiry date.' :
+        'This credit expires on ' + new Date(credit.expiresAt * 1000).toLocaleString(undefined, {
+          weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+        }) + '.';
       const answer = await vscode.window.showWarningMessage('Use one banked Codex reset?', {
-        modal: true, detail: 'This spends one reset credit on the signed-in account to reset eligible Codex usage limits.',
+        modal: true, detail: name + '. ' + expiry + '\n\nUsing it restores eligible Codex allowances to 100% and restarts their refresh schedules.',
       }, ok);
       if (answer !== ok || this.details !== details) return;
       const client = this.backend();
       const fresh = await client.usage();
       if (this.details !== details) return;
       let notice = 'Available resets changed. Review the updated balance.';
-      if (fresh.accountId === details.limits.accountId && availableReset(fresh)?.id === credit.id) {
+      const selected = availableReset(fresh);
+      if (fresh.accountId === details.limits.accountId && selected?.id === credit.id &&
+          selected.expiresAt === credit.expiresAt && selected.title === credit.title) {
         attempted = true;
         const result = await client.consumeReset(credit.id, randomUUID());
         const outcomes = { reset: 'Reset applied.', nothingToReset: 'There are no eligible limits to reset.',
@@ -268,18 +286,28 @@ class Sidebar {
     const epoch = this.epoch;
     this.nextUsage = Date.now() + 90000;
     const task = (async () => {
+      const details = this.details && !this.details.loading && !this.detailsBusy ? this.details : undefined;
       try {
         const client = this.backend();
-        const [data, account] = await Promise.all([
+        const [data, account, activity] = await Promise.all([
           client.usage(), client.accountLabel().catch(() => undefined),
+          details ? client.tokenUsage().catch(() => null) : null,
         ]);
         if (epoch === this.epoch) this.accountLabel = plain(account);
         if (epoch === this.epoch) this.applyUsage(data);
+        if (details && this.details === details && !this.detailsBusy) {
+          Object.assign(details, { limits: data, activity, checked: Date.now(), baseline: this.allowanceBaseline });
+          this.sessions.renderDetails();
+        }
       } catch {
         if (epoch !== this.epoch) return;
         this.accountLabel = undefined;
         this.usageRows = [{ label: 'Usage unavailable', detail: 'Check Codex sign-in or refresh' }];
         this.renderUsage();
+        if (details && this.details === details && !this.detailsBusy) {
+          Object.assign(details, { limits: null, activity: null, baseline: undefined, checked: Date.now() });
+          this.sessions.renderDetails();
+        }
       }
     })();
     this.usageFlight = task;
@@ -423,12 +451,31 @@ class Sidebar {
     await this.syncGroups();
   }
 
+  sectionsEnabled() {
+    return this.preferences.sectionSync ?? vscode.workspace.getConfiguration('codexChats').get('syncWorkspaceGroups');
+  }
+
+  async saveFirstUse(emoji, sections) {
+    if (!this.scope.folders.length || this.context.globalState.get('workspaceChats.setupComplete') ||
+        typeof emoji !== 'boolean' || typeof sections !== 'boolean') return;
+    const settings = vscode.workspace.getConfiguration('codexChats');
+    for (const [key, value] of [['autoTitleEmoji', emoji], ['syncWorkspaceGroups', sections]]) {
+      const current = settings.inspect(key);
+      if (value !== (current.globalValue ?? current.defaultValue)) {
+        await settings.update(key, value, vscode.ConfigurationTarget.Global);
+      }
+    }
+    await this.context.globalState.update('workspaceChats.setupComplete', true);
+    this.sessions.renderFirstUse();
+    await this.refresh();
+  }
+
   async syncGroups(draft) {
     const prefs = this.preferences;
-    if (!this.scope?.folders.length || prefs.sectionSync === false ||
+    if (!this.scope?.folders.length || !this.sectionsEnabled() ||
         (!prefs.groups.length && !Object.keys(prefs.sectionMoves || {}).length)) return;
     const epoch = this.epoch;
-    const current = () => this.epoch === epoch && prefs.sectionSync !== false;
+    const current = () => this.epoch === epoch && this.sectionsEnabled();
     const task = (this.sectionTask ?? Promise.resolve()).then(async () => {
       if (!current()) return;
       try {
@@ -485,10 +532,12 @@ class Sidebar {
     const original = row.savedName;
     const legacy = row.groupedDraft && placeholderTitle(original) && !this.preferences.keepTitle?.[row.id];
     const needsTitle = row.groupedDraft && !original && !!row.topic;
-    const base = needsTitle ? topicTitle(row.topic) : legacy ? openingTitle(row.topic) : original;
+    const base = needsTitle || legacy ? topicTitle(row.topic) : original;
     if (!base || legacy && placeholderTitle(base)) return;
     const title = (autoEmoji && prefixedTitle(base, row.topic, rules)) || ((needsTitle || legacy) && base);
     if (!title || title === original) return;
+    // Show the same title across refreshes while Codex acknowledges the metadata write.
+    if (needsTitle && this.rows.get(row.id) === row) row.title = plain(title);
     if (this.naming.has(row.id)) return this.naming.get(row.id).catch(() => {});
     const epoch = this.epoch;
     const naming = this.naming;
@@ -569,7 +618,7 @@ class Sidebar {
     const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
     const id = tabChatId(tab);
     const row = this.rows.get(id);
-    const title = row?.savedName || row?.previewTitle;
+    const title = row?.savedName || (!row?.groupedDraft && row?.previewTitle);
     if (!title || this.closed || row.archived || row.externalWriter || tab.isDirty ||
         this.naming.has(id) || this.archiveJobs.has(id) || placeholderTitle(title) ||
         row.observation?.status !== 'completed' || row.observation.pendingQuestion || row.status === 'active') return;

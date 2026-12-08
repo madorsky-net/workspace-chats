@@ -18,11 +18,11 @@ Open a workspace and pick up the Codex conversation you were working on. Workspa
 
 ### Get started
 
-Use desktop VS Code 1.149 or later with OpenAI’s official Codex extension installed, enabled, and signed in. Open a trusted local folder and select **Workspace Chats** in the Activity Bar. Select an existing thread or use **+**. This release supports local Codex workspaces. Remote and WSL workspaces are unsupported.
+Use desktop VS Code 1.149 or later with OpenAI’s official Codex extension installed, enabled, and signed in. Open a trusted local folder and select **Workspace Chats** in the Activity Bar. Select an existing thread or use **+**. The packaged extension has been tested on Windows with VS Code 1.149 and OpenAI Codex 26.1201.41126. macOS and Linux are unverified. Remote and WSL workspaces are unsupported.
 
 ### Data and permissions
 
-The organizer uses the local Codex runtime and reads thread metadata and local activity indexes. Pins and organizer preferences live in VS Code workspace storage. Actions such as renaming, archiving and marking a thread read update native Codex state. Automatic title emojis and section syncing can also update native names and sections. The sidebar sends no model prompts and has no telemetry. The Codex runtime uses your existing sign-in and can contact OpenAI for account information.
+The organizer uses the local Codex runtime and reads thread metadata and local activity indexes. Pins and organizer preferences live in VS Code workspace storage. Actions such as renaming, archiving and marking a thread read update native Codex state. At first use you can enable topic emojis on saved Codex titles and sync workspace groups to native sections. Both are off in a fresh profile. The sidebar sends no model prompts and has no telemetry. The Codex runtime uses your existing sign-in and can contact OpenAI for account information.
 
 ## Publishing
 

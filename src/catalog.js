@@ -2,6 +2,7 @@
 
 const path = require('node:path');
 const { openingTitle } = require('./titleEmoji');
+const { topicTitle } = require('./topicTitle');
 const compactTokens = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 
 const validId = (id) => typeof id === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
@@ -26,11 +27,12 @@ function plain(value, limit = 180) {
 
 function workspaceChat(raw, receipt, roots, archived) {
   if (!validId(raw?.id) || !roots.has(pathKey(raw.cwd))) return undefined;
-  const topic = plain(raw.preview, 400);
-  const previewTitle = openingTitle(topic, 54);
+  const groupedDraft = raw.originator === 'workspace_chats';
+  const topic = plain(raw.preview, groupedDraft ? 2000 : 400);
+  const previewTitle = groupedDraft && !raw.name ? topicTitle(topic) : openingTitle(topic, 54);
   return {
     id: raw.id, cwd: raw.cwd, archived, sectionId: raw.section?.id ?? null,
-    savedName: raw.name, topic, groupedDraft: raw.originator === 'workspace_chats', previewTitle,
+    savedName: raw.name, topic, groupedDraft, previewTitle,
     title: plain(raw.name) || previewTitle || 'Untitled chat',
     updated: raw.recencyAt ?? raw.updatedAt ?? raw.createdAt ?? 0,
     created: raw.createdAt ?? 0, status: raw.status?.type ?? 'notLoaded',

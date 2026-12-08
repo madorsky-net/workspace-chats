@@ -1,0 +1,8 @@
+{
+  "name": "workspace-chats-migration-test",
+  "publisher": "fixture",
+  "version": "0.0.1",
+  "engines": { "vscode": "^1.90.0" },
+  "activationEvents": ["onStartupFinished"],
+  "main": "./index.cjs"
+}

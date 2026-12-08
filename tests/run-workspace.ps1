@@ -2,7 +2,8 @@ param(
     [string]$Node = 'node',
     [string]$Python = 'python',
     [string]$OutputDirectory = [IO.Path]::GetTempPath(),
-    [string]$PackagePath
+    [string]$PackagePath,
+    [switch]$MigrationOnly
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
@@ -31,6 +32,20 @@ try {
     Write-Host "Disposable workspace and test receipt: $fixture"
     & $code --user-data-dir "$fixture/vscode" --extensions-dir "$fixture/extensions" --install-extension $vsix --do-not-include-pack-dependencies
     if ($LASTEXITCODE) { throw 'Isolated installation failed.' }
-    & $Node tests/launch.cjs $exe "$fixture/fixture.json"
+    if ($MigrationOnly) {
+        & $Node tests/launch.cjs $exe "$fixture/fixture.json" migration-seed
+        if ($LASTEXITCODE) { throw 'Could not seed the disposable legacy profile.' }
+        $store = Join-Path $fixture 'vscode/User/workspaceStorage'
+        foreach ($expected in 'ready', 'copied', 'nothing to copy') {
+            [string[]]$arguments = @()
+            if ($expected -ne 'ready') { $arguments += '--apply' }
+            $result = & $Python tools/migrate_local_install.py $store @arguments
+            if ($LASTEXITCODE -or "$result" -notmatch " $expected$") { throw "Expected migration result '$expected', got '$result'." }
+            Write-Host $result
+        }
+        & $Node tests/launch.cjs $exe "$fixture/fixture.json" migration-check
+    } else {
+        & $Node tests/launch.cjs $exe "$fixture/fixture.json"
+    }
     if ($LASTEXITCODE) { throw 'Packaged VS Code checks failed.' }
 } finally { Pop-Location }

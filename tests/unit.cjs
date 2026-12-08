@@ -60,6 +60,24 @@ test('a failed Codex usage refresh clears the previous account from the footer',
   assert.doesNotMatch(sidebar.footer, /previous@example/);
 });
 
+test('an open usage report picks up new daily totals during the normal allowance poll', async () => {
+  let calls = 0;
+  const check = { limits: {}, checked: 1 };
+  const activity = { dailyUsageBuckets: [{ startDate: '2026-12-08', tokens: 100 }] };
+  const sidebar = Object.assign(Object.create(Sidebar.prototype), {
+    details: check, epoch: 1, context: { globalState: { get() {}, async update() {} } },
+    backend: () => ({ usage: async () => ({accountId:'sample'}), accountLabel: async () => undefined,
+      tokenUsage: async () => { calls++; return activity; } }),
+    renderUsage() {}, sessions: { renderDetails() {} },
+  });
+  await sidebar.refreshUsage(true);
+  assert.equal(check.activity, activity);
+  assert.ok(check.checked > 1);
+  sidebar.details = undefined;
+  await sidebar.refreshUsage(true);
+  assert.equal(calls, 1);
+});
+
 test('last viewed chat survives file tabs and ignores stale membership results', async () => {
   const state = new Map();
   const sidebar = Object.assign(Object.create(Sidebar.prototype), {
@@ -193,7 +211,8 @@ test('sidebar drafts save a task title during the first turn and native-origin c
   for (const originator of ['workspace_chats', 'codex_vscode']) {
     const preview = 'Please review the sample configuration and explain which option handles our integration tests.';
     const chat = workspaceChat({ ...input(), name: null, preview, originator }, undefined, root, false);
-    assert.ok(chat.title.endsWith('…') && Array.from(chat.title).length <= 54);
+    if (originator === 'workspace_chats') assert.equal(chat.title, 'Review the sample configuration');
+    else assert.ok(chat.title.endsWith('…') && Array.from(chat.title).length <= 54);
     chat.observation = { status: 'inProgress' };
     const writes = [];
     const sidebar = Object.assign(Object.create(Sidebar.prototype), {
@@ -218,6 +237,11 @@ test('local topic names prefer an actionable clause to a conversational introduc
   assert.equal(topicTitle('Okay, we talked about this before. Could you please publish the Atlas extension into the marketplace?'), 'Publish the Atlas extension');
   assert.equal(topicTitle('Please fix DNS resolution and then check the logs.'), 'Fix DNS resolution');
   assert.equal(topicTitle('Test'), 'Test');
+  assert.equal(topicTitle('https://example.invalid/catalog/item?q=sample All right, so I have a sensor. It is a SilverLeaf. And I want to monitor it.'), 'Monitor SilverLeaf sensor');
+  assert.equal(topicTitle('Testing out again just to see if it will offer me to reopen the dashboard after I save.'), 'Test dashboard reopen prompt');
+  assert.equal(topicTitle('[Setup guide](https://example.invalid/guide?query=private) — please fix DNS discovery.'), 'Fix DNS discovery');
+  assert.equal(topicTitle('https://example.invalid/a?key=private'), 'Review shared link');
+  assert.equal(topicTitle('Something seems odd in the latest report. The delivery queue is growing and the delivery queue was empty this morning.'), 'Delivery queue');
   assert.equal(topicTitle('I have a sample router. It is in the lab.'), 'Sample router');
   assert.equal(topicTitle('配置测试路由器。'), '配置测试路由器');
   assert.equal(topicTitle(''), undefined);
@@ -646,7 +670,7 @@ test('usage dates follow the current cycle through today and preserve unreported
   const local = (day, hour) => +new Date(2026, 11, day, hour);
   const weekly = (reset) => ({ usedPercent: 20, windowDurationMins: 10080, resetsAt: reset / 1000 });
   const five = (reset) => ({ usedPercent: 5, windowDurationMins: 300, resetsAt: reset / 1000 });
-  const chart = (now, primary, secondary) => detailsHtml({ limits: { rateLimits: { primary, secondary } }, checked: now,
+  const chart = (now, primary, secondary, period = 'cycle') => detailsHtml({ limits: { rateLimits: { primary, secondary } }, checked: now, period,
     activity: { dailyUsageBuckets: [{startDate:'2026-12-02',tokens:99999},{startDate:'2026-12-04',tokens:0},
       {startDate:'2026-12-06',tokens:123},{startDate:'2026-12-08',tokens:99999}] } }, now);
   const dates = (html) => [...html.matchAll(/<time datetime="([^"]+)"/g)].map((m) => m[1]);
@@ -655,13 +679,36 @@ test('usage dates follow the current cycle through today and preserve unreported
   assert.deepEqual(dates(week), [3,4,5,6,7].map((n) => '2026-12-0' + n));
   assert.match(week, /Mon, Dec 7/);
   assert.match(week, /value="0" aria-label="Tokens on 2026-12-04"/);
-  assert.match(week, /No count reported/);
+  assert.match(week, /Pending/);
+  assert.match(week, /No report/);
+  assert.match(week, /Latest reported day: Sun, Dec 6/);
+  assert.match(week, /Mon, Dec 7 · today/);
   assert.doesNotMatch(week, /99,999/);
   assert.equal(dates(chart(local(3, 21), weekly(reset))).length, 1);
   assert.equal(dates(chart(local(10, 19), weekly(reset))).length, 7);
   assert.equal(dates(chart(local(10, 21), weekly(local(17, 20)))).length, 1);
+  const recent = chart(local(10, 21), weekly(local(17, 20)), undefined, 'recent');
+  assert.equal(dates(recent).length, 7);
+  assert.match(recent, /value="recent" selected/);
+  assert.match(recent, /Tokens on 2026-12-06/);
   assert.equal(dates(chart(local(7, 1), five(local(7, 3)))).length, 2);
   assert.match(chart(local(7, 15), weekly(local(6, 20))), /last 7 days/);
+});
+
+test('intraday allowance starts again on account, window or local date changes', () => {
+  const { dailyAllowance, detailsHtml } = require('../src/usageDetails');
+  const now = +new Date(2026, 11, 8, 12), reset = now + 2 * 86400000;
+  const limits = { accountId: 'fixture', rateLimits: { secondary: { windowDurationMins: 10080, resetsAt: reset / 1000, usedPercent: 46 } } };
+  const rows = usageRows(limits);
+  const baseline = dailyAllowance(null, limits, rows, now);
+  rows[0].percent += 4;
+  assert.equal(dailyAllowance(baseline, limits, rows, now + 90000), baseline);
+  limits.rateLimits.secondary.usedPercent = 50;
+  assert.match(detailsHtml({ limits, baseline, checked: now }, now + 90000), /4 percentage points used/);
+  for (const other of [{account:'other'}, {reset:reset+1000}, {at:now-86400000}, {percent:80}]) {
+    assert.equal(dailyAllowance({...baseline,...other}, limits, rows, now).percent, 50);
+  }
+  assert.equal(dailyAllowance(baseline, {}, rows, now), undefined);
 });
 
 test('daily tokens abbreviate K, M and B and retain exact hover and progress values', () => {
@@ -679,8 +726,10 @@ test('daily tokens abbreviate K, M and B and retain exact hover and progress val
 });
 
 test('reset redemption requires confirmation and rechecks the same account and credit', async () => {
-  const credit = { id: 'fixture-credit', resetType: 'codexRateLimits', status: 'available' };
-  const limits = { accountId: 'fixture', rateLimitResetCredits: { availableCount: 1, credits: [credit] } };
+  const expiresAt = Math.floor(Date.now() / 1000) + 86400;
+  const credit = { id: 'fixture-credit', title: 'Full reset', resetType: 'codexRateLimits', status: 'available', expiresAt };
+  const later = { ...credit, id: 'later', expiresAt: expiresAt + 7 * 86400 };
+  const limits = { accountId: 'fixture', rateLimitResetCredits: { availableCount: 2, credits: [later, credit] } };
   const model = Object.create(Sidebar.prototype);
   model.details = { limits }; model.sessions = { renderDetails() {} };
   let fresh = limits, calls = [], notice;
@@ -688,10 +737,18 @@ test('reset redemption requires confirmation and rechecks the same account and c
   model.loadDetails = async (value) => { notice = value; };
   const old = vs.window.showWarningMessage;
   try {
-    vs.window.showWarningMessage = async () => undefined;
+    vs.window.showWarningMessage = async (_, {detail}) => {
+      const stamp = new Date(expiresAt * 1000).toLocaleString(undefined, {
+        weekday:'long', day:'numeric', month:'long', year:'numeric', hour:'numeric', minute:'2-digit', timeZoneName:'short',
+      });
+      assert.ok(detail.includes('Full reset') && detail.includes(stamp));
+      return undefined;
+    };
     await model.redeemReset(); assert.equal(calls.length, 0);
     vs.window.showWarningMessage = async () => 'Use one reset';
     fresh = { ...limits, accountId: 'changed' };
+    await model.redeemReset(); assert.equal(calls.length, 0);
+    fresh = { ...limits, rateLimitResetCredits: { availableCount: 1, credits: [later] } };
     await model.redeemReset(); assert.equal(calls.length, 0);
     fresh = limits;
     await Promise.all([model.redeemReset(),model.redeemReset()]);
