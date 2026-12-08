@@ -577,6 +577,7 @@ document.addEventListener('click', (event) => {
 });
 
 const titleRefresh = document.getElementById('title-refresh');
+document.getElementById('startup-retry').onclick = () => api.postMessage({ type: 'retryStartup' });
 const refreshTitleButton = titleRefresh.querySelector('button');
 let titleTarget;
 refreshTitleButton.onclick = () => {
@@ -584,6 +585,12 @@ refreshTitleButton.onclick = () => {
 };
 
 window.addEventListener('message', ({ data }) => {
+  if (data.type === 'startup') {
+    document.body.dataset.startup = data.phase;
+    document.getElementById('startup-message').textContent = data.message || 'Loading Codex…';
+    document.getElementById('startup-retry').hidden = data.phase !== 'error';
+    return;
+  }
   if (data.type === 'titleRefresh') {
     titleTarget = data.target;
     titleRefresh.hidden = !titleTarget;
