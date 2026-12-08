@@ -130,6 +130,10 @@ Each window runs its own Codex backend. A permission prompt in another backend c
 
 ## Account usage
 
+![Expanded usage above the toolbar with a weekly limit and a View details link](docs/screenshots/v0.18.2/top-usage.png)
+
+**Figure: A small gap separates View details from the toolbar when usage is at the top.**
+
 The collapsible **Usage** section shows the percentage used and time until reset for each limit Codex reports, including five-hour and weekly limits. In Settings, **Codex Chats › Usage Position** places it above or below the chat list. Chats refresh about every seven seconds while the list is visible. Usage refreshes about every 90 seconds and responds to limit updates. Choose **… → Refresh chats and usage** for an immediate check.
 
 **View details** shows reset times, pacing guidance and account-wide token activity. Daily rows cover the current weekly cycle through today, up to seven dates. With only a five-hour limit, they cover the dates touched by that window. Without a reset schedule, they cover the last seven dates. A dash means no reported count. Zero means a reported zero. Whole-day totals can span both sides of a mid-day reset.
