@@ -223,9 +223,9 @@ function activate(row) {
   else if (row.dataset.movable) api.postMessage({ type: 'open', id: row.dataset.id });
 }
 function finishRename(restoreFocus) {
-  const { row, input, label } = editingTitle;
+  const { row, editor, label } = editingTitle;
   editingTitle = undefined;
-  input.remove();
+  editor.remove();
   label.hidden = false;
   row.classList.remove('renaming');
   if (restoreFocus) focus(row);
@@ -246,35 +246,55 @@ function beginRename(row) {
   }
   hideActionTip();
   const label = row.querySelector('.label');
+  const editor = document.createElement('span');
+  editor.className = 'rename-editor';
   const input = document.createElement('input');
   input.className = 'chat-title-input';
   const group = row.dataset.kind === 'group';
   input.setAttribute('aria-label', group ? 'Rename group' : 'Rename chat');
   input.title = 'Enter to save, Escape to cancel';
   input.value = label.textContent;
-  editingTitle = { row, input, label, saving: false };
+  const confirm = document.createElement('button');
+  confirm.type = 'button';
+  confirm.className = 'rename-save';
+  confirm.textContent = '✓';
+  confirm.title = group ? 'Save group name' : 'Save chat title';
+  confirm.setAttribute('aria-label', confirm.title);
+  editor.append(input, confirm);
+  const edit = { row, editor, input, confirm, label, saving: false };
+  editingTitle = edit;
   row.classList.add('renaming');
   label.hidden = true;
-  label.after(input);
+  label.after(editor);
   input.focus();
   input.select();
   input.oninput = () => input.setCustomValidity('');
-  input.onkeydown = (event) => {
+  function submit() {
+    if (editingTitle !== edit || edit.saving) return;
+    const name = input.value.trim();
+    if (!name) {
+      input.setCustomValidity(group ? 'Enter a group name.' : 'Enter a chat title.');
+      input.focus();
+      input.reportValidity();
+      return;
+    }
+    if (name === label.textContent) { finishRename(true); return; }
+    edit.saving = input.readOnly = true;
+    confirm.setAttribute('aria-disabled', 'true');
+    api.postMessage({ type: group ? 'saveGroupRename' : 'saveRename', id: row.dataset.id, name });
+  }
+  confirm.onclick = submit;
+  editor.onkeydown = (event) => {
     event.stopPropagation();
-    if (event.isComposing || editingTitle.saving) return;
+    if (event.isComposing || edit.saving) return;
     if (event.key === 'Tab') {
-      const edit = editingTitle;
-      setTimeout(() => { if (editingTitle === edit && document.activeElement !== input) finishRename(false); }, 0);
+      setTimeout(() => { if (editingTitle === edit && !edit.saving && !editor.contains(document.activeElement)) finishRename(false); }, 0);
     } else if (event.key === 'Escape') {
       event.preventDefault();
       finishRename(true);
-    } else if (event.key === 'Enter') {
+    } else if (event.key === 'Enter' && event.target === input) {
       event.preventDefault();
-      const name = input.value.trim();
-      if (!name) { input.setCustomValidity(group ? 'Enter a group name.' : 'Enter a chat title.'); input.reportValidity(); return; }
-      if (name === label.textContent) { finishRename(true); return; }
-      editingTitle.saving = input.readOnly = true;
-      api.postMessage({ type: group ? 'saveGroupRename' : 'saveRename', id: row.dataset.id, name });
+      submit();
     }
   };
 }
@@ -296,7 +316,7 @@ function select(row, event) {
   focus(row);
 }
 tree.addEventListener('click', (event) => {
-  if (event.target.closest('.chat-title-input')) return;
+  if (event.target.closest('.rename-editor')) return;
   if (suppressClick) { suppressClick = false; return; }
   const row = event.target.closest('[role=treeitem]');
   if (!row) return;
@@ -313,7 +333,7 @@ tree.addEventListener('click', (event) => {
   if (!event.ctrlKey && !event.metaKey && !event.shiftKey) activate(row);
 });
 tree.addEventListener('contextmenu', (event) => {
-  if (event.target.closest('.chat-title-input')) return;
+  if (event.target.closest('.rename-editor')) return;
   const row = event.target.closest('[role=treeitem]');
   if (row) focus(row);
 });
@@ -353,7 +373,7 @@ tree.addEventListener('keydown', (event) => {
 // Keep moves inside the sidebar. Electron can take ownership of native HTML drags.
 tree.addEventListener('pointerdown', (event) => {
   suppressClick = false;
-  if (event.target.closest('[data-action], .chat-title-input')) return;
+  if (event.target.closest('[data-action], .rename-editor')) return;
   const row = event.target.closest('[data-movable]');
   if (!row || query.value.trim() || event.button !== 0 || event.pointerType === 'touch') return;
   gesture = { pointer: event.pointerId, startX: event.clientX, startY: event.clientY, id: row.dataset.id };
@@ -467,7 +487,7 @@ dialog.addEventListener('click', (event) => {
   if (event.target.id === 'redeem-reset') api.postMessage({ type: 'redeemReset' });
 });
 document.addEventListener('click', (event) => {
-  if (editingTitle && !editingTitle.saving && !event.target.closest('.chat-title-input, [data-action=rename]')) finishRename(false);
+  if (editingTitle && !editingTitle.saving && !event.target.closest('.rename-editor, [data-action=rename]')) finishRename(false);
 });
 
 window.addEventListener('message', ({ data }) => {
@@ -480,9 +500,11 @@ window.addEventListener('message', ({ data }) => {
     const input = editingTitle.input;
     if (data.error) {
       editingTitle.saving = input.readOnly = false;
+      editingTitle.confirm.removeAttribute('aria-disabled');
       input.setCustomValidity(data.error);
+      input.focus();
       input.reportValidity();
-    } else finishRename(document.activeElement === input);
+    } else finishRename(editingTitle.editor.contains(document.activeElement));
     return;
   }
   if (data.type === 'openModelDefaults') {
