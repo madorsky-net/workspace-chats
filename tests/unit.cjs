@@ -91,7 +91,7 @@ test('startup skips a missing chat and yields to a newly selected editor during 
   t.after(() => { vs.window.tabGroups = savedTabs; });
   let saved = ids[0], finish;
   const sidebar = Object.assign(Object.create(Sidebar.prototype), {
-    scope: { folders: [project] }, epoch: 1,
+    scope: { folders: [project] }, epoch: 1, startupPhase: 'ready',
     context: { workspaceState: { get: () => saved, update: (_, value) => { saved = value; } } },
     member: () => new Promise(resolve => { finish = resolve; }), recordActive() {},
   });
@@ -105,6 +105,30 @@ test('startup skips a missing chat and yields to a newly selected editor during 
   await missing;
   assert.equal(saved, undefined);
   assert.equal(warnings.mock.callCount(), 0);
+});
+
+test('startup restoration waits for history and yields when VS Code restores an editor into an empty group', async t => {
+  const group = { activeTab: undefined };
+  const savedWorkspace = vs.workspace, savedTabs = vs.window.tabGroups;
+  vs.workspace = { getConfiguration: () => ({ get: () => true }) };
+  vs.window.tabGroups = { all: [group], activeTabGroup: group };
+  t.after(() => { vs.workspace = savedWorkspace; vs.window.tabGroups = savedTabs; });
+  for (const outcome of ['ready', 'failed', 'selected']) {
+    let release, lookups = 0;
+    group.activeTab = undefined;
+    const sidebar = Object.assign(Object.create(Sidebar.prototype), {
+      scope: { folders: [project] }, epoch: 1, startupPhase: 'loading',
+      context: { workspaceState: { get: () => ids[0], update() {} } },
+      refreshHistory: () => new Promise(resolve => { release = resolve; }),
+      member: async () => { lookups++; }, recordActive() {},
+    });
+    const task = sidebar.restoreLastChat();
+    assert.equal(lookups, 0);
+    if (outcome === 'selected') group.activeTab = {};
+    sidebar.startupPhase = outcome === 'failed' ? 'error' : 'ready';
+    release(); await task;
+    assert.equal(lookups, outcome === 'ready' ? 1 : 0);
+  }
 });
 
 test('both new-chat buttons wait for startup and stop if history fails or the workspace changes', async () => {
