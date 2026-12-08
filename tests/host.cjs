@@ -114,11 +114,27 @@ exports.run = async function () {
     pass('Usage footer shows one or two real progress bars and leaves the chat tree free of usage text');
     pass('The unread reply icon has a plain-language tooltip and the status key is available');
     const tabs = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => t.input?.viewType === 'chatgpt.conversationEditor');
-    // The native writer used by the lock test can reindex the fixture. Publish a
-    // saved title through Codex before checking annotation of an existing name.
+    // A recent Codex runtime imports our synthetic JSONL files into paginated history
+    // asynchronously. Its import writes the seed name, so finish it before testing title edits.
+    await command('open', { id: fixture.ids[0] });
+    const catalog = new DatabaseSync(path.join(fixture.home, 'state_5.sqlite'), { readOnly: true });
+    try {
+      if (catalog.prepare("SELECT 1 FROM sqlite_master WHERE name='rollout_migration_state'").get()) {
+        const last = catalog.prepare('SELECT created_at, id FROM threads ORDER BY created_at DESC, id DESC LIMIT 1').get();
+        const imported = catalog.prepare(`SELECT 1 FROM rollout_migration_state WHERE migration_id='legacy_to_paginated_v1'
+          AND (last_checked_thread_created_at, last_checked_thread_id) >= (?, ?)`);
+        const until = Date.now() + 90000;
+        while (!imported.get(last.created_at, last.id) && Date.now() < until) await pause(250);
+        assert.ok(imported.get(last.created_at, last.id), 'Codex imported all seed rollouts before title edits');
+      }
+    } finally { catalog.close(); }
+    await command('refresh');
     assert.equal(setting.get('autoTitleEmoji'), false);
     assert.equal(sidebar.sectionsEnabled(), false);
     await sidebar.backend().rename(fixture.ids[0], 'PAS - Review SSO configuration');
+    await sidebar.backend().rename(fixture.ids[1], 'Review the load balancer spike');
+    await command('refresh');
+    assert.equal(sidebar.rows.get(fixture.ids[1]).savedName, 'Review the load balancer spike');
     await command('open', { id: fixture.ids[0] });
     assert.equal((await sidebar.backend().list([fixture.folders[0]], false, fixture.ids[0]))[0].savedName, 'PAS - Review SSO configuration');
     await sidebar.sessions.handleAction({ type: 'saveFirstUse', emoji: true, sections: true });
@@ -139,12 +155,12 @@ exports.run = async function () {
       assert.equal(await independent.isOnlyCompletedTurn(fixture.ids[0], randomUUID()), false);
       pass('Packaged automatic refresh guard verified a single completed fixture turn through the real Codex server');
       assert.equal(records.find((r) => r.id === fixture.ids[0]).savedName, '🔒️ PAS - Review SSO configuration');
-      assert.equal(records.find((r) => r.id === fixture.ids[1]).title, 'Investigate a load balancer spike');
+      assert.equal(records.find((r) => r.id === fixture.ids[1]).title, 'Review the load balancer spike');
       await setting.update('titleEmojiRules', '🛡️ Security and access\n🛠️ Otherwise', vscode.ConfigurationTarget.Global);
       await command('open', { id: fixture.ids[0] });
       const changed = await independent.list([fixture.folders[0]]);
       assert.equal(changed.find((r) => r.id === fixture.ids[0]).savedName, '🛡️ PAS - Review SSO configuration');
-      assert.equal(changed.find((r) => r.id === fixture.ids[1]).title, 'Investigate a load balancer spike');
+      assert.equal(changed.find((r) => r.id === fixture.ids[1]).title, 'Review the load balancer spike');
       pass('Editing multiline user rules replaced the saved emoji on revisit, verified by a second Codex reader');
       const scoped = vscode.workspace.getConfiguration('codexChats', vscode.workspace.workspaceFolders[0].uri);
       const workspace = vscode.ConfigurationTarget.Workspace;
@@ -178,6 +194,25 @@ exports.run = async function () {
     await wait(() => vscode.window.tabGroups.activeTabGroup.activeTab?.input?.uri?.path === route(fixture.ids[0]), 'Existing chat should regain focus');
     assert.equal(tabs().filter((t) => t.input.uri.path === route(fixture.ids[0])).length, 1);
     assert.ok(tabs().some((t) => t.input.uri.path === route(fixture.ids[1]) && !t.isPreview));
+    const restoredTabs = tabs().filter(t => [route(fixture.ids[0]), route(fixture.ids[1])].includes(t.input.uri.path));
+    assert.equal(restoredTabs.length, 2);
+    const reopened = new Set();
+    const replaced = vscode.window.tabGroups.onDidChangeTabs(e => {
+      for (const t of e.closed) if (restoredTabs.includes(t)) reopened.add(t.input.uri.path);
+    });
+    const startupSettings = vscode.workspace.getConfiguration('codexChats');
+    try {
+      await startupSettings.update('reopenRestoredChatsOnStartup', 'always', vscode.ConfigurationTarget.Workspace);
+      await sidebar.startEditors(restoredTabs);
+      await wait(() => reopened.size === 2 && restoredTabs.every(t => !tabs().includes(t)) &&
+        [0, 1].every(i => tabs().some(t => t.input.uri.path === route(fixture.ids[i]))),
+        'Both the active and background saved tabs should have new editor instances');
+      assert.equal(vscode.window.tabGroups.activeTabGroup.activeTab?.input.uri.path, route(fixture.ids[0]));
+      pass('Startup recovery recreated two saved native editors and kept the selected chat active');
+    } finally {
+      replaced.dispose();
+      await startupSettings.update('reopenRestoredChatsOnStartup', undefined, vscode.ConfigurationTarget.Workspace);
+    }
     const before = tabs().length;
     await command('open', { id: fixture.ids[2] });
     await command('archive', { id: fixture.ids[2] });
