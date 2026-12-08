@@ -170,6 +170,8 @@ summary { cursor: pointer; height: 22px; line-height: 22px; font-weight: 600; us
 .activity-days { display: grid; grid-template-columns: max-content minmax(12px, 1fr) max-content; gap: 0 8px }
 .activity-day { grid-column: 1/-1; display: grid; grid-template-columns: subgrid; align-items: center; min-height: 21px }
 .activity-day .empty-day { min-width: 0 }
+.activity-range { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 4px 0 8px }
+.activity-range select { font: inherit; color: var(--vscode-dropdown-foreground); background: var(--vscode-dropdown-background); border: 1px solid var(--vscode-dropdown-border, var(--vscode-widget-border)); border-radius: 3px }
 .activity-day span { min-width: 5ch; text-align: right }
 .usage-fact { margin: 4px 0 }
 #usage-report .checked { margin-top: 12px; font-size: .92em }

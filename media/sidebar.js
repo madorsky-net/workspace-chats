@@ -33,6 +33,9 @@ window.addEventListener('blur', hideActionTip);
 const usage = document.getElementById('usage');
 const preview = document.getElementById('drag-preview');
 const saved = api.getState() || {};
+document.getElementById('usage-report').addEventListener('change', event => {
+  if (event.target.id === 'usage-period') api.postMessage({ type: 'usagePeriod', period: event.target.value });
+});
 const query = document.getElementById('query');
 const searchBox = document.getElementById('search-box');
 const searchButton = document.getElementById('search-button');
@@ -662,7 +665,9 @@ window.addEventListener('message', ({ data }) => {
   if (data.type === 'focusSearch') { openSearch(); query.select(); return; }
   if (data.type === 'details') {
     if (!data.open) { if (dialog.open) dialog.close(); return; }
+    const periodFocused = document.activeElement?.id === 'usage-period';
     document.getElementById('usage-report').innerHTML = data.html;
+    if (periodFocused) document.getElementById('usage-period')?.focus({ preventScroll: true });
     document.getElementById('refresh-usage').disabled = data.busy;
     if (!dialog.open) dialog.showModal();
     return;
