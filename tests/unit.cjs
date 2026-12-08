@@ -485,6 +485,30 @@ test('canceling a pending local archive leaves the chat unarchived and never add
   } finally { vs.window = original; }
 });
 
+test('a persistent local writer ends the archive wait, clears the pending job, and permits a later retry', async () => {
+  const sidebar = Object.create(Sidebar.prototype), chat = row();
+  const original = vs.window, clock = Date.now;
+  let held = true, archives = 0, disposed = false, now = 0;
+  sidebar.member = async () => chat;
+  sidebar.activity = { writerOwners: async () => held ? { [chat.id]: { local: true } } : {},
+    writer: () => held ? 'present' : 'gone', get: () => new Map() };
+  sidebar.backend = () => ({ setArchived: async () => { archives++; } });
+  sidebar.reloadAfterChange = async () => {};
+  vs.window = {
+    tabGroups: { all: [], onDidChangeTabs: () => ({ dispose() { disposed = true; } }) },
+    withProgress: (_, run) => run({ report() {} }, { isCancellationRequested: false }),
+  };
+  Date.now = () => (now += 10001);
+  try {
+    await assert.rejects(sidebar.archive(chat, true), /Archive timed out.*reload that window/);
+    assert.ok(disposed); assert.equal(sidebar.archiveJobs.size, 0);
+    assert.equal(chat.externalWriter, undefined); assert.equal(archives, 0);
+    held = false;
+    await sidebar.archive(chat, true);
+    assert.equal(archives, 1);
+  } finally { Date.now = clock; vs.window = original; }
+});
+
 test('the title prompt waits for completion, offers once, and never reopens after dismissal or a new turn', async () => {
   const original = vs.window;
   try {
