@@ -97,7 +97,8 @@ exports.run = async function () {
     await wait(() => !footer().top, 'Usage should follow the chat list');
     await setting.update('usagePosition', undefined, vscode.ConfigurationTarget.Global);
     await wait(() => footer().top, 'Resetting the setting should return usage to the top');
-    assert.equal(candidate.packageJSON.displayName, 'Workspace Chats');
+    assert.equal(candidate.packageJSON.displayName, 'Workspace Chats for Codex');
+    assert.ok(candidate.packageJSON.keywords.includes('codex'));
     assert.match(sidebar.sessions.view.webview.html, /<summary>Codex usage<\/summary>/);
     const rowCommand = (name, id) => sidebar.sessions.handleAction({ type: 'rowCommand', command: name, id });
     await rowCommand('pin', fixture.ids[2]);

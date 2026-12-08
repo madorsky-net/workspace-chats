@@ -1,6 +1,6 @@
-# Workspace Chats
+# Workspace Chats for Codex
 
-Workspace Chats organizes your native Codex conversations by project in a VS Code sidebar. Group work in progress, see which chats need a reply, and select a conversation to reopen the original thread in the official Codex editor. Write messages, read replies, and handle approvals there. New chats started from the sidebar are native Codex threads too. The screenshots use invented conversations and accounts.
+Workspace Chats for Codex is an independent extension by madorsky.net that organizes native Codex conversations by project in a VS Code sidebar. Group work in progress, see which chats need a reply, and select a conversation to reopen the original thread in the official Codex editor. Write messages, read replies, and handle approvals there. New chats started from the sidebar are native Codex threads too. The screenshots use invented conversations and accounts.
 
 ![Workspace Chats with usage at the top, the search field and an expanded Archived group](docs/screenshots/v0.20.9/top-usage.png)
 
@@ -11,7 +11,7 @@ Workspace Chats organizes your native Codex conversations by project in a VS Cod
 [Source code](https://github.com/madorsky-net/workspace-chats) · [Report an issue](https://github.com/madorsky-net/workspace-chats/issues)
 
 1. Use desktop VS Code 1.149 or later with the official OpenAI Codex extension (`openai.chatgpt`) installed, enabled and signed in.
-2. In **Extensions**, search for `@id:madorsky-net.workspace-chats` and select **Install** on **Workspace Chats** by **madorsky.net**. Preview users can choose **Switch to Pre-Release Version** on the same listing.
+2. In **Extensions**, search for **Workspace Chats for Codex** and select **Install** on the listing by **madorsky.net**. You can also find it with `@id:madorsky-net.workspace-chats`. Preview users can choose **Switch to Pre-Release Version** on the same listing.
 3. Open a trusted local folder and select **Workspace Chats** (the hub with three chat bubbles) in the Activity Bar. Click **+** to start a new chat in its own editor tab, or select a saved chat to open it. Selecting the same chat again focuses its existing tab.
 
 The list uses each thread’s recorded starting folder. Multi-root workspaces include each open root. A nested project opened separately, a neighboring project and a separate Git worktree each have their own history. The sidebar needs a local workspace and a local Codex runtime. The packaged extension has been tested on Windows with VS Code 1.149 and OpenAI Codex 26.1201.41126. macOS and Linux are unverified. Remote, WSL and untrusted workspaces are unsupported.

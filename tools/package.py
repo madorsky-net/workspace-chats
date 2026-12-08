@@ -60,6 +60,7 @@ manifest = f"""<?xml version="1.0" encoding="utf-8"?>
     <Icon>extension/{icon}</Icon>
     <License>extension/LICENSE.txt</License>
     <Description xml:space="preserve">{escape(package['description'])}</Description>
+    <Tags>{escape(','.join(package['keywords']))}</Tags>
     <Categories>Other</Categories>
     {gallery_flags}
     <Properties>
@@ -116,4 +117,5 @@ with ZipFile(output) as archive:
     if args.channel:
         metadata = ElementTree.fromstring(archive.read("extension.vsixmanifest"))
         assert metadata.findtext("{*}Metadata/{*}GalleryFlags") == "Public"
+        assert metadata.findtext("{*}Metadata/{*}Tags").split(",") == package["keywords"]
 print(f"{output.name}  {output.stat().st_size} bytes  SHA-256 {hashlib.sha256(output.read_bytes()).hexdigest()}")
