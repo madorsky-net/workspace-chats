@@ -646,13 +646,25 @@ class Sidebar {
   }
 
   async archive(node, archived) {
+    const epoch = this.epoch;
     const row = await this.member(node?.id, !archived);
     if (!row) return;
+    if (archived) {
+      const owner = (await this.activity.externalWriters([row], new Set([row.id])))[row.id];
+      if (epoch !== this.epoch) return;
+      if (owner || this.rows.get(row.id)?.externalWriter && this.activity.writer(row.id) === 'present') {
+        throw new Error('This chat is open in another process. Close it there, then refresh to archive it.');
+      }
+    }
     const activity = this.activity.get([row]).get(row.id);
     if (archived && (row.status === 'active' || activity?.status === 'inProgress' && activity.owner !== 'gone')) {
       throw new Error('Finish or stop this chat in its Codex tab before archiving it.');
     }
-    await this.backend().setArchived(row.id, archived);
+    try { await this.backend().setArchived(row.id, archived); }
+    catch (error) {
+      if (archived && error.code === -32600) throw new Error('Codex could not archive this chat. Check whether another app is using it, then refresh and try again.');
+      throw error;
+    }
     await this.reloadAfterChange();
   }
 
