@@ -392,6 +392,21 @@ test('a workspace switch drops in-flight membership checks before opening or arc
   assert.equal(await m.member('bad'), undefined);
 });
 
+test('archive protects an unopened chat even when Windows cannot identify its lock owner', async () => {
+  const sidebar = Object.create(Sidebar.prototype);
+  const chat = row();
+  sidebar.rows = new Map([[chat.id, chat]]);
+  sidebar.member = async () => chat;
+  sidebar.tree = { event: { fire() {} } };
+  sidebar.activity = { externalWriters: async () => ({}), writer: () => 'present' };
+  const originalTabs = vs.window.tabGroups;
+  vs.window.tabGroups = { all: [] };
+  try {
+    await assert.rejects(sidebar.archive(chat, true), /locked by another process.*Archive it.*or close it/);
+    assert.ok(chat.externalWriter);
+  } finally { vs.window.tabGroups = originalTabs; }
+});
+
 test('usage details show remaining allowance, daily activity, pacing, and eligible reset credits', () => {
   const { detailsHtml, availableReset, dashboard } = require('../src/usageDetails');
   const now = Date.UTC(2026, 11, 7);
