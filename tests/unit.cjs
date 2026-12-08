@@ -9,7 +9,7 @@ const Module = require('node:module');
 const { randomUUID } = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 const { Codex } = require('../src/rpc');
-const { Activity } = require('../src/activity');
+const { Activity, reconcileWriter } = require('../src/activity');
 const { usageHtml } = require('../src/usage');
 const { pathKey, workspaceChat, validId, plain, displayState, sessionStatus, sortChats, usageRows } = require('../src/catalog');
 
@@ -528,48 +528,56 @@ test('archive protects an unopened chat even when Windows cannot identify its lo
   } finally { vs.window.tabGroups = originalTabs; }
 });
 
-test('canceling a pending local archive leaves the chat unarchived and never adds an external lock', async () => {
+test('a freshly opened idle editor cannot revive a stored turn from an earlier writer', () => {
+  const chat = row(), turn = { status: 'inProgress', owner: 'present', startedAt: 100 };
+  assert.equal(displayState(chat, reconcileWriter(turn, { startedAt: 101 })), 'stopped');
+  assert.equal(displayState(chat, reconcileWriter(turn, { startedAt: 100 })), 'running');
+  assert.equal(displayState({ ...chat, status: 'active' }, reconcileWriter(turn, { startedAt: 101 })), 'running');
+});
+
+test('a declined archive on an already-closed locally held chat offers its native editor immediately', async () => {
   const chat = row(), sidebar = Object.create(Sidebar.prototype);
   sidebar.member = async () => chat;
   sidebar.activity = { writerOwners: async () => ({ [chat.id]: { local: true } }), writer: () => 'present', get: () => new Map() };
   const original = vs.window;
-  vs.ProgressLocation = { Notification: 15 };
+  let choice, opened, attempts = 0;
+  sidebar.backend = () => ({ setArchived: async () => { attempts++; throw Object.assign(new Error(), { code: -32600 }); } });
+  sidebar.open = async node => { opened = node.id; };
   vs.window = {
     tabGroups: { all: [], onDidChangeTabs: () => ({ dispose() {} }) },
-    withProgress: async (options, run) => {
-      assert.equal(options.cancellable, true);
-      return run({ report() {} }, { isCancellationRequested: true });
+    showWarningMessage: async (message, action) => {
+      assert.ok(message.includes(chat.title) && message.includes('this VS Code window'));
+      assert.equal(action, 'Open in Codex editor'); return choice;
     },
   };
   try {
     await sidebar.archive(chat, true);
+    assert.equal(opened, undefined);
+    choice = 'Open in Codex editor';
+    await sidebar.archive(chat, true);
+    assert.equal(opened, chat.id);
+    assert.equal(attempts, 2);
     assert.equal(chat.externalWriter, undefined);
     assert.equal(sidebar.archiveJobs.size, 0);
   } finally { vs.window = original; }
 });
 
-test('a persistent local writer ends the archive wait, clears the pending job, and permits a later retry', async () => {
+test('a known local writer can accept an archive even after the editor tab was closed', async () => {
   const sidebar = Object.create(Sidebar.prototype), chat = row();
-  const original = vs.window, clock = Date.now;
-  let held = true, archives = 0, disposed = false, now = 0;
+  const original = vs.window;
+  let archives = 0;
   sidebar.member = async () => chat;
-  sidebar.activity = { writerOwners: async () => held ? { [chat.id]: { local: true } } : {},
-    writer: () => held ? 'present' : 'gone', get: () => new Map() };
+  sidebar.activity = { writerOwners: async () => ({ [chat.id]: { local: true } }),
+    writer: () => 'present', get: () => new Map() };
   sidebar.backend = () => ({ setArchived: async () => { archives++; } });
   sidebar.reloadAfterChange = async () => {};
-  vs.window = {
-    tabGroups: { all: [], onDidChangeTabs: () => ({ dispose() { disposed = true; } }) },
-    withProgress: (_, run) => run({ report() {} }, { isCancellationRequested: false }),
-  };
-  Date.now = () => (now += 10001);
+  vs.window = { tabGroups: { all: [] } };
   try {
-    await assert.rejects(sidebar.archive(chat, true), /Archive timed out.*reload that window/);
-    assert.ok(disposed); assert.equal(sidebar.archiveJobs.size, 0);
-    assert.equal(chat.externalWriter, undefined); assert.equal(archives, 0);
-    held = false;
     await sidebar.archive(chat, true);
     assert.equal(archives, 1);
-  } finally { Date.now = clock; vs.window = original; }
+    assert.equal(sidebar.archiveJobs.size, 0);
+    assert.equal(chat.externalWriter, undefined);
+  } finally { vs.window = original; }
 });
 
 test('the title prompt waits for completion, offers once, and never reopens after dismissal or a new turn', async () => {

@@ -24,7 +24,9 @@ class Activity {
     const db = new DatabaseSync(file, { readOnly: true, allowExtension: false });
     try {
       db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=100');
-      this.latest = db.prepare('SELECT turn_id, status FROM thread_turns WHERE thread_id = ? ORDER BY rollout_ordinal DESC LIMIT 1');
+      const hasStart = db.prepare('PRAGMA table_info(thread_turns)').all().some(column => column.name === 'started_at');
+      this.latest = db.prepare('SELECT turn_id, status' + (hasStart ? ', started_at' : '') +
+        ' FROM thread_turns WHERE thread_id = ? ORDER BY rollout_ordinal DESC LIMIT 1');
       // A structured async question can outlive the tool call that posted it.
       // Selecting only ordinal numbers keeps question text and tool arguments out of JS.
       this.question = db.prepare(
@@ -77,6 +79,7 @@ class Activity {
         const q = this.question.get(chat.id, turn.turn_id);
         out.set(chat.id, {
           turnId: turn.turn_id, status: turn.status,
+          ...(turn.started_at > 0 ? { startedAt: turn.started_at } : {}),
           pendingQuestion: q?.question != null && (q.answer == null || q.question > q.answer),
           owner: turn.status === 'inProgress' ? this.writer(chat.id) : undefined,
         });
@@ -106,4 +109,11 @@ class Activity {
 
   close() { this.lockOwners.close(); if (this.db) this.db.close(); this.db = undefined; }
 }
-module.exports = { Activity };
+// A reopened editor can hold a writer for a turn left unfinished by an earlier process.
+function reconcileWriter(turn, writer) {
+  if (turn?.status === 'inProgress' && turn.startedAt > 0 && writer?.startedAt > turn.startedAt) {
+    return { ...turn, status: 'interrupted', pendingQuestion: false };
+  }
+  return turn;
+}
+module.exports = { Activity, reconcileWriter };

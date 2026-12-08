@@ -2,7 +2,7 @@
 
 Workspace Chats organizes your native Codex conversations by project in a VS Code sidebar. Group work in progress, see which chats need a reply, and select a conversation to reopen the original thread in the official Codex editor. Write messages, read replies, and handle approvals there. New chats started from the sidebar are native Codex threads too. The screenshots use invented conversations and accounts.
 
-![Workspace Chats with the search field and an expanded Archived group](docs/screenshots/v0.20.7/chat-rows-wide.png)
+![Workspace Chats with usage at the top, the search field and an expanded Archived group](docs/screenshots/v0.20.8/top-usage.png)
 
 **Figure: The sidebar shows two chats in In progress, two ungrouped chats and one archived conversation.**
 
@@ -164,13 +164,19 @@ On Windows, a small gray padlock after a chat’s title means another process ho
 
 Archiving an idle chat closes its editor tabs in this VS Code window, then moves the chat to **Archived**. Other tabs stay open. A padlock hides **Archive Chat** from the row and its right-click menu. After the other app releases the chat, refresh to make Archive available again.
 
-If VS Code still holds the chat after its editor closes, **Waiting to archive** checks for the writer to release it for up to 20 seconds. If it releases the chat in time, archiving continues automatically. Choose **Cancel** or reopen the conversation to stop waiting.
+If you already closed the tab and this window’s Codex process still holds the chat, Workspace Chats tries the archive immediately. If Codex declines, choose **Open in Codex editor** and use Codex’s **Archive chat** action for that conversation. The standalone app can be closed while the VS Code extension still holds a chat.
+
+![Notification for a synthetic chat still held by the local Codex editor](docs/screenshots/v0.20.8/archive-in-editor.png)
+
+**Figure: Open in Codex editor takes you to the conversation that the local Codex process still holds.**
+
+When Workspace Chats closes the editor for you, it gives Codex up to 20 seconds to release the chat and finishes the archive as soon as it can. Choose **Cancel** or reopen the conversation to stop waiting.
 
 ![Cancellable archive wait for a disposable chat](docs/screenshots/v0.19.7/archive-progress.png)
 
 **Figure: The notification names the chat, shows the 20-second wait limit and offers Cancel.**
 
-After a timeout the chat remains in history, and you can retry **Archive**. Use the Codex client that holds the conversation to archive it directly. If the holder is VS Code, you can also finish any running chats, run **Developer: Reload Window** there, then retry **Archive** in Workspace Chats.
+After a timeout the chat remains in history. You can retry **Archive** after its writer releases it.
 
 ![An archived chat marked Closed below another conversation marked Open](docs/screenshots/v0.20.0/archive-open.png)
 
@@ -210,11 +216,11 @@ Each window runs its own Codex backend. A permission prompt in another backend c
 
 ## Account usage
 
-![Expanded usage above the toolbar with a weekly limit and a View details link](docs/screenshots/v0.20.0/top-usage.png)
+![Expanded usage above the toolbar with two limits and a View details link](docs/screenshots/v0.20.8/top-usage.png)
 
 **Figure: A small gap separates View details from the toolbar when usage is at the top.**
 
-The collapsible **Codex usage** section shows the percentage used and time until reset for each limit Codex reports, including five-hour and weekly limits. In Settings, **Workspace Chats › Usage Position** places it above or below the chat list. Chats refresh about every seven seconds while the list is visible. Usage refreshes about every 90 seconds and responds to limit updates. Choose **… → Refresh chats and usage** for an immediate check.
+The collapsible **Codex usage** section appears above the toolbar by default. It shows the percentage used and time until reset for each limit Codex reports, including five-hour and weekly limits. Choose **Bottom** in **Workspace Chats › Usage Position** to move it below the chat list. Chats refresh about every seven seconds while the list is visible. Usage refreshes about every 90 seconds and responds to limit updates. Choose **… → Refresh chats and usage** for an immediate check.
 
 If the usage check fails, the footer shows **Usage unavailable** and clears the account email. Refresh after signing back in to see current account details.
 
