@@ -139,14 +139,11 @@ class SidebarView {
           <details id="more-tools"><summary title="More actions" aria-label="More actions"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h1m4.5 0h1M13 8h1"/></svg></summary>
             <div class="tools-menu">${[...compactActions, ...moreActions].map(([id, label, path]) =>
               `<button data-command="${id}"${id === 'showArchive' ? ' role="checkbox" aria-checked="false"' : ''}>${actionIcon(path)}<span>${label}</span>${id === 'showArchive' ? '<span class="sidebar-checkbox" aria-hidden="true"></span>' : ''}</button>`).join('')}</div></details>
-          <span class="tool-spacer"></span>
-          <div id="search-box" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="m10 10 4 4"/></svg>
+          <div id="search-box"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="m10 10 4 4"/></svg>
             <input id="query" type="text" autocomplete="off" spellcheck="false" aria-label="Search chats" placeholder="Search chats">
-            <button id="clear-search" aria-label="Clear and close search" title="Clear and close search">×</button></div>
+            <button id="clear-search" aria-label="Clear search" title="Clear search">×</button></div>
           <button id="filters-button" aria-label="Filter chats" title="Filter chats" aria-expanded="false" aria-controls="filter-panel">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 2.5h13L10 8v4.5L6.5 14V8z"/></svg></button>
-          <button id="search-button" aria-label="Search chats" title="Search chats" aria-expanded="false" aria-controls="search-box">
-            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="m10 10 4 4"/></svg></button>
         </div>
         <div id="row-menu" class="tools-menu" role="menu" aria-label="Actions" hidden>${rowMenu}</div>
         <div id="filter-panel" role="group" aria-label="Chat filters" hidden>${filterFields}<button id="reset-filters" disabled>Clear filters</button></div>
@@ -360,6 +357,8 @@ class SidebarView {
           '" data-rank="' + ranks.get(node.id) + '"';
       }
       const id = esc(node.id);
+      const pin = !isGroup && this.model.preferences.pins.includes(node.id)
+        ? `<svg class="chat-pin" aria-hidden="true" viewBox="0 0 16 16"><title>Pinned chat</title><path d="${menuIcons.pin}"/></svg>` : '';
       const writer = chat?.externalWriter;
       const commands = rowCommands(this.model, node.id).join(' ');
       const icon = isGroup ? `<span class="caret"></span><svg class="group-icon" aria-hidden="true" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" d="${node.id === ':archived' ? archivePath : folderPath}"/></svg>` :
@@ -375,7 +374,7 @@ class SidebarView {
         '" aria-label="' + esc([item.accessibilityInformation?.label || item.label, lockText].filter(Boolean).join(', ')) + '"' +
         (isGroup ? ' aria-expanded="true"' : item.contextValue !== 'archivedChat' ? ' data-movable="true"' : '') +
         '>' + icon + title + '<span class="meta">' +
-        esc(item.description) + '</span>' + (item.contextValue === 'customGroup' ? groupActions : chat && !chat.archived ? (writer ? lockedActions : rowActions) : '') + '</div>';
+        pin + esc(item.description) + '</span>' + (item.contextValue === 'customGroup' ? groupActions : chat && !chat.archived ? (writer ? lockedActions : rowActions) : '') + '</div>';
       return isGroup ? '<div class="chat-group" role="presentation">' + row + '<div role="group">' +
         tree.getChildren(node).map((child) => render(child, node.id)).join('') + '</div></div>' : row;
     };

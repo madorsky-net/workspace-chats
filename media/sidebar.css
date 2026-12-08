@@ -13,8 +13,6 @@ body:not([data-startup=ready]) > :not(#startup), body[data-startup=ready] #start
 [data-action=refreshTabTitle]:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px }
 .renaming [data-action=refreshTabTitle] { display: none }
 .browse-tools { display: flex; justify-content: flex-end; gap: 2px; padding: 2px 5px }
-.tool-spacer { flex: 1 }
-.browse-tools:has(#search-box:not([hidden])) .tool-spacer { display: none }
 .browse-tools > button, #more-tools { flex: none }
 #more-tools summary { display: grid; place-items: center; width: 26px; height: 24px; border-radius: 4px; cursor: pointer; list-style: none }
 #more-tools summary:hover, #more-tools[open] summary { background: var(--vscode-toolbar-hoverBackground) }
@@ -27,6 +25,7 @@ body:not([data-startup=ready]) > :not(#startup), body[data-startup=ready] #start
 #browse :focus-visible { outline: 1px solid var(--vscode-focusBorder) }
 #search-box { flex: 1; min-width: 0; height: 24px; display: flex; align-items: center; border: 1px solid var(--vscode-input-border, transparent); border-radius: 3px; background: var(--vscode-input-background) }
 #search-box #clear-search { height: 100% }
+#query:placeholder-shown + #clear-search { display: none }
 #search-box:focus-within { border-color: var(--vscode-focusBorder) }
 #query { flex: 1; min-width: 0; color: var(--vscode-input-foreground); padding: 4px 6px; background: transparent; font: inherit; border: 0 }
 #browse #query:focus { outline: none }
@@ -43,10 +42,9 @@ body:not([data-startup=ready]) > :not(#startup), body[data-startup=ready] #start
 #row-menu button:focus-visible { background: var(--vscode-menu-selectionBackground); color: var(--vscode-menu-selectionForeground) }
 #browse .tools-menu button[role=checkbox] { grid-template-columns: 16px 1fr 14px }
 @media (max-width: 340px) {
-  .browse-tools:has(#search-box:not([hidden])) > button[data-command=newGroup] { display: none }
-  #browse:has(#search-box:not([hidden])) .tools-menu button[data-command=newGroup] { display: grid }
+  .browse-tools > button[data-command=newGroup] { display: none }
+  #browse .tools-menu button[data-command=newGroup] { display: grid }
 }
-.browse-tools:has(#search-box:not([hidden])) #search-button { display: none }
 #filter-panel fieldset { margin: 0 0 4px; padding: 0 0 4px; border: 0; border-bottom: 1px solid var(--vscode-menu-separatorBackground) }
 #filter-panel legend { padding: 4px 6px; font-size: .9em; color: var(--vscode-descriptionForeground) }
 #filter-panel label { display: flex; align-items: center; gap: 7px; border-radius: 3px; padding: 4px 6px; cursor: pointer }
@@ -128,6 +126,7 @@ input.sidebar-checkbox:focus, #browse [role=checkbox]:focus { outline: none }
   [data-kind=chat] .meta { grid-column: 2; min-width: 0; max-width: 100%; padding-inline-start: 10px }
 }
 .meta { color: var(--vscode-descriptionForeground); font-size: .92em }
+.chat-pin { width: 13px; height: 13px; vertical-align: -2px; margin-inline-end: 4px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round }
 [role=treeitem] { overflow: hidden }
 .caret { width: 6px; height: 6px; border-right: 1px solid; border-bottom: 1px solid; transform: rotate(-45deg); margin: 0 2px }
 [aria-expanded=true] .caret { transform: rotate(45deg) }

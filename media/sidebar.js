@@ -37,8 +37,6 @@ document.getElementById('usage-report').addEventListener('change', event => {
   if (event.target.id === 'usage-period') api.postMessage({ type: 'usagePeriod', period: event.target.value });
 });
 const query = document.getElementById('query');
-const searchBox = document.getElementById('search-box');
-const searchButton = document.getElementById('search-button');
 const filterPanel = document.getElementById('filter-panel');
 const filterButton = document.getElementById('filters-button');
 const moreTools = document.getElementById('more-tools');
@@ -83,8 +81,6 @@ let listHtml = '';
 let editingTitle;
 let pendingChats;
 query.value = saved.query || '';
-searchBox.hidden = !saved.searchOpen && !query.value;
-searchButton.setAttribute('aria-expanded', String(!searchBox.hidden));
 for (const box of checks) box.checked = (saved.filters || []).includes(box.value);
 const collapsed = new Set(saved.groups || []);
 const selected = new Set(saved.selected || []);
@@ -98,7 +94,7 @@ usage.open = saved.usageOpen !== false;
 
 function save() {
   api.setState({ groups: [...collapsed], selected: [...selected], focusId, usageOpen: usage.open, scroll: tree.scrollTop,
-    query: query.value, searchOpen: !searchBox.hidden, filters: checks.filter((box) => box.checked).map((box) => box.value) });
+    query: query.value, filters: checks.filter((box) => box.checked).map((box) => box.value) });
 }
 usage.addEventListener('toggle', save);
 const rows = () => [...tree.querySelectorAll('[role=treeitem]')];
@@ -184,29 +180,23 @@ function showFilters(open) {
   filterButton.setAttribute('aria-expanded', String(open));
   if (open) checks[0].focus();
 }
-function openSearch() {
+function focusSearch() {
   showFilters(false);
-  searchBox.hidden = false;
-  searchButton.setAttribute('aria-expanded', 'true');
   query.focus();
-  save();
 }
-function closeSearch() {
+function clearSearch() {
   query.value = '';
-  searchBox.hidden = true;
-  searchButton.setAttribute('aria-expanded', 'false');
-  searchButton.focus();
+  query.focus();
   updateCriteria();
 }
-searchButton.onclick = () => searchBox.hidden ? openSearch() : closeSearch();
-document.getElementById('clear-search').onclick = closeSearch;
+document.getElementById('clear-search').onclick = clearSearch;
 filterButton.onclick = () => showFilters(filterPanel.hidden);
 filterPanel.onchange = updateCriteria;
 resetFilters.onclick = () => { for (const box of checks) box.checked = false; updateCriteria(); checks[0].focus(); };
 query.oninput = updateCriteria;
 query.onkeydown = (event) => {
   if (event.isComposing) return;
-  if (event.key === 'Escape') closeSearch();
+  if (event.key === 'Escape') clearSearch();
   else if (event.key === 'ArrowDown' || event.key === 'Enter') {
     const first = visibleRows().find((row) => row.dataset.kind === 'chat');
     if (first) { focus(first); if (event.key === 'Enter') activate(first); }
@@ -216,7 +206,7 @@ query.onkeydown = (event) => {
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && moreTools.open) { moreTools.open = false; moreTools.querySelector('summary').focus(); }
   if (event.key === 'Escape' && !filterPanel.hidden) { showFilters(false); filterButton.focus(); }
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f' && !document.querySelector('dialog[open]')) { event.preventDefault(); openSearch(); }
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f' && !document.querySelector('dialog[open]')) { event.preventDefault(); focusSearch(); }
 });
 document.addEventListener('pointerdown', (event) => {
   if (!filterPanel.contains(event.target) && !filterButton.contains(event.target)) showFilters(false);
@@ -685,7 +675,7 @@ window.addEventListener('message', ({ data }) => {
     modelChoice.focus();
     return;
   }
-  if (data.type === 'focusSearch') { openSearch(); query.select(); return; }
+  if (data.type === 'focusSearch') { focusSearch(); query.select(); return; }
   if (data.type === 'details') {
     if (!data.open) { if (dialog.open) dialog.close(); return; }
     const periodFocused = document.activeElement?.id === 'usage-period';

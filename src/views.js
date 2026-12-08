@@ -83,10 +83,10 @@ class ChatTree {
     const minutes = Math.max(0, Math.floor((Date.now() / 1000 - row.updated) / 60));
     const age = minutes < 1 ? 'now' : minutes < 60 ? minutes + 'm' : minutes < 1440 ? Math.floor(minutes / 60) + 'h' : Math.floor(minutes / 1440) + 'd';
     const attention = status.mark !== 'open' && status.mark !== 'closed';
-    const tokenLabel = row.tokens == null ? '— tokens' : compactTokens.format(row.tokens) + ' tokens';
+    const tokenLabel = row.tokens == null ? '—' : compactTokens.format(row.tokens);
     const tokenDetail = row.tokens == null ? 'No token total recorded' : row.tokens.toLocaleString() + ' total tokens used by this chat';
-    item.description = [pinned && 'Pinned', attention && status.label, open ? 'Open' : 'Closed', tokenLabel, row.updated && age].filter(Boolean).join(' · ');
-    const summary = [attention && status.label, status.location].filter(Boolean).join(' · ');
+    item.description = [attention && status.label, tokenLabel, row.updated && age].filter(Boolean).join(' · ');
+    const summary = [pinned && 'Pinned', attention && status.label, status.location].filter(Boolean).join(' · ');
     item.tooltip = [row.title, summary, tokenDetail, status.detail, row.cwd, row.updated ? 'Last activity: ' + new Date(row.updated * 1000).toLocaleString() : ''].filter(Boolean).join('\n');
     item.accessibilityInformation = { label: [row.title, summary, tokenDetail, status.detail].join(', ') };
     item.iconPath = this.model.icons[status.mark];

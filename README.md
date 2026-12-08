@@ -2,9 +2,9 @@
 
 Workspace Chats organizes your native Codex conversations by project in a VS Code sidebar. Group work in progress, see which chats need a reply, and select a conversation to reopen the original thread in the official Codex editor. Write messages, read replies, and handle approvals there. New chats started from the sidebar are native Codex threads too. The screenshots use invented conversations and accounts.
 
-![Workspace Chats with Codex usage and an expanded Archived group](docs/screenshots/v0.20.0/workspace-overview.png)
+![Workspace Chats with the search field and an expanded Archived group](docs/screenshots/v0.20.4/chat-rows-wide.png)
 
-**Figure: The project sidebar shows account usage, two chats in Design reviews and one archived conversation.**
+**Figure: The sidebar shows two chats in In progress, two ungrouped chats and one archived conversation.**
 
 ## Get started
 
@@ -112,7 +112,7 @@ Click the pencil or right-click the row and choose **Rename Chat** to edit the t
 
 ### New chats, startup and tab titles
 
-The toolbar **+** opens a native editor for a specific Codex thread. Once Codex lists the conversation, its **Ungrouped** row shows **Open** and follows the active editor. Selecting that row focuses the same tab. A status or tab filter keeps the newly active conversation visible until you change editors or edit the filters. Text search still applies.
+The toolbar **+** opens a native editor for a specific Codex thread. Once Codex lists the conversation, its **Ungrouped** row follows the active editor. Selecting that row focuses the same tab. A status or tab filter keeps the newly active conversation visible until you change editors or edit the filters. Text search still applies.
 
 ![The selected chat and a working chat with the open-tab filter active](docs/screenshots/v0.20.0/toolbar-chat.png)
 
@@ -144,9 +144,9 @@ Codex chooses the resulting caption. If its saved history still reports an earli
 
 ## Search and filter
 
-Select the magnifying glass or run **Workspace Chats: Find Chat in This Workspace**. Type part of a title to search across groups, including collapsed ones. Select a result or press **Enter** to open the first match. **Escape** clears the search and restores the groups. In a narrow sidebar, **Create group** moves into **…** while search is open.
+Type in **Search chats** in the sidebar toolbar to find chats across groups, including collapsed ones. To focus the field from the Command Palette, run **Workspace Chats: Find Chat in This Workspace**. Select a result or press **Enter** to open the first match. When the field contains text, click **×** or press **Escape** to clear it and return to the grouped list with your filters applied. In a narrow sidebar, **Create group** moves into **…**.
 
-![Inline search for view with three matching titles](docs/screenshots/v0.20.0/sidebar-search.png)
+![Toolbar search for “view” showing two matching titles and a clear button](docs/screenshots/v0.20.4/sidebar-search.png)
 
 **Figure: Typing in the toolbar narrows the list and highlights the matching text in each title.**
 
@@ -194,13 +194,13 @@ Hover over a chat for turn details, or choose **… → Chat status key**.
 | Dotted orange ring | Codex is working outside an identified session tab in this window. |
 | Hollow blue ring | The chat needs input outside an identified session tab in this window. |
 
-A request for input takes priority over work in progress, then unread results, then open or closed state. Each row also shows tab state across this window’s editor groups, the thread’s recorded cumulative tokens and time since its last activity. Hover for the exact token total. A dash means the local index has no total. Viewing a tab alone can leave its age unchanged.
+A request for input takes priority over work in progress, then unread results, then open or closed state. A small outline pin marks a pinned chat. The compact number is the chat’s cumulative token count, followed by the time since its last activity. A dash means the local index has no total. Hover over a row for its exact token count and tab state, including when an unread marker is showing. Viewing a tab alone can leave its age unchanged.
 
-![Five chat titles with their status, token count and age indented underneath](docs/screenshots/v0.20.3/chat-rows-narrow.png)
+![Five chat titles with their status, token count and age indented underneath](docs/screenshots/v0.20.4/chat-rows-narrow.png)
 
 **Figure: In a narrow sidebar, the indented second line keeps each chat’s details together under its title.**
 
-![The same five chats with their details aligned along the right edge](docs/screenshots/v0.20.3/chat-rows-wide.png)
+![The same five chats with their details aligned along the right edge](docs/screenshots/v0.20.4/chat-rows-wide.png)
 
 **Figure: Widening the sidebar puts the details on the same line and aligns them to the right.**
 

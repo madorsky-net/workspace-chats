@@ -271,13 +271,14 @@ exports.run = async function () {
     const closedItem = sidebar.tree.getTreeItem({ kind: 'chat', id: fixture.ids[1] });
     assert.equal(closedItem.iconPath, sidebar.icons.closed);
     assert.match(closedItem.tooltip, /Closed in this window/);
-    assert.match(closedItem.description, /Closed · — tokens/);
+    assert.equal(closedItem.description.split(' · ')[0], '—');
     const openItem = sidebar.tree.getTreeItem({ kind: 'chat', id: fixture.ids[0] });
     assert.equal(openItem.iconPath, sidebar.icons.open);
-    assert.match(openItem.description, /Open · 10\.5K tokens/);
+    assert.equal(openItem.description.split(' · ')[0], '10.5K');
+    assert.match(openItem.accessibilityInformation.label, /Open in this window/);
     assert.ok(openItem.tooltip.includes((10532).toLocaleString() + ' total tokens'));
     assert.ok(openItem.accessibilityInformation.label.includes((10532).toLocaleString() + ' total tokens'));
-    pass('Idle open and closed rows display their tab state and compact or unavailable token count');
+    pass('Idle rows show a compact count or dash and expose tab state and token units on hover and to screen readers');
     pass('Closing one actual Codex tab removed its idle dot, keeping the other open tab’s gray dot');
     let releaseWriter, tabListener;
     try {
