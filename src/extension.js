@@ -71,6 +71,10 @@ class Sidebar {
       vscode.workspace.onDidGrantWorkspaceTrust(() => this.changeScope()),
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (e.affectsConfiguration('chatgpt.runCodexInWindowsSubsystemForLinux')) this.changeScope();
+        if (e.affectsConfiguration('codexChats.syncWorkspaceGroups') || e.affectsConfiguration('codexChats.autoTitleEmoji')) {
+          this.sessions.renderFirstUse();
+          refreshVisible();
+        }
         if (e.affectsConfiguration('codexChats.usagePosition')) this.renderUsage();
         if (e.affectsConfiguration('claudeCode.newLook')) syncLook();
       }),
@@ -447,12 +451,31 @@ class Sidebar {
     await this.syncGroups();
   }
 
+  sectionsEnabled() {
+    return this.preferences.sectionSync ?? vscode.workspace.getConfiguration('codexChats').get('syncWorkspaceGroups');
+  }
+
+  async saveFirstUse(emoji, sections) {
+    if (!this.scope.folders.length || this.context.globalState.get('workspaceChats.setupComplete') ||
+        typeof emoji !== 'boolean' || typeof sections !== 'boolean') return;
+    const settings = vscode.workspace.getConfiguration('codexChats');
+    for (const [key, value] of [['autoTitleEmoji', emoji], ['syncWorkspaceGroups', sections]]) {
+      const current = settings.inspect(key);
+      if (value !== (current.globalValue ?? current.defaultValue)) {
+        await settings.update(key, value, vscode.ConfigurationTarget.Global);
+      }
+    }
+    await this.context.globalState.update('workspaceChats.setupComplete', true);
+    this.sessions.renderFirstUse();
+    await this.refresh();
+  }
+
   async syncGroups(draft) {
     const prefs = this.preferences;
-    if (!this.scope?.folders.length || prefs.sectionSync === false ||
+    if (!this.scope?.folders.length || !this.sectionsEnabled() ||
         (!prefs.groups.length && !Object.keys(prefs.sectionMoves || {}).length)) return;
     const epoch = this.epoch;
-    const current = () => this.epoch === epoch && prefs.sectionSync !== false;
+    const current = () => this.epoch === epoch && this.sectionsEnabled();
     const task = (this.sectionTask ?? Promise.resolve()).then(async () => {
       if (!current()) return;
       try {

@@ -151,6 +151,12 @@ class SidebarView {
         <div id="row-menu" class="tools-menu" role="menu" aria-label="Actions" hidden>${rowMenu}</div>
         <div id="filter-panel" role="group" aria-label="Chat filters" hidden>${filterFields}<button id="reset-filters" disabled>Clear filters</button></div>
       </div>
+      <form id="first-use" hidden aria-labelledby="first-use-title">
+        <strong id="first-use-title">Choose your Codex defaults</strong>
+        <label><input id="setup-emoji" class="sidebar-checkbox" type="checkbox">Add topic emojis to saved chat titles</label>
+        <label><input id="setup-sections" class="sidebar-checkbox" type="checkbox">Sync groups to sections in the Codex app</label>
+        <button>Save choices</button>
+      </form>
       <div id="no-matches" role="status" hidden>No matching chats</div>
       <div id="title-refresh" hidden><button type="button">Refresh tab title</button><span>Copy any unsent draft before reopening.</span></div>
       <div id="chats" role="tree" tabindex="0" aria-label="Codex chats" aria-multiselectable="true"></div>
@@ -198,6 +204,7 @@ class SidebarView {
   }
 
   async handleAction(message) {
+    if (message.type === 'saveFirstUse') return this.model.saveFirstUse(message.emoji, message.sections);
     if (message.type === 'usagePeriod' && ['recent', 'cycle'].includes(message.period)) {
       this.usagePeriod = message.period;
       return this.renderDetails();
@@ -218,7 +225,7 @@ class SidebarView {
       if (!this.model.scope.folders.length) throw new Error(this.model.scope.message);
       const p = this.model.preferences;
       return this.view?.webview.postMessage({ type: 'sectionSettings', name: p.sectionWorkspace || '',
-        fallback: this.model.sectionDefaults(), group: p.groups[0]?.label || 'WIP', enabled: p.sectionSync !== false });
+        fallback: this.model.sectionDefaults(), group: p.groups[0]?.label || 'WIP', enabled: this.model.sectionsEnabled() });
     }
     if (message.type === 'loadModels' || message.type === 'saveModel') return this.handleModels(message);
     if (message.type === 'toolbar' && toolbarCommands.has(message.command)) {
@@ -317,7 +324,18 @@ class SidebarView {
       { top: vscode.workspace.getConfiguration('codexChats').get('usagePosition') === 'top' });
   }
 
+  renderFirstUse() {
+    const settings = vscode.workspace.getConfiguration('codexChats');
+    const userValue = key => {
+      const value = settings.inspect(key);
+      return value.globalValue ?? value.defaultValue;
+    };
+    this.publish('firstUse', '', { show: !this.model.context.globalState.get('workspaceChats.setupComplete'),
+      emoji: userValue('autoTitleEmoji'), sections: userValue('syncWorkspaceGroups') });
+  }
+
   renderStartup() {
+    this.renderFirstUse();
     this.publish('startup', '', { phase: this.model.startupPhase, message: this.model.startupMessage });
   }
 
