@@ -6,7 +6,7 @@ const { createInterface } = require('node:readline');
 
 // An unsigned-in official editor can open a tab without resuming its thread.
 // Hold a real Codex writer under this extension host to exercise that lifecycle.
-async function resumeFixtureThread(executable, fixture, threadId) {
+async function resumeFixtureThread(executable, fixture, threadId, firstMessage) {
   if (!fixture.ids.includes(threadId) || process.env.CODEX_HOME !== fixture.home) throw new Error('Expected a disposable chat');
   const child = spawn(executable, ['app-server', '--listen', 'stdio://'], {
     cwd: fixture.dir, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
@@ -32,6 +32,16 @@ async function resumeFixtureThread(executable, fixture, threadId) {
     await request('initialize', { clientInfo: { name: 'archive_fixture', version: '1.0' } });
     child.stdin.write('{"method":"initialized"}\n');
     await request('thread/resume', { threadId });
+    if (firstMessage) {
+      const { turn } = await request('turn/start', {
+        threadId, input: [{ type: 'text', text: firstMessage, text_elements: [] }],
+      });
+      return async () => {
+        const deadline = setTimeout(() => child.kill(), 5000);
+        try { await request('turn/interrupt', { threadId, turnId: turn.id }); }
+        finally { await close(); clearTimeout(deadline); }
+      };
+    }
     return close;
   } catch (error) {
     await close();

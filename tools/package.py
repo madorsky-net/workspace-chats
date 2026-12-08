@@ -18,7 +18,7 @@ icon = package["icon"]
 runtime = ["package.json", "README.md", "LICENSE.txt", "media/chats.svg", "src/activity.js", "src/catalog.js", "src/lockOwners.js", "src/lockOwners.ps1",
            "src/extension.js", "src/markers.js", "src/rpc.js", "src/views.js", "src/usage.js", "src/usageDetails.js",
            "src/sidebar.js", "src/titleEmoji.js", "src/modelCatalog.js", "media/sidebar.css", "media/sidebar.js"]
-runtime.extend([icon, "src/sections.js"])
+runtime.extend([icon, "src/sections.js", "src/topicTitle.js"])
 readme = (root / "README.md").read_text(encoding="utf-8")
 for image in dict.fromkeys(re.findall(r"!\[[^\]]*\]\(([^)]+)\)", readme)):
     if not re.fullmatch(r"docs/screenshots/v\d+\.\d+\.\d+/[\w-]+\.png", image):
