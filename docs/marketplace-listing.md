@@ -24,10 +24,8 @@ Use desktop VS Code 1.149 or later with OpenAI’s official Codex extension inst
 
 The organizer uses the local Codex runtime and reads thread metadata and local activity indexes. Pins and organizer preferences live in VS Code workspace storage. Actions such as renaming, archiving and marking a thread read update native Codex state. Automatic title emojis and section syncing can also update native names and sections. The sidebar sends no model prompts and has no telemetry. The Codex runtime uses your existing sign-in and can contact OpenAI for account information.
 
-## Publisher preparation
+## Publishing
 
-- **Publisher** — Madorsky.net, intended Marketplace handle `madorsky-net`. The current VSIX identity is `local-workspace-tools.workspace-chats`. A package under `madorsky-net.workspace-chats` has a different extension ID. Decide how existing installations and workspace preferences will migrate before publishing under the new handle.
-- **Artwork** — Use the circuit M for the Madorsky.net publisher profile and the cyan chat-hub icon for the extension listing.
-- **Listing images** — Lead with the packaged sidebar showing active and archived synthetic chats. Follow with the same synthetic thread open in the native Codex editor. Use only disposable profiles, conversations and account examples.
-- **Public resources** — The source repository is private. Verify listing images and support links while signed out before release. Use public image URLs for listing assets and select a support destination accessible to Marketplace users.
-- **Search terms** — Codex, native chats, chat organizer, workspace, conversation history.
+The publisher handle is `madorsky-net`. The extension ID is `madorsky-net.workspace-chats`. The Marketplace uses the complete README, including its screenshot gallery. The circuit M identifies the publisher, and the cyan chat-hub icon identifies the extension. The Marketplace Q & A tab accepts support questions.
+
+See [Releasing Workspace Chats](releases.md) for preview builds, stable promotion and the release-summary skill.
