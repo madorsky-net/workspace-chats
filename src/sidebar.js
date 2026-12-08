@@ -341,7 +341,7 @@ class SidebarView {
       const id = esc(node.id);
       const writer = chat?.externalWriter;
       const commands = rowCommands(this.model, node.id).join(' ');
-      const icon = isGroup ? '<span class="caret"></span><svg class="folder" aria-hidden="true" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" d="M1.5 4h5l1.3 1.5h6.7v7.7h-13z"/></svg>' :
+      const icon = isGroup ? `<span class="caret"></span><svg class="group-icon" aria-hidden="true" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" d="${node.id === ':archived' ? archivePath : folderPath}"/></svg>` :
         '<img width="16" height="16" alt="" src="' + esc(item.iconPath.toString(true)) + '">';
       const lockText = writer?.name ? 'Locked by another process (' + writer.name + ', PID ' + writer.pid + ').' : writer ? 'Locked by another process.' : '';
       let title = '<span class="label">' + esc(item.label) + '</span>';
