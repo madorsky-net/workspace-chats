@@ -57,6 +57,10 @@ jobs:
           if ("$($manifest.publisher).$($manifest.name)" -cne 'madorsky-net.workspace-chats') { throw 'Unexpected extension ID.' }
           $base = [version]$manifest.version
           $version = "$($base.Major).$($base.Minor).$env:GITHUB_RUN_NUMBER"
+          if ($env:OPERATION -eq 'stable') {
+            $tagCommit = git rev-list -1 "refs/tags/v$version" -- 2>$null
+            if ($tagCommit -and $tagCommit -cne $env:SELECTED) { throw "Tag v$version belongs to another revision." }
+          }
           $channel = if ($env:OPERATION -eq 'stable') { 'stable' } else { 'preview' }
           python tools/package.py candidate.vsix --version $version --channel $channel
           if ($LASTEXITCODE) { throw 'Packaging failed.' }
@@ -83,7 +87,7 @@ jobs:
           if-no-files-found: error
   publish:
     needs: build
-    if: vars.MARKETPLACE_PUBLISHING == 'enabled' && inputs.operation != 'check'
+    if: vars.MARKETPLACE_PUBLISHING == 'enabled' && inputs.operation != 'check' && (github.event_name != 'push' || vars.MARKETPLACE_AUTO_PREVIEW == 'enabled')
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -113,4 +117,5 @@ jobs:
         run: |
           printf '%s\n' "$NOTES" > "$RUNNER_TEMP/notes.md"
           gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$COMMIT" --title "Workspace Chats $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/v$VERSION" --jq .sha)" = "$COMMIT"
 

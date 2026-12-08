@@ -337,8 +337,8 @@ exports.run = async function () {
     try { previewDb.prepare('UPDATE threads SET has_user_event=1, preview=? WHERE id=?').run(opening, second); }
     finally { previewDb.close(); }
     await command('refresh');
-    await wait(() => sidebar.rows.get(second)?.title.endsWith('…'), 'Show the unnamed toolbar chat with a compact preview');
-    assert.ok(!(await client.list([fixture.folders[0]], false, second))[0].savedName);
+    await wait(() => sidebar.rows.get(second)?.title === 'Review the synthetic toolbar example', 'Name the toolbar chat from its first message with emoji disabled');
+    assert.equal((await client.list([fixture.folders[0]], false, second))[0].savedName, 'Review the synthetic toolbar example');
     const title = 'Review the demo toolbar';
     await client.rename(second, title);
     // Seed the same history visibility flag Codex records after the first message.
@@ -389,6 +389,50 @@ exports.run = async function () {
       assert.ok((await sidebar.backend().list([fixture.folders[0]], true, held))[0]);
       await sidebar.archive({ id: held }, false);
       pass('A writer under the VS Code host retained the chat after tab close; the wait expired and a fresh archive succeeded after release');
+    }
+    // Keep the real first turn running until the packaged sidebar persists its name.
+    // Only the inference endpoint is simulated. The thread, writer and editor are real.
+    const { once } = require('node:events');
+    let awaitingReply = false;
+    const modelServer = require('node:http').createServer((req, res) => {
+      req.resume();
+      if (req.method !== 'POST' || req.url !== '/v1/responses') { res.writeHead(404).end(); return; }
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.flushHeaders();
+      awaitingReply = true;
+    });
+    const configFile = path.join(fixture.home, 'config.toml');
+    const config = fs.readFileSync(configFile, 'utf8');
+    let releaseTurn;
+    try {
+      modelServer.listen(0, '127.0.0.1');
+      await once(modelServer, 'listening');
+      fs.writeFileSync(configFile, 'model_provider="fixture"\n' + config +
+        '\n[model_providers.fixture]\nname="Fixture"\nwire_api="responses"\nbase_url="http://127.0.0.1:' +
+        modelServer.address().port + '/v1"\n');
+      // thread/list defaults to the provider selected when its app server started.
+      client.close();
+      const fixtureClient = sidebar.backend();
+      await setting.update('autoTitleEmoji', true, vscode.ConfigurationTarget.Workspace);
+      const id = await sidebar.newChat(draftGroup.id);
+      const editor = tabs().find(t => t.input.uri.path === route(id));
+      assert.ok(editor);
+      releaseTurn = await require('./local-writer.cjs').resumeFixtureThread(fixtureClient.executable,
+        { ...fixture, ids: [id] }, id, 'Hi, we discussed this yesterday. Could you fix the sample crash and then check the logs?');
+      await wait(() => awaitingReply, 'The real Codex turn must reach the loopback model');
+      await wait(async () => (await fixtureClient.list([fixture.folders[0]], false, id))[0]?.savedName === '🐛 Fix the sample crash',
+        'Persist a concise group chat title while the model is still answering');
+      assert.equal(sidebar.rows.get(id).title, '🐛 Fix the sample crash');
+      assert.ok(tabs().includes(editor));
+      assert.equal(sidebar.preferences.assignments[id], draftGroup.id);
+      pass('A grouped chat saved its task title and emoji during a real unfinished Codex turn and kept its original native editor');
+    } finally {
+      try { await releaseTurn?.(); }
+      finally {
+        fs.writeFileSync(configFile, config);
+        modelServer.closeAllConnections();
+        modelServer.close();
+      }
     }
     report.passed = true;
     save();
