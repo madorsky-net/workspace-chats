@@ -40,6 +40,8 @@ exports.run = async function () {
     await command('refresh');
     assert.equal(typeof process.getBuiltinModule('node:sqlite')?.DatabaseSync, 'function');
     await wait(() => sidebar?.rows.size === 2, 'Expected exactly two chats from the open fixture workspace');
+    assert.equal(sidebar.startupPhase, 'ready');
+    assert.ok(official.isActive);
     assert.deepEqual([...sidebar.rows.keys()].sort(), fixture.ids.slice(0, 2).sort());
     assert.equal(sidebar.sessions.title, '2 chats');
     pass('Real folder-scoped history omitted the neighboring project');
