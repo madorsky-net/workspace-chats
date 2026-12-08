@@ -155,9 +155,25 @@ exports.run = async function () {
     assert.ok(!sidebar.preferences.pins.includes(fixture.ids[0]));
     pass('Workspace pins persisted and updated row actions');
     const group = { id: 'fixture-group', label: 'Sample group' };
+    const sections = async () => (await sidebar.backend().request('threadSection/list', {})).data;
+    const collisionName = 'Chats | project | Sample group';
+    const { section: foreign } = await sidebar.backend().request('threadSection/create', { name: collisionName });
     sidebar.preferences.groups.push(group);
     await sidebar.sessions.handleAction({ type: 'move', ids: [fixture.ids[0]], group: group.id });
     assert.equal(sidebar.preferences.assignments[fixture.ids[0]], group.id);
+    assert.ok(group.sectionId && group.sectionId !== foreign.id);
+    assert.equal((await sections()).find(s => s.id === group.sectionId).name, collisionName + ' (2)');
+    assert.equal((await sidebar.backend().list([fixture.folders[0]], false, fixture.ids[0]))[0].sectionId, group.sectionId);
+    await sidebar.configureSections('Sandbox', true);
+    assert.equal((await sections()).find(s => s.id === group.sectionId).name, 'Chats | Sandbox | Sample group');
+    assert.equal((await sections()).find(s => s.id === foreign.id).name, collisionName);
+    await sidebar.backend().request('thread/section/move', { threadId: fixture.ids[1], sectionId: group.sectionId });
+    await sidebar.syncGroups();
+    assert.equal(sidebar.preferences.assignments[fixture.ids[1]], group.id);
+    await sidebar.backend().request('thread/section/move', { threadId: fixture.ids[1], sectionId: foreign.id });
+    await sidebar.syncGroups();
+    assert.equal(sidebar.preferences.assignments[fixture.ids[1]], undefined);
+    pass('Native sections preserve existing names, retain identity on rename and import desktop moves');
     await sidebar.save();
     assert.equal(sidebar.context.workspaceState.get('workspaceChats.organizer.v1').groups[0].label, group.label);
     const groupNode = sidebar.tree.getChildren().find((n) => n.id === group.id);
@@ -224,7 +240,7 @@ exports.run = async function () {
       assert.deepEqual((await visible(filtered)).sort(), shortlist.slice().sort());
       assert.deepEqual(settings.enabled.slice().sort(), shortlist.slice().sort());
       assert.deepEqual(settings.models.map((m) => m.model).sort(), baseline.models.map((m) => m.model).sort());
-      await filtered.saveModelDefaults(shortlist[0], 'medium', settings.version, { defaults: settings, selected: settings.models.map((m) => m.model) });
+      await filtered.saveModelDefaults(shortlist[1], 'high', settings.version, { defaults: settings, selected: settings.models.map((m) => m.model) });
     } finally { filtered.close(); }
     const restored = new Codex(official.extensionPath, candidate.packageJSON.version);
     try {
@@ -240,6 +256,13 @@ exports.run = async function () {
     const groupedDraft = await sidebar.newGroupChat(draftGroup.id);
     await wait(() => tabs().some((t) => t.input.uri.path === route(groupedDraft)), 'Open the exact grouped conversation');
     assert.equal(sidebar.context.workspaceState.get('workspaceChats.organizer.v1').assignments[groupedDraft], draftGroup.id);
+    const state = new DatabaseSync(path.join(fixture.home, 'state_5.sqlite'), { readOnly: true });
+    try {
+      const draft = state.prepare('SELECT model, reasoning_effort FROM threads WHERE id=?').get(groupedDraft);
+      assert.equal(draft.model, shortlist[1]);
+      assert.equal(draft.reasoning_effort, 'high');
+    } finally { state.close(); }
+    assert.equal(sidebar.preferences.sectionMoves[groupedDraft], undefined);
     assert.equal(await sidebar.newGroupChat('missing'), undefined);
     pass('A group draft opened in its own native editor with its exact session ID saved to the renamed group');
     report.passed = true;
