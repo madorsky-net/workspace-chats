@@ -196,6 +196,14 @@ Hover over a chat for turn details, or choose **… → Chat status key**.
 
 A request for input takes priority over work in progress, then unread results, then open or closed state. Each row also shows tab state across this window’s editor groups, the thread’s recorded cumulative tokens and time since its last activity. Hover for the exact token total. A dash means the local index has no total. Viewing a tab alone can leave its age unchanged.
 
+![Five chat titles with their status, token count and age indented underneath](docs/screenshots/v0.20.3/chat-rows-narrow.png)
+
+**Figure: In a narrow sidebar, the indented second line keeps each chat’s details together under its title.**
+
+![The same five chats with their details aligned along the right edge](docs/screenshots/v0.20.3/chat-rows-wide.png)
+
+**Figure: Widening the sidebar puts the details on the same line and aligns them to the right.**
+
 Each window runs its own Codex backend. A permission prompt in another backend can appear as **Running** here. Open the chat to respond. A new draft needs a session ID before its tab can be matched.
 
 ## Account usage
