@@ -223,7 +223,7 @@ exports.run = async function () {
       if (process.platform === 'win32' && sidebar.activity.writer(fixture.ids[1]) !== 'present') {
         releaseWriter = await require('./local-writer.cjs').resumeFixtureThread(sidebar.backend().executable, fixture, fixture.ids[1]);
         tabListener = vscode.window.tabGroups.onDidChangeTabs(event => {
-          if (event.closed.some(t => t.input?.uri?.path === route(fixture.ids[1]))) setTimeout(releaseWriter, 250);
+          if (event.closed.some(t => t.input?.uri?.path === route(fixture.ids[1]))) setTimeout(releaseWriter, 8000);
         });
       }
       if (process.platform === 'win32') assert.equal(sidebar.activity.writer(fixture.ids[1]), 'present');

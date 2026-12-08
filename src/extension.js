@@ -122,6 +122,7 @@ class Sidebar {
 
   changeScope() {
     this.epoch++;
+    this.archiveJobs = new Map();
     this.lastCandidate = undefined;
     this.client?.close();
     this.client = undefined;
@@ -657,6 +658,14 @@ class Sidebar {
   }
 
   async archive(node, archived) {
+    const jobs = this.archiveJobs ??= new Map();
+    if (jobs.has(node?.id)) return jobs.get(node.id);
+    const job = this.changeArchived(node, archived);
+    jobs.set(node?.id, job);
+    try { return await job; } finally { jobs.delete(node?.id); }
+  }
+
+  async changeArchived(node, archived) {
     const epoch = this.epoch;
     const row = await this.member(node?.id, !archived);
     if (!row) return;
@@ -668,37 +677,60 @@ class Sidebar {
       }
       throw new Error('This chat is locked by another process. Archive it in the app where it is open, or close it there and try again here.');
     };
-    if (archived) {
-      const owner = (await this.activity.externalWriters([row], new Set([row.id])))[row.id];
-      if (epoch !== this.epoch) return;
-      const known = this.rows.get(row.id)?.externalWriter;
-      if (owner || this.activity.writer(row.id) === 'present' && (known || !openChatIds(vscode.window.tabGroups.all).has(row.id))) {
-        reportLock(owner || known);
-      }
+    if (!archived) {
+      await this.backend().setArchived(row.id, false);
+      return this.reloadAfterChange();
     }
+    const queryOwner = async () => (await this.activity.writerOwners([row], new Set([row.id])))[row.id];
+    const owner = await queryOwner();
+    if (epoch !== this.epoch) return;
+    const tabs = vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(tab => tabChatId(tab) === row.id);
+    if (owner && !owner.local || !tabs.length && !owner && this.activity.writer(row.id) === 'present') reportLock(owner);
     const activity = this.activity.get([row]).get(row.id);
-    if (archived && (row.status === 'active' || activity?.status === 'inProgress' && activity.owner !== 'gone')) {
+    if (row.status === 'active' || activity?.status === 'inProgress' && activity.owner !== 'gone') {
       throw new Error('Finish or stop this chat in its Codex tab before archiving it.');
     }
-    if (archived) {
-      const tabs = vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(tab => tabChatId(tab) === row.id);
-      if (tabs.length) {
-        if (!await vscode.window.tabGroups.close(tabs, true)) return;
-        // The native editor can release its writer after VS Code reports the tab closed.
-        const deadline = Date.now() + 5000;
-        while (epoch === this.epoch && this.activity.writer(row.id) === 'present' && Date.now() < deadline) {
-          await new Promise(resolve => setTimeout(resolve, 100));
-        }
-        if (epoch !== this.epoch || openChatIds(vscode.window.tabGroups.all).has(row.id)) return;
-      }
-    }
-    try { await this.backend().setArchived(row.id, archived); }
-    catch (error) {
-      if (archived && error.code === -32600 && epoch === this.epoch) {
-        if (this.activity.writer(row.id) === 'present' && !openChatIds(vscode.window.tabGroups.all).has(row.id)) reportLock();
-        throw new Error('Codex could not archive this chat. Refresh the chat list and try again.');
-      }
-      throw error;
+    if (tabs.length && !await vscode.window.tabGroups.close(tabs, true)) return;
+    const stillClosed = () => epoch === this.epoch && !openChatIds(vscode.window.tabGroups.all).has(row.id);
+    if (!stillClosed()) return;
+    const attempt = async () => {
+      try { await this.backend().setArchived(row.id, true); return true; }
+      catch (error) { if (error.code !== -32600) throw error; return false; }
+    };
+    if (this.activity.writer(row.id) === 'present' || !await attempt()) {
+      const done = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, cancellable: true,
+        title: 'Codex Chats: Waiting to archive “' + row.title + '”' }, async (progress, token) => {
+        progress.report({ message: 'Waiting for Codex to release the conversation.' });
+        let reopened = false, nextOwnerCheck = 0, declines = 0;
+        const listener = vscode.window.tabGroups.onDidChangeTabs(event => {
+          if (event.opened.some(tab => tabChatId(tab) === row.id)) reopened = true;
+        });
+        const pending = () => !token.isCancellationRequested && !reopened && stillClosed();
+        try {
+          while (pending()) {
+            if (this.activity.writer(row.id) === 'present') {
+              if (Date.now() >= nextOwnerCheck) {
+                const holder = await queryOwner();
+                if (!pending()) return false;
+                if (holder && !holder.local) reportLock(holder);
+                nextOwnerCheck = Date.now() + 15000;
+              }
+            } else {
+              const current = await this.member(row.id, false);
+              if (!pending()) return false;
+              if (!current) return true;
+              if (current.status === 'active') throw new Error('Finish or stop this chat before archiving it.');
+              if (await attempt()) return true;
+              if (++declines >= 5 && this.activity.writer(row.id) !== 'present') {
+                throw new Error('Codex declined the archive request. Refresh the chat list and try again.');
+              }
+            }
+            await new Promise(resolve => setTimeout(resolve, 1000));
+          }
+          return false;
+        } finally { listener.dispose(); }
+      });
+      if (!done) return;
     }
     await this.reloadAfterChange();
   }
