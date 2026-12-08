@@ -89,12 +89,12 @@ body { margin: 0; padding: 0; display: flex; flex-direction: column;
 [role=treeitem].renaming .row-actions { display: none }
 .renaming .locked-title, .rename-editor, .chat-title-input { flex: 1; min-width: 0 }
 .rename-editor { display: flex; align-items: center; gap: 3px }
-.rename-save { flex: none; width: 24px; height: 21px; padding: 0; border-radius: 3px; font: inherit;
+.rename-editor button { flex: none; width: 24px; height: 21px; padding: 0; border-radius: 3px; font: inherit;
   border: 1px solid var(--vscode-contrastBorder, transparent); cursor: pointer;
   background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground) }
-.rename-save:hover { background: var(--vscode-button-secondaryHoverBackground) }
-.rename-save:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px }
-.rename-save[aria-disabled=true] { opacity: .6; cursor: default }
+.rename-editor button:hover { background: var(--vscode-button-secondaryHoverBackground) }
+.rename-editor button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px }
+.rename-editor button:is(:disabled,[aria-disabled=true]) { opacity: .6; cursor: default }
 .chat-title-input { box-sizing: border-box; width: 100%; height: 21px; padding: 0 4px; font: inherit;
   color: var(--vscode-input-foreground); background: var(--vscode-input-background);
   border: 1px solid var(--vscode-focusBorder); border-radius: 2px; outline: none }
