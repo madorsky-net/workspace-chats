@@ -53,14 +53,14 @@ document.getElementById('section-form').onsubmit = event => {
   sectionDialog.close();
 };
 const archiveToggle = moreTools.querySelector('[data-command=showArchive]');
+let revealArchive = false;
 const sortLabel = moreTools.querySelector('[data-command=sort] span');
 document.querySelector('.browse-tools').addEventListener('click', (event) => {
   const button = event.target.closest('button[data-command]');
   if (!button) return;
-  if (button !== archiveToggle) {
-    if (moreTools.contains(button)) moreTools.querySelector('summary').focus();
-    moreTools.open = false;
-  }
+  if (button === archiveToggle) revealArchive = button.getAttribute('aria-checked') !== 'true';
+  if (moreTools.contains(button)) moreTools.querySelector('summary').focus();
+  moreTools.open = false;
   api.postMessage({ type: 'toolbar', command: button.dataset.command });
 });
 for (const type of ['focusin', 'pointerdown']) document.addEventListener(type, (event) => {
@@ -124,6 +124,12 @@ function renderList() {
     const searchable = [label.textContent, status === 'waiting' ? 'Needs input' : status, tab + ' in this window',
       row.querySelector('.meta').textContent].join(' ').toLowerCase();
     if (!searchable.includes(folded)) { row.remove(); continue; }
+    // Archive visibility has its own switch. Status and tab filters describe the current chat list.
+    if (row.dataset.group === ':archived') {
+      results.push(row);
+      if (pattern) highlight(label, pattern);
+      continue;
+    }
     const active = status === 'working' || status === 'waiting';
     const activeOK = !flags.has('active') || active;
     const statusOK = !statuses.length || statuses.includes(status);
@@ -143,7 +149,7 @@ function renderList() {
     for (const section of tree.querySelectorAll('.chat-group')) {
       const count = section.querySelectorAll('[data-kind=chat]').length;
       if (count) section.querySelector('.meta').textContent = String(count);
-      else section.remove();
+      else if (text || section.firstElementChild.dataset.id !== ':archived') section.remove();
     }
   }
   for (const box of checks) box.closest('label').querySelector('small').textContent = counts.get(box.value);
@@ -683,6 +689,7 @@ function updateChats(data) {
     tree.setAttribute('aria-label', data.title);
     const followEditor = data.activeChatId !== lastEditorChat;
     if (followEditor) revealEditorChat = data.activeChatId;
+    if (revealArchive && data.showArchived) collapsed.delete(':archived');
     renderList();
     let activeRow;
     if (followEditor) {
@@ -703,6 +710,12 @@ function updateChats(data) {
     }
     tree.scrollTop = scroll;
     if (followEditor) { activeRow?.scrollIntoView({ block: 'nearest' }); save(); }
+    if (revealArchive && data.showArchived) {
+      revealArchive = false;
+      const archive = tree.querySelector('[data-id=":archived"], [data-group=":archived"]');
+      archive?.scrollIntoView({ block: 'nearest' });
+      save();
+    }
     if (gesture?.point) {
       rows().filter((row) => gesture.ids.includes(row.dataset.id)).forEach((row) => row.classList.add('moving'));
       showDestination(gesture.point);

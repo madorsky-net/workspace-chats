@@ -72,11 +72,11 @@ VS Code can also restore Codex editors itself. If the sidebar has loaded but an 
 
 ### Organize and rename chats
 
-Open **…** to see the current order beside **Sort chats**. Check **Show archived chats** to include the **Archived** group. To return a conversation to the active list, right-click it in that group and choose **Restore Chat**. Archive and restore update Codex’s own archive. Groups, pins, sorting and archive visibility are saved per workspace.
+Open **…** to see the current order beside **Sort chats**. Check **Show archived chats** to expand the **Archived** group and scroll it into view. Archived chats stay visible with status and tab filters enabled. Search still narrows them by text. To return a conversation to the active list, right-click it in that group and choose **Restore Chat**. Archive and restore update Codex’s own archive. Groups, pins, sorting and archive visibility are saved per workspace.
 
-![More actions with Last updated selected and Show archived chats checked](docs/screenshots/v0.13.4/archive-checkbox.png)
+![An archived chat visible while the sidebar filter is active](docs/screenshots/v0.19.10/archive-filter.png)
 
-**Figure: The More actions menu shows the current sort order and whether archived chats are visible.**
+**Figure: Show archived chats reveals the Archived group even when a tab filter is active.**
 
 Select **Create group** (the folder-plus button), enter a name, then drag one or more chats onto the group or **Ungrouped**. Release to move them or press **Escape** to cancel. Removing a group leaves its chats in the workspace.
 
@@ -196,13 +196,15 @@ If the usage check fails, the footer shows **Usage unavailable** and clears the 
 
 **Figure: The footer identifies the provider while account usage is unavailable.**
 
-**View details** shows reset times, pacing guidance and account-wide token activity. Daily rows cover the current weekly cycle through today, up to seven dates. With only a five-hour limit, they cover the dates touched by that window. Without a reset schedule, they cover the last seven dates. A dash means no reported count. Zero means a reported zero. Whole-day totals can span both sides of a mid-day reset.
+**View details** checks allowance and token activity about every 90 seconds while visible. The allowance shows the percentage used in the current window. The **Today since** line measures percentage points used since the first allowance check on this device that day, or since the window restarted. The timestamp identifies when measurement began.
 
-Daily totals, the daily peak and **Lifetime tokens (all workspaces)** use compact units such as **10.5K** and **1.2B**. Hover for exact counts. Lifetime tokens come from the account’s all-time Codex activity summary. The allowance bar uses the percentage reported for the current window. **Use one reset…** asks for confirmation when Codex reports a banked reset. **Open usage online** opens the [account usage overview](https://chatgpt.com/settings/usage?tab=overview).
+Daily rows cover the current cycle through today, up to seven dates. Whole-day counts can span a mid-day reset. **Pending** means account activity has yet to report a total for that recent date. **No report** marks a gap between reported dates. A reported zero displays as **0**. The latest reported date appears below the chart. **Lifetime tokens** and **Highest reported daily total** describe the account’s recorded Codex history across workspaces. The report supplies no subscription start date. Hover over a value for its exact token count.
 
-![Usage details showing daily token bars, lifetime tokens, the daily peak and a banked reset](docs/screenshots/v0.12.4/account-lifetime.png)
+**Use one reset…** asks for confirmation before spending a banked credit. A full reset restores eligible allowances to 100%, and each restarted window gets a new refresh schedule. Check **Open usage online** afterward for the next refresh time. [OpenAI’s reset guide](https://help.openai.com/en/articles/20001498-how-resets-work-in-codex) · [Account usage overview](https://chatgpt.com/settings/usage?tab=overview)
 
-**Figure: Usage details pairs current-cycle daily activity with account-wide totals and available reset credits.**
+![Usage details with intraday allowance movement and pending daily token reports](docs/screenshots/v0.19.10/daily-usage.png)
+
+**Figure: The allowance updates throughout the day. The daily chart identifies today and the latest date with a reported account token count.**
 
 ## Configure models
 
