@@ -33,12 +33,22 @@ window.addEventListener('blur', hideActionTip);
 const usage = document.getElementById('usage');
 const preview = document.getElementById('drag-preview');
 const saved = api.getState() || {};
+document.getElementById('usage-report').addEventListener('change', event => {
+  if (event.target.id === 'usage-period') api.postMessage({ type: 'usagePeriod', period: event.target.value });
+});
 const query = document.getElementById('query');
 const searchBox = document.getElementById('search-box');
 const searchButton = document.getElementById('search-button');
 const filterPanel = document.getElementById('filter-panel');
 const filterButton = document.getElementById('filters-button');
 const moreTools = document.getElementById('more-tools');
+const setup = document.getElementById('first-use');
+const setupEmoji = document.getElementById('setup-emoji');
+const setupSections = document.getElementById('setup-sections');
+setup.onsubmit = event => {
+  event.preventDefault();
+  api.postMessage({ type: 'saveFirstUse', emoji: setupEmoji.checked, sections: setupSections.checked });
+};
 const sectionDialog = document.getElementById('section-dialog');
 const sectionName = document.getElementById('section-workspace');
 const sectionEnabled = document.getElementById('section-enabled');
@@ -53,14 +63,14 @@ document.getElementById('section-form').onsubmit = event => {
   sectionDialog.close();
 };
 const archiveToggle = moreTools.querySelector('[data-command=showArchive]');
+let revealArchive = false;
 const sortLabel = moreTools.querySelector('[data-command=sort] span');
 document.querySelector('.browse-tools').addEventListener('click', (event) => {
   const button = event.target.closest('button[data-command]');
   if (!button) return;
-  if (button !== archiveToggle) {
-    if (moreTools.contains(button)) moreTools.querySelector('summary').focus();
-    moreTools.open = false;
-  }
+  if (button === archiveToggle) revealArchive = button.getAttribute('aria-checked') !== 'true';
+  if (moreTools.contains(button)) moreTools.querySelector('summary').focus();
+  moreTools.open = false;
   api.postMessage({ type: 'toolbar', command: button.dataset.command });
 });
 for (const type of ['focusin', 'pointerdown']) document.addEventListener(type, (event) => {
@@ -124,6 +134,12 @@ function renderList() {
     const searchable = [label.textContent, status === 'waiting' ? 'Needs input' : status, tab + ' in this window',
       row.querySelector('.meta').textContent].join(' ').toLowerCase();
     if (!searchable.includes(folded)) { row.remove(); continue; }
+    // Archive visibility has its own switch. Status and tab filters describe the current chat list.
+    if (row.dataset.group === ':archived') {
+      results.push(row);
+      if (pattern) highlight(label, pattern);
+      continue;
+    }
     const active = status === 'working' || status === 'waiting';
     const activeOK = !flags.has('active') || active;
     const statusOK = !statuses.length || statuses.includes(status);
@@ -143,7 +159,7 @@ function renderList() {
     for (const section of tree.querySelectorAll('.chat-group')) {
       const count = section.querySelectorAll('[data-kind=chat]').length;
       if (count) section.querySelector('.meta').textContent = String(count);
-      else section.remove();
+      else if (text || section.firstElementChild.dataset.id !== ':archived') section.remove();
     }
   }
   for (const box of checks) box.closest('label').querySelector('small').textContent = counts.get(box.value);
@@ -585,6 +601,11 @@ refreshTitleButton.onclick = () => {
 };
 
 window.addEventListener('message', ({ data }) => {
+  if (data.type === 'firstUse') {
+    setup.hidden = !data.show;
+    setupEmoji.checked = data.emoji;
+    setupSections.checked = data.sections;
+  }
   if (data.type === 'startup') {
     document.body.dataset.startup = data.phase;
     document.getElementById('startup-message').textContent = data.message || 'Loading Codex…';
@@ -656,7 +677,9 @@ window.addEventListener('message', ({ data }) => {
   if (data.type === 'focusSearch') { openSearch(); query.select(); return; }
   if (data.type === 'details') {
     if (!data.open) { if (dialog.open) dialog.close(); return; }
+    const periodFocused = document.activeElement?.id === 'usage-period';
     document.getElementById('usage-report').innerHTML = data.html;
+    if (periodFocused) document.getElementById('usage-period')?.focus({ preventScroll: true });
     document.getElementById('refresh-usage').disabled = data.busy;
     if (!dialog.open) dialog.showModal();
     return;
@@ -683,6 +706,7 @@ function updateChats(data) {
     tree.setAttribute('aria-label', data.title);
     const followEditor = data.activeChatId !== lastEditorChat;
     if (followEditor) revealEditorChat = data.activeChatId;
+    if (revealArchive && data.showArchived) collapsed.delete(':archived');
     renderList();
     let activeRow;
     if (followEditor) {
@@ -703,6 +727,12 @@ function updateChats(data) {
     }
     tree.scrollTop = scroll;
     if (followEditor) { activeRow?.scrollIntoView({ block: 'nearest' }); save(); }
+    if (revealArchive && data.showArchived) {
+      revealArchive = false;
+      const archive = tree.querySelector('[data-id=":archived"], [data-group=":archived"]');
+      archive?.scrollIntoView({ block: 'nearest' });
+      save();
+    }
     if (gesture?.point) {
       rows().filter((row) => gesture.ids.includes(row.dataset.id)).forEach((row) => row.classList.add('moving'));
       showDestination(gesture.point);

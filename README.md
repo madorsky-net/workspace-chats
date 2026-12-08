@@ -12,9 +12,13 @@ Workspace Chats organizes your native Codex conversations by project in a VS Cod
 2. In **Extensions**, search for `@id:madorsky-net.workspace-chats` and select **Install** on **Workspace Chats** by **madorsky.net**. Preview users can choose **Switch to Pre-Release Version** on the same listing.
 3. Open a trusted local folder and select **Workspace Chats** (the hub with three chat bubbles) in the Activity Bar. Click **+** to start a new chat in its own editor tab, or select a saved chat to open it. Selecting the same chat again focuses its existing tab.
 
-The list uses each thread’s recorded starting folder. Multi-root workspaces include each open root. A nested project opened separately, a neighboring project and a separate Git worktree each have their own history. The sidebar needs a local workspace and a local Codex runtime. Remote, WSL and untrusted workspaces are unsupported.
+The list uses each thread’s recorded starting folder. Multi-root workspaces include each open root. A nested project opened separately, a neighboring project and a separate Git worktree each have their own history. The sidebar needs a local workspace and a local Codex runtime. The packaged extension has been tested on Windows with VS Code 1.149 and OpenAI Codex 26.1201.41126. macOS and Linux are unverified. Remote, WSL and untrusted workspaces are unsupported.
 
-Groups sync to Codex sections by default. Automatic title emojis can also update the saved name of a native thread. Use **… → Codex sections** or **… → Settings** to change these defaults.
+On first use, choose whether to add topic emojis to saved Codex titles and sync sidebar groups to native Codex sections. Both options start off in a fresh profile. Select **Save choices** to keep either, both, or neither. Change your defaults later under **… → Settings**. A workspace can override section sync under **… → Codex sections**.
+
+![First-use options for saved title emojis and native section sync, both unchecked](docs/screenshots/v0.20.0/first-use.png)
+
+**Figure: Choose either automation or save both unchecked to keep existing Codex titles and sections as they are.**
 
 Jump to [organizing chats](#open-and-organize-chats), [search and filters](#search-and-filter), [status markers](#read-chat-status), [usage](#account-usage), [model settings](#configure-models), or [data access](#runtime-and-data-access).
 
@@ -50,7 +54,7 @@ Select **Create group** (the folder-plus button), enter a name, then drag one or
 
 Hover over a custom group or focus its row. Click the pencil to rename the group in place. Click **+** on the group to open a new native Codex editor assigned to that group. In a multi-root workspace, choose the folder for the chat. The group assignment is saved immediately and the row appears when Codex lists the conversation after its first message. The toolbar **+** starts an ungrouped chat.
 
-Workspace groups sync to native sections in the local Codex app by default. A sidebar group named **Design reviews** in the **Studio** workspace appears in Codex as **Chats | Studio | Design reviews**. Open **… → Codex sections** to change the workspace name, preview it, or pause sync. An empty name uses the folder name, or the workspace name for multi-root windows.
+With section sync enabled, workspace groups appear as native sections in the local Codex app. A sidebar group named **Design reviews** in the **Studio** workspace appears in Codex as **Chats | Studio | Design reviews**. Open **… → Codex sections** to change the workspace name, preview it, or pause sync. An empty name uses the folder name, or the workspace name for multi-root windows.
 
 Each group remembers its native section ID. With sync enabled, renaming a group, saving a new workspace name, or moving a chat starts a sync immediately. A name collision adds a numbered suffix such as **(2)**. Renaming a section directly in the standalone app preserves the link and the sidebar’s existing group label. A later rename of that group or its workspace label updates the native section name again.
 
@@ -66,11 +70,13 @@ Removing a group releases its workspace assignments and leaves the native sectio
 
 **Figure: The plus starts a chat in Design reviews and the pencil edits the group name.**
 
-Start a chat with either **+** and send its first message. If Codex has left the name empty, Workspace Chats picks a short task phrase from the opening message and saves it as the Codex thread name. This runs locally during a sidebar refresh, even while Codex is working. **Auto Title Emoji** adds a matching emoji using the chat folder’s rules. Turn it off for plain titles. Chats created in other clients keep their preview until that client supplies a name.
+Start a chat with either **+** and send its first message. The sidebar uses the opening message to give an unnamed chat a short title, even while the first reply is running. It skips web links and conversational lead-ins, looks for the requested action, and can pair it with a subject introduced earlier. If the message contains only a link, the title is **Review shared link**. Naming runs locally and uses no model allowance.
 
-![A chat titled Publish the Atlas extension in the Release planning group](docs/screenshots/v0.19.9/first-message-title.png)
+Workspace Chats saves the result as the Codex thread name. **Auto Title Emoji** adds the folder’s topic emoji. You can edit the saved name with the pencil. A native editor tab may still say **Codex** until its caption refreshes after the first turn.
 
-**Figure: The first message gives the new chat a short saved title and topic emoji while its editor stays open.**
+![Monitor SilverLeaf sensor selected in the Device lab group](docs/screenshots/v0.19.12/chat-titles.png)
+
+**Figure: A message beginning with a product link appears in Device lab as “Monitor SilverLeaf sensor.”**
 
 ![A synthetic networking conversation with its recovered title and topic emoji](docs/screenshots/v0.20.0/group-titles.png)
 
@@ -166,7 +172,7 @@ After a timeout the chat remains in history, and you can retry **Archive**. Use 
 
 **Figure: A locked chat keeps its rename pencil while another process holds the write lock.**
 
-Hover over a chat for turn details, or choose **… → Chat status key**. The default markers follow the Claude Code Sessions **New Look**, checked against version 2.1.337.
+Hover over a chat for turn details, or choose **… → Chat status key**.
 
 ![Chat Status Key displaying each dot, ring and empty marker](docs/screenshots/v0.8.0/status-key.png)
 
@@ -184,7 +190,7 @@ Hover over a chat for turn details, or choose **… → Chat status key**. The d
 
 A request for input takes priority over work in progress, then unread results, then open or closed state. Each row also shows tab state across this window’s editor groups, the thread’s recorded cumulative tokens and time since its last activity. Hover for the exact token total. A dash means the local index has no total. Viewing a tab alone can leave its age unchanged.
 
-Each window runs its own Codex backend. A permission prompt in another backend can appear as **Running** here. Open the chat to respond. A new draft needs a session ID before its tab can be matched. If you use Claude Code’s classic look, working and needs-input markers are solid green and blue respectively. Workspace Chats reads the user-level `claudeCode.newLook` setting and uses the new look when Claude is absent.
+Each window runs its own Codex backend. A permission prompt in another backend can appear as **Running** here. Open the chat to respond. A new draft needs a session ID before its tab can be matched.
 
 ## Account usage
 
@@ -200,13 +206,21 @@ If the usage check fails, the footer shows **Usage unavailable** and clears the 
 
 **Figure: The footer identifies the provider while account usage is unavailable.**
 
-**View details** shows reset times, pacing guidance and account-wide token activity. Daily rows cover the current weekly cycle through today, up to seven dates. With only a five-hour limit, they cover the dates touched by that window. Without a reset schedule, they cover the last seven dates. A dash means no reported count. Zero means a reported zero. Whole-day totals can span both sides of a mid-day reset.
+**View details** checks allowance and token activity about every 90 seconds while visible. The allowance shows the percentage used in the current window. The **Today since** line measures percentage points used since the first allowance check on this device that day, or since the window restarted. The timestamp identifies when measurement began.
 
-Daily totals, the daily peak and **Lifetime tokens (all workspaces)** use compact units such as **10.5K** and **1.2B**. Hover for exact counts. Lifetime tokens come from the account’s all-time Codex activity summary. The allowance bar uses the percentage reported for the current window. **Use one reset…** asks for confirmation when Codex reports a banked reset. **Open usage online** opens the [account usage overview](https://chatgpt.com/settings/usage?tab=overview).
+**Daily tokens** opens on **Last 7 days**, including today and dates before an allowance reset. Choose **Current weekly cycle** to see only the dates in that window. Accounts with only a five-hour window can select that cycle. The bars show whole calendar days, so the reset day can include activity from both windows.
 
-![Usage details showing daily token bars, lifetime tokens, the daily peak and a banked reset](docs/screenshots/v0.20.0/account-lifetime.png)
+The Codex app server supplies the daily totals through `account/usage/read`. **Pending** means the account report has yet to include that recent date. **No report** marks an earlier missing date. A reported zero displays as **0**. **Refresh** requests the latest report. **Lifetime tokens** and **Highest reported daily total** cover the account’s recorded Codex history across workspaces. The report supplies no subscription start date.
 
-**Figure: Usage details pairs current-cycle daily activity with account-wide totals and available reset credits.**
+**Use one reset…** selects the available credit with the earliest reported expiry. The confirmation gives its name, expiry date and local time. Credits without an expiry come last. The extension checks the account and selected credit again before redeeming. A full reset restores eligible allowances to 100% and restarts their schedules. Check **Open usage online** afterward for the next refresh time. [OpenAI’s reset guide](https://help.openai.com/en/articles/20001498-how-resets-work-in-codex) · [Account usage overview](https://chatgpt.com/settings/usage?tab=overview)
+
+![Daily token usage for the last seven days, including pending reports](docs/screenshots/v0.19.13/daily-usage.png)
+
+**Figure: Last 7 days shows the latest reported token totals and identifies dates still pending.**
+
+![Reset confirmation naming the selected credit and its expiry](docs/screenshots/v0.19.13/reset-expiry.png)
+
+**Figure: The confirmation identifies the banked reset and gives its expiry before you spend it.**
 
 ## Configure models
 
@@ -220,7 +234,7 @@ Click **Save**, then run **Developer: Reload Window**. The shortlist is a snapsh
 
 ## Customize title emojis
 
-**Auto Title Emoji** is on by default. Visiting a saved chat or opening it from the sidebar can add one topic emoji to its saved Codex name. The visible sidebar also watches for new chats and turns in the workspace. The existing title and personal prefixes are preserved. Other clients reading that local thread can retrieve the saved name. The Codex desktop app controls how its search results display titles.
+Enable **Auto Title Emoji** to prefix saved Codex titles. Visiting a saved chat or opening it from the sidebar can add one topic emoji to its saved Codex name. The visible sidebar also watches for new chats and turns in the workspace. The existing title and personal prefixes are preserved. Other clients reading that local thread can retrieve the saved name. The Codex desktop app controls how its search results display titles.
 
 Open **… → Settings** to see this extension’s VS Code settings. Turn off **Auto Title Emoji** to stop adding prefixes. Existing saved titles keep their emojis. Choose **User** for a default, **Workspace** for a project, or a folder in a multi-root workspace. **Title Emoji Rules** accepts a different list at each scope.
 
@@ -246,7 +260,7 @@ To identify an external writer on Windows, a bundled PowerShell helper queries W
 
 Workspace Chats uses VS Code’s webview and editor APIs, Node built-ins and the Codex executable bundled with OpenAI’s extension. It has no npm runtime dependencies, telemetry or hosted assets. The sidebar sends no prompts and runs no workspace scripts. The bundled Codex process uses your existing local sign-in and can contact OpenAI for account data.
 
-The extension requests thread lists and turn metadata, account information, usage and model settings. It also sends requested changes such as archive, restore and confirmed reset redemption. Read state and title changes can be automatic as described above. Read-only queries against the local Codex indexes retrieve activity and token counts for listed threads. Workspace storage holds organizer preferences and IDs. A model shortlist is written under `$CODEX_HOME/codex-chats-catalogs/`. The history index and editor routes can change between runtime versions. See the [OpenAI Codex app-server protocol](https://developers.openai.com/codex/app-server/) and [VS Code Tree View API](https://code.visualstudio.com/api/extension-guides/tree-view).
+The extension requests thread lists and turn metadata, account information, usage and model settings. It also sends requested changes such as archive, restore and confirmed reset redemption. Read state and title changes can be automatic as described above. Read-only queries against the local Codex indexes retrieve activity and token counts for listed threads. Workspace storage holds organizer preferences and IDs. A model shortlist is written under `$CODEX_HOME/codex-chats-catalogs/`. The history index and editor routes can change between runtime versions. See the [OpenAI Codex app-server protocol](https://developers.openai.com/codex/app-server/) and [VS Code webview guide](https://code.visualstudio.com/api/extension-guides/webview).
 
 ## Local builds and existing installations
 
@@ -285,6 +299,8 @@ node --test tests/unit.cjs tests/writer.cjs
 ```
 
 The runner performs the fast checks, builds the VSIX, verifies its contents and installs it in a fresh VS Code profile. It creates two project folders and a separate Codex home with invented conversations. It launches real VS Code with the packaged extension and the official Codex app server. The suite exercises editor tabs, model defaults, group assignments, archive and restore. For lock handling, a second Codex process holds a chat that has never been opened in the test window. The first-message naming test sends a synthetic prompt to a loopback model endpoint that holds the reply open. It checks the saved Codex title and the original editor before releasing the turn. Usage examples use fixture values.
+
+**Publisher migration.** Run `./tests/run-workspace.ps1 -MigrationOnly` to exercise the old and new publisher IDs in a disposable profile. Pass `-PackagePath <candidate.vsix>` to verify a release artifact. The test reopens the migrated group and renames its original native section. Contributors can also use the `test-workspace-chats-migration` skill.
 
 **Checking the result.** A successful run exits with code zero and prints `"passed": true`. The path printed as **Disposable workspace and test receipt** contains `host-result.json`, including the VS Code and Codex versions, completed checks and any failure. The tested VSIX is one directory above it. Runs default to the system temporary directory. Use `-OutputDirectory` to retain artifacts elsewhere or `-Node` and `-Python` to select executables.
 

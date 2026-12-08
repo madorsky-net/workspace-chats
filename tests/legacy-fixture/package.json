@@ -1,0 +1,7 @@
+{
+  "name": "workspace-chats",
+  "publisher": "local-workspace-tools",
+  "version": "0.0.1",
+  "engines": { "vscode": "^1.90.0" },
+  "main": "./index.cjs"
+}

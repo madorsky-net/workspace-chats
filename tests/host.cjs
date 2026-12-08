@@ -116,14 +116,22 @@ exports.run = async function () {
     const tabs = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => t.input?.viewType === 'chatgpt.conversationEditor');
     // The native writer used by the lock test can reindex the fixture. Publish a
     // saved title through Codex before checking annotation of an existing name.
+    assert.equal(setting.get('autoTitleEmoji'), false);
+    assert.equal(sidebar.sectionsEnabled(), false);
     await sidebar.backend().rename(fixture.ids[0], 'PAS - Review SSO configuration');
+    await command('open', { id: fixture.ids[0] });
+    assert.equal((await sidebar.backend().list([fixture.folders[0]], false, fixture.ids[0]))[0].savedName, 'PAS - Review SSO configuration');
+    await sidebar.sessions.handleAction({ type: 'saveFirstUse', emoji: true, sections: true });
+    assert.equal(sidebar.context.globalState.get('workspaceChats.setupComplete'), true);
+    assert.equal(sidebar.sectionsEnabled(), true);
+    pass('Fresh profiles keep both native changes off until the first-use choices are saved');
     await command('open', { id: fixture.ids[0] });
     const savedReceipt = async (id) => (await sidebar.backend().list(fixture.folders.slice(0, 1), false, id))[0].receipt;
     await wait(async () => !(await savedReceipt(fixture.ids[0])).firstUnread, 'Opening the selected chat should acknowledge its saved result');
     const { Codex } = require(path.join(candidate.extensionPath, 'src/rpc.js'));
     const independent = new Codex(official.extensionPath, candidate.packageJSON.version);
     try {
-      assert.equal(setting.get('autoTitleEmoji'), true, 'Installed extension registers the default title setting');
+      assert.equal(vscode.workspace.getConfiguration('codexChats').get('autoTitleEmoji'), true, 'First-use choice enables automatic title emojis');
       const records = await independent.list([fixture.folders[0]]);
       const sampleTurn = await independent.lastTurn(fixture.ids[0]);
       assert.ok(sampleTurn?.turnId);
@@ -332,13 +340,13 @@ exports.run = async function () {
     assert.ok(first && second && first !== second);
     const opened = tabs().find(t => t.input.uri.path === route(second));
     assert.ok(opened && !opened.isPreview && tabs().some(t => t.input.uri.path === route(first)));
-    const opening = 'Review the synthetic toolbar example and explain the configuration changes needed for the demo project.';
+    const opening = 'https://example.invalid/demo?ref=fixture Testing again to see if it will prompt me to reopen the dashboard.';
     const previewDb = new DatabaseSync(path.join(fixture.home, 'state_5.sqlite'));
     try { previewDb.prepare('UPDATE threads SET has_user_event=1, preview=? WHERE id=?').run(opening, second); }
     finally { previewDb.close(); }
     await command('refresh');
-    await wait(() => sidebar.rows.get(second)?.title === 'Review the synthetic toolbar example', 'Name the toolbar chat from its first message with emoji disabled');
-    assert.equal((await client.list([fixture.folders[0]], false, second))[0].savedName, 'Review the synthetic toolbar example');
+    await wait(() => sidebar.rows.get(second)?.savedName === 'Test dashboard reopen prompt', 'Save the toolbar chat title with emoji disabled');
+    assert.equal((await client.list([fixture.folders[0]], false, second))[0].savedName, 'Test dashboard reopen prompt');
     const title = 'Review the demo toolbar';
     await client.rename(second, title);
     // Seed the same history visibility flag Codex records after the first message.
@@ -418,7 +426,7 @@ exports.run = async function () {
       const editor = tabs().find(t => t.input.uri.path === route(id));
       assert.ok(editor);
       releaseTurn = await require('./local-writer.cjs').resumeFixtureThread(fixtureClient.executable,
-        { ...fixture, ids: [id] }, id, 'Hi, we discussed this yesterday. Could you fix the sample crash and then check the logs?');
+        { ...fixture, ids: [id] }, id, 'https://example.invalid/item?ref=' + 'q'.repeat(420) + ' Hi, we discussed this yesterday. Could you fix the sample crash and then check the logs?');
       await wait(() => awaitingReply, 'The real Codex turn must reach the loopback model');
       await wait(async () => (await fixtureClient.list([fixture.folders[0]], false, id))[0]?.savedName === '🐛 Fix the sample crash',
         'Persist a concise group chat title while the model is still answering');

@@ -80,6 +80,9 @@ jobs:
       - name: Test the exact VSIX in a disposable workspace
         shell: pwsh
         run: ./tests/run-workspace.ps1 -PackagePath ./candidate.vsix
+      - name: Verify publisher migration in a disposable profile
+        shell: pwsh
+        run: ./tests/run-workspace.ps1 -PackagePath ./candidate.vsix -MigrationOnly
       - uses: actions/upload-artifact@v4
         with:
           name: marketplace-vsix

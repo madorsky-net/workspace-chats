@@ -22,6 +22,9 @@ def migrate(database, apply=False):
         legacy = json.loads(rows[OLD])
         current = json.loads(rows.get(NEW, "{}"))
         missing = {k: legacy[k] for k in KEYS if k in legacy and k not in current}
+        # Before the publisher change, section sync defaulted to enabled.
+        if "workspaceChats.organizer.v1" in missing:
+            missing["workspaceChats.organizer.v1"].setdefault("sectionSync", True)
         if not missing:
             return "nothing to copy"
         if apply:
