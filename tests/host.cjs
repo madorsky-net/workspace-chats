@@ -116,16 +116,17 @@ exports.run = async function () {
     const tabs = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => t.input?.viewType === 'chatgpt.conversationEditor');
     // A recent Codex runtime imports our synthetic JSONL files into paginated history
     // asynchronously. Its import writes the seed name, so finish it before testing title edits.
-    const historyFile = path.join(fixture.home, 'thread_history_1.sqlite');
-    if (fs.existsSync(historyFile)) {
-      const history = new DatabaseSync(historyFile, { readOnly: true });
-      try {
-        const projected = history.prepare('SELECT 1 FROM thread_history_projection_state WHERE thread_id=?');
+    const catalog = new DatabaseSync(path.join(fixture.home, 'state_5.sqlite'), { readOnly: true });
+    try {
+      if (catalog.prepare("SELECT 1 FROM sqlite_master WHERE name='rollout_migration_state'").get()) {
+        const last = catalog.prepare('SELECT created_at, id FROM threads ORDER BY created_at DESC, id DESC LIMIT 1').get();
+        const imported = catalog.prepare(`SELECT 1 FROM rollout_migration_state WHERE migration_id='legacy_to_paginated_v1'
+          AND (last_checked_thread_created_at, last_checked_thread_id) >= (?, ?)`);
         const until = Date.now() + 90000;
-        while (!projected.get(fixture.ids[0]) && Date.now() < until) await pause(250);
-        assert.ok(projected.get(fixture.ids[0]), 'Codex imported the fixture before editing its title');
-      } finally { history.close(); }
-    }
+        while (!imported.get(last.created_at, last.id) && Date.now() < until) await pause(250);
+        assert.ok(imported.get(last.created_at, last.id), 'Codex imported all seed rollouts before title edits');
+      }
+    } finally { catalog.close(); }
     assert.equal(setting.get('autoTitleEmoji'), false);
     assert.equal(sidebar.sectionsEnabled(), false);
     await sidebar.backend().rename(fixture.ids[0], 'PAS - Review SSO configuration');
