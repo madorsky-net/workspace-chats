@@ -2,7 +2,7 @@
 
 Workspace Chats for Codex is an independent extension by madorsky.net that organizes native Codex conversations by project in a VS Code sidebar. Group work in progress, see which chats need a reply, and select a conversation to reopen the original thread in the official Codex editor. Write messages, read replies, and handle approvals there. New chats started from the sidebar are native Codex threads too. The screenshots use invented conversations and accounts.
 
-![Workspace Chats with usage at the top, the search field and an expanded Archived group](docs/screenshots/v0.20.9/top-usage.png)
+![Workspace Chats with usage at the top, the search field and an expanded Archived group](docs/screenshots/v0.20.14/top-usage.png)
 
 **Figure: The sidebar shows two chats in In progress, two ungrouped chats and one archived conversation.**
 
@@ -92,7 +92,7 @@ Workspace Chats saves the result as the Codex thread name. **Auto Title Emoji** 
 
 ![A synthetic networking conversation with its recovered title and topic emoji](docs/screenshots/v0.20.9/group-titles.png)
 
-**Figure: A grouped chat shows its opening topic and the matching workspace emoji.**
+**Figure: With Auto Title Emoji enabled, the grouped chat is saved as “🌐 Trace the lab network.”**
 
 ![A chat being dragged over a group outlined with a dashed border](docs/screenshots/v0.20.9/drag-feedback.png)
 
@@ -106,7 +106,7 @@ Hover over a chat to rename or archive it, including in search results. With the
 
 **Figure: Chat actions use the same outline icons as the three-dot toolbar menu. Pin Chat changes to Unpin Chat after selection.**
 
-![Pencil and archive box beside a chat title with the rounded Archive session tooltip visible](docs/screenshots/v0.20.9/hover-actions.png)
+![Pencil and archive box beside a chat title with the rounded Archive session tooltip visible](docs/screenshots/v0.20.14/hover-actions.png)
 
 **Figure: Hovering over or focusing the archive button shows its rounded tooltip beside the chat.**
 
@@ -152,7 +152,7 @@ Codex chooses the resulting caption. If its saved history still reports an earli
 
 Type in **Search chats** in the sidebar toolbar to find chats across groups, including collapsed ones. To focus the field from the Command Palette, run **Workspace Chats: Find Chat in This Workspace**. Select a result or press **Enter** to open the first match. When the field contains text, click **×** or press **Escape** to clear it and return to the grouped list with your filters applied. In a narrow sidebar, **Create group** moves into **…**.
 
-![Toolbar search for “view” showing two matching titles and a clear button](docs/screenshots/v0.20.9/sidebar-search.png)
+![Toolbar search for “view” showing two matching titles and a clear button](docs/screenshots/v0.20.14/sidebar-search.png)
 
 **Figure: Typing in the toolbar narrows the list and highlights the matching text in each title.**
 
@@ -208,19 +208,19 @@ Hover over a chat for turn details, or choose **… → Chat status key**.
 
 The leading marker shows chat status. A request for input takes priority over work in progress, then unread results, then open or closed state. A small outline pin marks a pinned chat. The compact number is the chat’s cumulative token count, followed by the time since its last activity. A dash means the local index has no total. Hover over a row for its exact token count and tab state, including when an unread marker is showing. Viewing a tab alone can leave its age unchanged.
 
-![Five chat titles with status markers at the left and token count and age indented underneath](docs/screenshots/v0.20.9/chat-rows-narrow.png)
+![Five chat titles with status markers at the left and token count and age indented underneath](docs/screenshots/v0.20.14/chat-rows-narrow.png)
 
 **Figure: In a narrow sidebar, the indented second line keeps each chat’s details together under its title.**
 
-![The same five chats with their details aligned along the right edge](docs/screenshots/v0.20.9/chat-rows-wide.png)
+![The same five chats with their details aligned along the right edge](docs/screenshots/v0.20.14/chat-rows-wide.png)
 
-**Figure: Widening the sidebar puts the details on the same line and aligns them to the right.**
+**Figure: At 361 pixels wide, shorter titles fit and longer titles end in an ellipsis. Token usage and age stay on the right. They move below the title at 360 pixels or less.**
 
 Each window runs its own Codex backend. A permission prompt in another backend can appear as **Running** here. Open the chat to respond. A new draft needs a session ID before its tab can be matched.
 
 ## Account usage
 
-![Expanded usage above the toolbar with two limits and a View details link](docs/screenshots/v0.20.9/top-usage.png)
+![Expanded usage above the toolbar with two limits and a View details link](docs/screenshots/v0.20.14/top-usage.png)
 
 **Figure: A small gap separates View details from the toolbar when usage is at the top.**
 
@@ -234,7 +234,7 @@ If the usage check fails, the usage section shows **Usage unavailable** and clea
 
 **View details** checks allowance and token activity about every 90 seconds while visible. The allowance shows the percentage used in the current window. The **Today since** line measures percentage points used since the first allowance check on this device that day, or since the window restarted. The timestamp identifies when measurement began.
 
-**Daily tokens** opens on **Last 7 days**, including today and dates before an allowance reset. Choose **Current weekly cycle** to see only the dates in that window. Accounts with only a five-hour window can select that cycle. The bars show whole calendar days, so the reset day can include activity from both windows.
+**Daily tokens** opens on **Last 7 days**, including today. Choose **Last 30 days** for a bar chart across allowance resets. Use the labeled horizontal lines to estimate tokens per day. Hover over a day for its exact count, or expand **Daily totals** and scroll back from today. A dot marks a reported zero. A dashed mark identifies a date without a report. **Current weekly cycle** shows only dates in the current window. Accounts with only a five-hour window can select that cycle. The bars show whole calendar days, so the reset day can include activity from both windows.
 
 The Codex app server supplies the daily totals through `account/usage/read`. **Pending** means the account report has yet to include that recent date. **No report** marks an earlier missing date. A reported zero displays as **0**. **Refresh** requests the latest report. **Lifetime tokens** and **Highest reported daily total** cover the account’s recorded Codex history across workspaces. The report supplies no subscription start date.
 
@@ -243,6 +243,10 @@ The Codex app server supplies the daily totals through `account/usage/read`. **P
 ![Usage details with daily token totals, pending reports, and a borderless close button](docs/screenshots/v0.20.9/daily-usage.png)
 
 **Figure: Last 7 days shows the latest reported token totals and identifies dates still pending.**
+
+![Monthly daily token usage with one bar per reported day and an expandable list of exact totals](docs/screenshots/v0.20.14/monthly-usage.png)
+
+**Figure: The orange label, dashed line and bar mark the highest daily token count. Tied peaks share the highlight. Expand Daily totals to read each day's value.**
 
 ![Reset confirmation naming the selected credit and its expiry](docs/screenshots/v0.20.9/reset-expiry.png)
 

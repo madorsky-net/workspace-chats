@@ -1,6 +1,6 @@
 # Workspace Chats
 
-Maintain this extension in `madorsky-net/workspace-chats`. Start each requested change on a branch from current `main`. Open a pull request, run the relevant checks, then merge the verified change into `main`.
+Maintain this extension in `madorsky-net/workspace-chats`. Start each requested change on a branch from current `main`. Open a pull request and run the relevant checks. Give the owner the PR link, all screenshots of the changed interface, and the test results before merging. Wait for the owner to explicitly approve the current revision on GitHub or in chat. If the change is revised after approval, show the update and obtain approval again before merging.
 
 Include the version, what changed, how to use it, and the test results in the PR description. Embed screenshots made with the packaged extension and disposable chats for visual changes. Keep real chat content, account details, credentials, local Codex databases and VS Code profiles out of the repository.
 

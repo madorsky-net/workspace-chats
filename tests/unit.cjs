@@ -750,7 +750,30 @@ test('usage dates follow the current cycle through today and preserve unreported
   assert.match(recent, /value="recent" selected/);
   assert.match(recent, /Tokens on 2026-12-06/);
   assert.equal(dates(chart(local(7, 1), five(local(7, 3)))).length, 2);
-  assert.match(chart(local(7, 15), weekly(local(6, 20))), /last 7 days/);
+  assert.match(chart(local(7, 15), weekly(local(6, 20))), /value="recent" selected/);
+  const month = chart(local(7, 15), undefined, undefined, 'month');
+  const detailDates = dates(month.split('<details id="monthly-totals">')[1]);
+  assert.equal(detailDates.length, 30);
+  assert.equal(detailDates[0], '2026-12-07');
+  assert.equal(detailDates.at(-1), '2026-11-08');
+  assert.equal((month.match(/<g><title>/g) || []).length, 30);
+  assert.match(month, /Dec 4: 0 tokens<\/title><circle/);
+  assert.match(month, /Dec 7: Pending<\/title><path class="missing-bar"/);
+  assert.match(month, /<span>100K<\/span><span>75K<\/span><span>50K<\/span><span>25K<\/span><span>0<\/span>/);
+  assert.equal((month.match(/class="chart-gridline"/g) || []).length, 4);
+  assert.match(month, /class="chart-gridline" d="M0 48h300"/);
+  assert.match(month, /value="month" selected/);
+  assert.equal((month.match(/class="peak-bar"/g) || []).length, 1);
+  assert.match(month, /<figcaption class="peak-label">Peak /);
+  assert.match(month, /class="peak-line" d="M0 ([\d.]+)h300"/);
+  const peakY = Number(month.match(/class="peak-line" d="M0 ([\d.]+)/)[1]);
+  assert.equal(peakY, Number(month.match(/class="peak-bar" x="[\d.]+" y="([\d.]+)"/)[1]));
+  assert.match(month, /Dec 2: 99,999 tokens \(30-day peak\)<\/title><rect class="peak-bar"/);
+  const tiedMonth = chart(local(8, 15), undefined, undefined, 'month');
+  assert.equal((tiedMonth.match(/class="peak-bar"/g) || []).length, 2);
+  assert.doesNotMatch(chart(local(1, 15), undefined, undefined, 'month'), /class="peak-(bar|line|label)"/);
+  assert.match(month, />99,999<\/span>/);
+  assert.doesNotMatch(month, /value="cycle"/);
 });
 
 test('intraday allowance starts again on account, window or local date changes', () => {

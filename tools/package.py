@@ -2,6 +2,7 @@
 import argparse
 from datetime import date
 import hashlib
+import html
 import json
 from pathlib import Path
 import re
@@ -41,7 +42,15 @@ for image in dict.fromkeys(re.findall(r"!\[[^\]]*\]\(([^)]+)\)", readme)):
     if args.channel:
         asset_type = "WorkspaceChats.Screenshots." + Path(image).stem
         image_assets.append(f'<Asset Type="{asset_type}" Path="extension/{image}" Addressable="true" />')
-        readme = readme.replace(f"]({image})", f"]({gallery}/{asset_type})")
+        url = f"{gallery}/{asset_type}"
+        width = int.from_bytes((root / image).read_bytes()[16:20], "big")
+        if width > 800:
+            # Settings captures contain small text. Link the reduced display to the full PNG.
+            readme = re.sub(r"!\[([^\]]*)\]\(" + re.escape(image) + r"\)",
+                            lambda m: f'<a href="{url}"><img src="{url}" alt="{html.escape(m[1])}" width="{width * 7 // 8}"></a>',
+                            readme)
+        else:
+            readme = readme.replace(f"]({image})", f"]({url})")
 if args.channel:
     readme = readme.replace("](CHANGELOG.md)", f"]({gallery}/Microsoft.VisualStudio.Services.Content.Changelog)")
     readme = readme.replace("](LICENSE.txt)", f"]({gallery}/Microsoft.VisualStudio.Services.Content.License)")
