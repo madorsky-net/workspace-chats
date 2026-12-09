@@ -246,7 +246,7 @@ The Codex app server supplies the daily totals through `account/usage/read`. **P
 
 ![Monthly daily token usage with one bar per reported day and an expandable list of exact totals](docs/screenshots/v0.20.14/monthly-usage.png)
 
-**Figure: The 30-day chart shows changes in daily usage. Expand Daily totals to read each day’s value.**
+**Figure: The peak label and dashed line match the bar for the busiest day. Tied peaks share the highlight. Expand Daily totals to read each day's value.**
 
 ![Reset confirmation naming the selected credit and its expiry](docs/screenshots/v0.20.9/reset-expiry.png)
 

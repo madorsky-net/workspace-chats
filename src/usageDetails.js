@@ -50,20 +50,24 @@ function monthlyChart(days, lastKey) {
   const scale = ticks.map(value => '<span>' + compactTokens.format(value) + '</span>').join('');
   const grid = ticks.map(value => '<path class="' + (value ? 'chart-gridline' : 'chart-axis') +
     '" d="M0 ' + axisY(value) + 'h300"/>').join('');
+  const peakLine = peak > 0 ? '<path class="peak-line" d="M0 ' + axisY(peak) + 'h300"/>' : '';
   const bars = days.map(({key, label, count}, i) => {
     const x = i * 10 + 1;
+    const isPeak = peak > 0 && count === peak;
     const title = label + ': ' + (count === undefined ? (lastKey && key < lastKey ? 'No report' : 'Pending') : number.format(count) + ' tokens');
     const height = count > 0 ? Math.max(1, 80 * count / ceiling) : 0;
     const mark = count === undefined ? '<path class="missing-bar" d="M' + x + ' 93h7"/>' :
       count === 0 ? '<circle cx="' + (x + 3.5) + '" cy="87" r="1.5"/>' :
-      '<rect x="' + x + '" y="' + (88 - height) + '" width="7" height="' + height + '" rx="1"/>';
-    return '<g><title>' + title + '</title>' + mark + '<rect x="' + (x - 1) + '" width="10" height="96" fill="transparent"/></g>';
+      '<rect' + (isPeak ? ' class="peak-bar"' : '') + ' x="' + x + '" y="' + (88 - height) + '" width="7" height="' + height + '" rx="1"/>';
+    return '<g><title>' + title + (isPeak ? ' (30-day peak)' : '') + '</title>' + mark +
+      '<rect x="' + (x - 1) + '" width="10" height="96" fill="transparent"/></g>';
   }).join('');
   const labels = [days[0], days[14], days.at(-1)].map(day => '<time datetime="' + day.key + '">' + day.label.split(', ')[1] + '</time>').join('');
-  const caption = days.some(d => d.count !== undefined) ? '<figcaption>Peak ' + compactTokens.format(peak) + '</figcaption>' : '';
+  const caption = days.some(d => d.count !== undefined) ? '<figcaption' + (peak > 0 ? ' class="peak-label"' : '') +
+    '>Peak ' + compactTokens.format(peak) + '</figcaption>' : '';
   return '<figure class="monthly-chart">' + caption + '<div class="monthly-plot"><div class="chart-scale" aria-hidden="true">' + scale +
     '</div><svg viewBox="0 0 300 96" preserveAspectRatio="none" role="img" aria-label="Daily tokens over the last 30 days. Exact values in Daily totals below.">' +
-    grid + bars + '</svg><div class="chart-dates">' + labels + '</div></div>' +
+    grid + peakLine + bars + '</svg><div class="chart-dates">' + labels + '</div></div>' +
     (days.some(d => d.count === undefined) ? '<small>Dashed mark = no reported total</small>' : '') + '</figure>';
 }
 

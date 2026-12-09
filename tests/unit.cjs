@@ -763,6 +763,15 @@ test('usage dates follow the current cycle through today and preserve unreported
   assert.equal((month.match(/class="chart-gridline"/g) || []).length, 4);
   assert.match(month, /class="chart-gridline" d="M0 48h300"/);
   assert.match(month, /value="month" selected/);
+  assert.equal((month.match(/class="peak-bar"/g) || []).length, 1);
+  assert.match(month, /<figcaption class="peak-label">Peak /);
+  assert.match(month, /class="peak-line" d="M0 ([\d.]+)h300"/);
+  const peakY = Number(month.match(/class="peak-line" d="M0 ([\d.]+)/)[1]);
+  assert.equal(peakY, Number(month.match(/class="peak-bar" x="[\d.]+" y="([\d.]+)"/)[1]));
+  assert.match(month, /Dec 2: 99,999 tokens \(30-day peak\)<\/title><rect class="peak-bar"/);
+  const tiedMonth = chart(local(8, 15), undefined, undefined, 'month');
+  assert.equal((tiedMonth.match(/class="peak-bar"/g) || []).length, 2);
+  assert.doesNotMatch(chart(local(1, 15), undefined, undefined, 'month'), /class="peak-(bar|line|label)"/);
   assert.match(month, />99,999<\/span>/);
   assert.doesNotMatch(month, /value="cycle"/);
 });
