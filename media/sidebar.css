@@ -89,7 +89,7 @@ input.sidebar-checkbox:focus, #browse [role=checkbox]:focus { outline: none }
 .chat-lock { display: inline-flex; flex: none; color: var(--vscode-descriptionForeground) }
 .chat-lock svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round }
 [data-kind=chat] .meta { flex-shrink: 0; max-width: 65% }
-@media (min-width: 421px) {
+@media (width > 360px) {
   [data-kind=chat] .meta { margin-inline-start: auto; text-align: end }
   [data-kind=chat]:has([data-action=refreshTabTitle]) .meta { flex-shrink: 1; max-width: 45% }
 }
@@ -110,7 +110,7 @@ input.sidebar-checkbox:focus, #browse [role=checkbox]:focus { outline: none }
 .chat-title-input { box-sizing: border-box; width: 100%; height: 21px; padding: 0 4px; font: inherit;
   color: var(--vscode-input-foreground); background: var(--vscode-input-background);
   border: 1px solid var(--vscode-focusBorder); border-radius: 2px; outline: none }
-@media (min-width: 421px) { .renaming .meta { display: none } }
+@media (width > 360px) { .renaming .meta { display: none } }
 .row-actions button { display: grid; place-items: center; width: 23px; height: 21px; padding: 0; border: 0; border-radius: 3px;
   background: transparent; color: inherit; cursor: pointer }
 .row-actions button:is(:hover,:focus-visible) { background: var(--vscode-toolbar-hoverBackground) }
@@ -121,7 +121,7 @@ input.sidebar-checkbox:focus, #browse [role=checkbox]:focus { outline: none }
   color: var(--vscode-editorHoverWidget-foreground); background: var(--vscode-editorHoverWidget-background);
   border: 1px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-editorHoverWidget-border, var(--vscode-widget-border, transparent)) 76%, currentColor));
   box-shadow: 0 2px 6px var(--vscode-widget-shadow) }
-@media (max-width: 420px) {
+@media (max-width: 360px) {
   [role=treeitem][data-kind=chat] { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 2px 6px; height: auto; min-height: 40px; padding-block: 2px; align-content: center }
   [role=treeitem][data-kind=chat]:has([data-action=refreshTabTitle]):not(.renaming) { grid-template-columns: 16px minmax(0, 1fr) auto }
   [data-kind=chat]:has([data-action=refreshTabTitle]) .meta { grid-column: 2 / -1 }
@@ -178,6 +178,19 @@ summary { cursor: pointer; height: 22px; line-height: 22px; font-weight: 600; us
 .usage-window { padding-top: 8px }
 #usage-report aside { border-left: 2px solid var(--vscode-focusBorder); padding-left: 8px; margin: 12px 0; line-height: 1.4 }
 .activity-days { display: grid; grid-template-columns: max-content minmax(12px, 1fr) max-content; gap: 0 8px }
+.monthly-chart { margin: 8px 0; font-variant-numeric: tabular-nums }
+.monthly-chart figcaption, .chart-dates, .monthly-chart small { font-size: .92em; color: var(--vscode-descriptionForeground) }
+.monthly-plot { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 6px }
+.chart-scale { display: flex; flex-direction: column; justify-content: space-between; text-align: right; line-height: 16px; font-size: .85em; color: var(--vscode-descriptionForeground) }
+.chart-scale > :only-child { margin-top: auto }
+.monthly-chart svg { display: block; width: 100%; height: 96px; fill: var(--vscode-charts-blue, currentColor) }
+.chart-axis, .chart-gridline, .missing-bar { fill: none; stroke: var(--vscode-descriptionForeground); vector-effect: non-scaling-stroke }
+.chart-axis { opacity: .45 }
+.chart-gridline { opacity: .4; stroke-dasharray: 4 4 }
+.missing-bar { stroke-dasharray: 2 1 }
+.chart-dates { grid-column: 2; display: flex; justify-content: space-between }
+#monthly-totals { margin-block: 8px }
+#monthly-totals .activity-days { max-height: min(12rem, 35vh); overflow-y: auto; padding-inline-end: 4px }
 .activity-day { grid-column: 1/-1; display: grid; grid-template-columns: subgrid; align-items: center; min-height: 21px }
 .activity-day .empty-day { min-width: 0 }
 .activity-range { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 4px 0 8px }

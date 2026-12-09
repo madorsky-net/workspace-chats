@@ -686,7 +686,18 @@ window.addEventListener('message', ({ data }) => {
   if (data.type === 'details') {
     if (!data.open) { if (dialog.open) dialog.close(); return; }
     const periodFocused = document.activeElement?.id === 'usage-period';
+    const totals = dialog.querySelector('#monthly-totals');
+    const list = totals?.querySelector('.activity-days');
+    const totalsOpen = totals?.open;
+    const scroll = list?.scrollTop || 0;
+    const focused = totals?.contains(document.activeElement) ? (list === document.activeElement ? '.activity-days' : 'summary') : null;
     document.getElementById('usage-report').innerHTML = data.html;
+    const nextTotals = dialog.querySelector('#monthly-totals');
+    if (nextTotals && totals) {
+      nextTotals.open = totalsOpen;
+      nextTotals.querySelector('.activity-days').scrollTop = scroll;
+      if (focused) nextTotals.querySelector(focused).focus({ preventScroll: true });
+    }
     if (periodFocused) document.getElementById('usage-period')?.focus({ preventScroll: true });
     document.getElementById('refresh-usage').disabled = data.busy;
     if (!dialog.open) dialog.showModal();

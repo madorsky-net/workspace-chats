@@ -204,7 +204,7 @@ class SidebarView {
 
   async handleAction(message) {
     if (message.type === 'saveFirstUse') return this.model.saveFirstUse(message.emoji, message.sections);
-    if (message.type === 'usagePeriod' && ['recent', 'cycle'].includes(message.period)) {
+    if (message.type === 'usagePeriod' && ['recent', 'month', 'cycle'].includes(message.period)) {
       this.usagePeriod = message.period;
       return this.renderDetails();
     }

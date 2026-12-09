@@ -4,6 +4,10 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Choose **Last 30 days** in Usage details to compare daily token counts in a bar chart with labeled gridlines across allowance resets. Expand **Daily totals** to scroll through exact counts, starting with today. PR #78.
+
+- Chat token usage and age stay beside the title until the sidebar is 360 pixels wide. The Marketplace overview shows the more compact sidebar layout. Development build 0.20.14, PR #78.
+
 ## 0.20.59 — Stable — 2026-12-09
 
 - Install Workspace Chats for Codex on desktop VS Code 1.140.0 and later. Windows x64 release checks cover the minimum and all stable patches in editor release lines updated in the last two calendar months. Development build 0.20.13, PR #76.
