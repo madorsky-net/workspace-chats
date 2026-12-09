@@ -102,14 +102,18 @@ jobs:
           $zip = "$editor.zip"
           Invoke-WebRequest "https://update.code.visualstudio.com/$env:EDITOR_VERSION/win32-x64-archive/stable" -OutFile $zip
           Expand-Archive -LiteralPath $zip -DestinationPath $editor
-          $bin = Join-Path $editor 'bin'
-          $bin >> $env:GITHUB_PATH
-          $actual = (Get-Content "$editor/resources/app/package.json" -Raw | ConvertFrom-Json).version
+          $cli = @(Get-ChildItem -LiteralPath $editor -Filter code.cmd -File -Recurse |
+            Where-Object { Test-Path (Join-Path $_.Directory.Parent.FullName 'Code.exe') })
+          if ($cli.Count -ne 1) { throw "Expected one desktop VS Code CLI, found $($cli.Count)." }
+          $cli = $cli[0]
+          $cli.DirectoryName >> $env:GITHUB_PATH
+          $actual = (& $cli.FullName --version | Select-Object -First 1).Trim()
+          if ($LASTEXITCODE -or $actual -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid VS Code version: $actual" }
           if ($env:EDITOR_VERSION -ne 'latest' -and $actual -ne $env:EDITOR_VERSION) {
             throw "Expected VS Code $env:EDITOR_VERSION, downloaded $actual."
           }
           "WORKSPACE_CHATS_EXPECTED_VSCODE=$actual" >> $env:GITHUB_ENV
-          & "$bin/code.cmd" --install-extension openai.chatgpt
+          & $cli.FullName --install-extension openai.chatgpt
           if ($LASTEXITCODE) { throw 'Could not install the official extension.' }
       - name: Test the exact VSIX in a disposable workspace
         shell: pwsh
