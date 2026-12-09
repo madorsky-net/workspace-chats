@@ -23,7 +23,7 @@ The root [changelog](../CHANGELOG.md) keeps one history across both channels. Pa
 
 For the first release, include the [legacy organizer migration](../README.md#local-builds-and-existing-installations) in the notes. Select a commit that already contains the new publisher ID, channel-aware packaging and package-path test runner.
 
-The Windows build job runs the unit and lock tests, installs the exact VSIX, and starts the packaged integration suite in a disposable VS Code profile. The publishing job downloads that artifact and exchanges its GitHub identity for a short-lived Marketplace credential. Stable releases record the source SHA in a Git tag. The Actions artifact is available for preview inspection and installation.
+The build job produces one VSIX. Each Windows x64 compatibility job downloads that artifact and runs the unit, writer-lock, packaged integration and publisher-migration checks against its selected VS Code version. Publication requires all versions to pass. The publishing job downloads the same artifact and exchanges its GitHub identity for a short-lived Marketplace credential. Stable releases record the source SHA in a Git tag. The Actions artifact is available for preview inspection and installation.
 
 For an assisted release, use `$release-workspace-chats summarize changes since the last stable release` or `$release-workspace-chats publish stable through PR #123`. For local development, keep using branches and PRs and run `tests/run-workspace.ps1`. Marketplace publishing is independent of installing a local candidate.
 
