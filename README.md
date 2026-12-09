@@ -328,7 +328,11 @@ Use the extension’s Marketplace **Q & A** tab for support. Report bugs with yo
 
 Branch from `main`. When fixing a bug, add a check that reproduces it through the same action a user takes. Describe the change and the checks you ran in the pull request. For a visible change, include a screenshot of the packaged extension with a disposable workspace. Give the image descriptive alt text and a bold **Figure:** caption. The repository’s AGENTS.md describes the screenshot workflow.
 
-To try an open PR before merging, ask Codex to `Use $preview-workspace-chats-pr for PR #<number>`. The [Windows preview skill](https://github.com/madorsky-net/workspace-chats/tree/main/.agents/skills/preview-workspace-chats-pr) opens the packaged build in an isolated VS Code window with sample chats.
+To try an open PR before merging, ask Codex to `Use $preview-workspace-chats-pr for PR #<number>`. The [Windows preview skill](https://github.com/madorsky-net/workspace-chats/tree/main/.agents/skills/preview-workspace-chats-pr) opens the packaged build in an isolated VS Code window with sample chats. New previews show Explorer on the left and Workspace Chats on the right, with the center editor available for chats.
+
+![Disposable PR preview with Explorer on the left and sample chats on the right](docs/screenshots/v0.20.16/preview-layout.png)
+
+**Figure: The preview opens Workspace Chats in the Secondary Side Bar so you can keep the project and chat list visible while testing.**
 
 ### Running the tests
 
