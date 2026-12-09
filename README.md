@@ -208,13 +208,23 @@ Hover over a chat for turn details, or choose **… → Chat status key**.
 
 The leading marker shows chat status. A request for input takes priority over work in progress, then unread results, then open or closed state. A small outline pin marks a pinned chat. The compact number is the chat’s cumulative token count, followed by the time since its last activity. A dash means the local index has no total. Hover over a row for its exact token count and tab state, including when an unread marker is showing. Viewing a tab alone can leave its age unchanged.
 
-![Five chat titles with status markers at the left and token count and age indented underneath](docs/screenshots/v0.20.14/chat-rows-narrow.png)
+Choose **… → Settings** and search for **Chat Row Wrap Width** (`codexChats.chatRowWrapWidth`). The default is **350 CSS pixels**. At or below that width, the token count and age move underneath the title. Lower the value to keep compact rows in a narrower sidebar, raise it to wrap earlier, or set it to **0** to keep one line at every width. Changes take effect immediately.
 
-**Figure: In a narrow sidebar, the indented second line keeps each chat’s details together under its title.**
+![Chat titles with token usage and age beneath them at the default cutoff](docs/screenshots/v0.20.15/wrap-default-350.png)
 
-![The same five chats with their details aligned along the right edge](docs/screenshots/v0.20.14/chat-rows-wide.png)
+**Figure: At the default cutoff of 350 pixels, the details sit beneath each title.**
 
-**Figure: At 361 pixels wide, shorter titles fit and longer titles end in an ellipsis. Token usage and age stay on the right. They move below the title at 360 pixels or less.**
+![Short and long titles in a 351-pixel sidebar with right-aligned usage and age](docs/screenshots/v0.20.15/wrap-default-351.png)
+
+**Figure: One pixel wider, at 351 pixels, titles and details share a line.**
+
+![Single-line chat rows at 340 pixels with the cutoff set to 300](docs/screenshots/v0.20.15/wrap-300-at-340.png)
+
+**Figure: A 300-pixel cutoff keeps these chats on one line in a 340-pixel sidebar.**
+
+![Two-line chat rows at the same 340-pixel width with the cutoff set to 420](docs/screenshots/v0.20.15/wrap-420-at-340.png)
+
+**Figure: Raising the cutoff to 420 pixels wraps the same chats without resizing the sidebar.**
 
 Each window runs its own Codex backend. A permission prompt in another backend can appear as **Running** here. Open the chat to respond. A new draft needs a session ID before its tab can be matched.
 

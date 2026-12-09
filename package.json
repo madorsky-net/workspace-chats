@@ -2,7 +2,7 @@
   "name": "workspace-chats",
   "displayName": "Workspace Chats for Codex",
   "description": "Organize native Codex chats by project in VS Code. Group conversations, see which need a reply, and reopen the original thread in the official Codex editor.",
-  "version": "0.20.14",
+  "version": "0.20.15",
   "icon": "media/ink-cyan.png",
   "license": "MIT",
   "publisher": "madorsky-net",
@@ -63,6 +63,14 @@
           "scope": "resource",
           "default": "🔒️ Security, authentication, permissions and secrets\n🚀 Delivery pipelines, releases and deployments\n🧱 Infrastructure, networking, environments and config\n🔊 Observability, logging and monitoring\n🧑‍💻 Developer tooling, editors and extensions\n💬 Wording and customer-facing renames\n📝 Documentation and guides\n📈 Planning, progress and sprints\n🐛 Bugs and regressions\n🏗️ Architecture, refactoring and discovery\n✨ Features, UI and UX\n🏗️ Otherwise",
           "markdownDescription": "Write one emoji and its topics per line. Example: `🧪 Tests, QA and coverage`. Topics match words in the title and opening preview. Earlier lines win ties. An optional line such as `🏗️ Otherwise` sets the fallback. Applies to saved Codex thread names when **Auto Title Emoji** is on."
+        },
+        "codexChats.chatRowWrapWidth": {
+          "type": "number",
+          "minimum": 0,
+          "multipleOf": 1,
+          "default": 350,
+          "scope": "window",
+          "description": "Move token usage and age below the chat title at this sidebar width or narrower, in CSS pixels. Set to 0 to keep them on one line."
         },
         "codexChats.usagePosition": {
           "type": "string",

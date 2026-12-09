@@ -336,8 +336,14 @@ class SidebarView {
   }
 
   renderStartup() {
+    this.renderRowLayout();
     this.renderFirstUse();
     this.publish('startup', '', { phase: this.model.startupPhase, message: this.model.startupMessage });
+  }
+
+  renderRowLayout() {
+    const width = vscode.workspace.getConfiguration('codexChats').get('chatRowWrapWidth');
+    this.publish('rowLayout', '', { width: Number.isSafeInteger(width) && width >= 0 ? width : 350 });
   }
 
   renderChats() {
