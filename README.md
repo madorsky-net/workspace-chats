@@ -260,7 +260,7 @@ The Codex app server supplies the daily totals through `account/usage/read`. **P
 
 ![Monthly usage chart with a rounded peak tooltip and compact daily totals](docs/screenshots/v0.20.16/monthly-usage.png)
 
-**Figure: Hover over a bar to see its date and token count. The orange bars and dashed line mark the peak, including ties. Expand Daily totals to read the same compact counts by date.**
+**Figure: Hover over a bar to see its date and token count. The orange bars and dashed line mark the peak, including ties. Expand Daily totals to read the counts from oldest to newest, just like the 7-day list.**
 
 ![Reset confirmation naming the selected credit and its expiry](docs/screenshots/v0.20.9/reset-expiry.png)
 

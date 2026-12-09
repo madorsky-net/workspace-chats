@@ -753,9 +753,12 @@ test('usage dates follow the current cycle through today and preserve unreported
   assert.match(chart(local(7, 15), weekly(local(6, 20))), /value="recent" selected/);
   const month = chart(local(7, 15), undefined, undefined, 'month');
   const detailDates = dates(month.split('<details id="monthly-totals">')[1]);
-  assert.equal(detailDates.length, 30);
-  assert.equal(detailDates[0], '2026-12-07');
-  assert.equal(detailDates.at(-1), '2026-11-08');
+  const expectedDates = Array.from({ length: 30 }, (_, i) =>
+    new Date(Date.UTC(2026, 10, 8 + i)).toISOString().slice(0, 10));
+  assert.deepEqual(detailDates, expectedDates);
+  const recentDates = dates(chart(local(7, 15), undefined, undefined, 'recent'));
+  assert.deepEqual(recentDates, expectedDates.slice(-7));
+  assert.match(month, /aria-label="Daily totals, oldest first"/);
   assert.equal((month.match(/<g data-tooltip="/g) || []).length, 30);
   assert.match(month, /Dec 4: 0 tokens"><circle/);
   assert.match(month, /Dec 7: Pending"><path class="missing-bar"/);

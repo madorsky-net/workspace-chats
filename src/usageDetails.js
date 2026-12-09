@@ -106,14 +106,14 @@ function activityHtml(activity, rows, now, period) {
     (cycle ? '<option value="cycle"' + (period === 'cycle' ? ' selected' : '') + '>Current ' + cycle + '</option>' : '') +
     '</select></label>';
   const monthly = period === 'month';
-  const dailyRows = (monthly ? days.slice().reverse() : days).map(({ key, label, count }) =>
+  const dailyRows = days.map(({ key, label, count }) =>
     '<div class="activity-day"><time datetime="' + key + '">' + esc(label) + (key === days.at(-1).key ? ' · today' : '') + '</time>' +
     (count === undefined ? '<span class="empty-day" aria-hidden="true"></span><span>' + (lastKey && key < lastKey ? 'No report' : 'Pending') + '</span>' :
       '<progress max="' + max + '" value="' + count + '" aria-label="Tokens on ' + key + '" aria-valuetext="' + compactTokens.format(count) +
       ' tokens"></progress><span aria-description="' + compactTokens.format(count) + ' tokens">' + compactTokens.format(count) + '</span>') +
     '</div>').join('');
   const chart = Array.isArray(buckets) ? range + (monthly ? monthlyChart(days, lastKey) +
-    '<details id="monthly-totals"><summary>Daily totals</summary><div class="activity-days" tabindex="0" role="region" aria-label="Daily totals, newest first">' +
+    '<details id="monthly-totals"><summary>Daily totals</summary><div class="activity-days" tabindex="0" role="region" aria-label="Daily totals, oldest first">' +
     dailyRows + '</div></details>' : '<div class="activity-days">' + dailyRows + '</div>') + '<p>' + freshness + (days.some(d => d.count === undefined) ?
       ' Codex has not supplied totals for the missing dates. Refresh checks the account report again.' : '') + '</p>' :
     '<p>Daily token totals are unavailable for this account.</p>';
