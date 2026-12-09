@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+## 0.20.48 — Stable — 2026-12-09
+
 - First stable release of **Workspace Chats for Codex**. Group and pin native Codex conversations by project, search chat history, follow activity and usage, and reopen the original conversations in the official editor.
 - Install on desktop VS Code 1.149 or later with the official Codex extension. Marketplace preview users can choose **Switch to Release Version**. Users of the former local publisher can [transfer saved groups and pins](https://github.com/madorsky-net/workspace-chats#local-builds-and-existing-installations).
 
