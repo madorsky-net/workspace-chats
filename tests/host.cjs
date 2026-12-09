@@ -17,6 +17,9 @@ exports.run = async function () {
     throw new Error(label);
   };
   try {
+    if (process.env.WORKSPACE_CHATS_EXPECTED_VSCODE) {
+      assert.equal(vscode.version, process.env.WORKSPACE_CHATS_EXPECTED_VSCODE, 'Running the selected VS Code host');
+    }
     const official = vscode.extensions.getExtension('openai.chatgpt');
     const candidate = vscode.extensions.getExtension('madorsky-net.workspace-chats');
     assert.ok(official && candidate, 'Both packaged extensions are registered');

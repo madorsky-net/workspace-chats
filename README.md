@@ -10,11 +10,11 @@ Workspace Chats for Codex is an independent extension by madorsky.net that organ
 
 [Source code](https://github.com/madorsky-net/workspace-chats) · [Report an issue](https://github.com/madorsky-net/workspace-chats/issues)
 
-1. Use desktop VS Code 1.149 or later with the official OpenAI Codex extension (`openai.chatgpt`) installed, enabled and signed in.
+1. Use desktop VS Code 1.143.1 or later with the official OpenAI Codex extension (`openai.chatgpt`) installed, enabled and signed in.
 2. In **Extensions**, search for **Workspace Chats for Codex** and select **Install** on the listing by **madorsky.net**. You can also find it with `@id:madorsky-net.workspace-chats`. Preview users can choose **Switch to Pre-Release Version** on the same listing.
 3. Open a trusted local folder and select **Workspace Chats** (the hub with three chat bubbles) in the Activity Bar. Click **+** to start a new chat in its own editor tab, or select a saved chat to open it. Selecting the same chat again focuses its existing tab.
 
-The list uses each thread’s recorded starting folder. Multi-root workspaces include each open root. A nested project opened separately, a neighboring project and a separate Git worktree each have their own history. The sidebar needs a local workspace and a local Codex runtime. The packaged extension has been tested on Windows with VS Code 1.149 and OpenAI Codex 26.1201.41126. macOS and Linux are unverified. Remote, WSL and untrusted workspaces are unsupported.
+The list uses each thread’s recorded starting folder. Multi-root workspaces include each open root. A nested project opened separately, a neighboring project and a separate Git worktree each have their own history. The sidebar needs a local workspace and a local Codex runtime. Release checks install the same VSIX on Windows x64 with VS Code 1.143.1, 1.146.0, 1.149.0 and the latest stable editor. Each runs the packaged integration and publisher-migration tests with the official Codex extension. macOS and Linux are unverified. Remote, WSL and untrusted workspaces are unsupported.
 
 On first use, choose whether to add topic emojis to saved Codex titles and sync sidebar groups to native Codex sections. Both options start off in a fresh profile. Select **Save choices** to keep either, both, or neither. Change your defaults later under **… → Settings**. A workspace can override section sync under **… → Codex sections**.
 
