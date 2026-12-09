@@ -54,19 +54,19 @@ function monthlyChart(days, lastKey) {
   const bars = days.map(({key, label, count}, i) => {
     const x = i * 10 + 1;
     const isPeak = peak > 0 && count === peak;
-    const title = label + ': ' + (count === undefined ? (lastKey && key < lastKey ? 'No report' : 'Pending') : number.format(count) + ' tokens');
+    const title = label + ': ' + (count === undefined ? (lastKey && key < lastKey ? 'No report' : 'Pending') : compactTokens.format(count) + ' tokens');
     const height = count > 0 ? Math.max(1, 80 * count / ceiling) : 0;
     const mark = count === undefined ? '<path class="missing-bar" d="M' + x + ' 93h7"/>' :
       count === 0 ? '<circle cx="' + (x + 3.5) + '" cy="87" r="1.5"/>' :
       '<rect' + (isPeak ? ' class="peak-bar"' : '') + ' x="' + x + '" y="' + (88 - height) + '" width="7" height="' + height + '" rx="1"/>';
-    return '<g><title>' + title + (isPeak ? ' (30-day peak)' : '') + '</title>' + mark +
+    return '<g data-tooltip="' + esc(title + (isPeak ? ' (30-day peak)' : '')) + '">' + mark +
       '<rect x="' + (x - 1) + '" width="10" height="96" fill="transparent"/></g>';
   }).join('');
   const labels = [days[0], days[14], days.at(-1)].map(day => '<time datetime="' + day.key + '">' + day.label.split(', ')[1] + '</time>').join('');
   const caption = days.some(d => d.count !== undefined) ? '<figcaption' + (peak > 0 ? ' class="peak-label"' : '') +
     '>Peak ' + compactTokens.format(peak) + '</figcaption>' : '';
   return '<figure class="monthly-chart">' + caption + '<div class="monthly-plot"><div class="chart-scale" aria-hidden="true">' + scale +
-    '</div><svg viewBox="0 0 300 96" preserveAspectRatio="none" role="img" aria-label="Daily tokens over the last 30 days. Exact values in Daily totals below.">' +
+    '</div><svg viewBox="0 0 300 96" preserveAspectRatio="none" role="img" aria-label="Daily tokens over the last 30 days. Daily totals are listed below.">' +
     grid + peakLine + bars + '</svg><div class="chart-dates">' + labels + '</div></div>' +
     (days.some(d => d.count === undefined) ? '<small>Dashed mark = no reported total</small>' : '') + '</figure>';
 }
@@ -106,19 +106,19 @@ function activityHtml(activity, rows, now, period) {
     (cycle ? '<option value="cycle"' + (period === 'cycle' ? ' selected' : '') + '>Current ' + cycle + '</option>' : '') +
     '</select></label>';
   const monthly = period === 'month';
-  const dailyRows = (monthly ? days.slice().reverse() : days).map(({ key, label, count }) =>
+  const dailyRows = days.map(({ key, label, count }) =>
     '<div class="activity-day"><time datetime="' + key + '">' + esc(label) + (key === days.at(-1).key ? ' · today' : '') + '</time>' +
     (count === undefined ? '<span class="empty-day" aria-hidden="true"></span><span>' + (lastKey && key < lastKey ? 'No report' : 'Pending') + '</span>' :
-      '<progress max="' + max + '" value="' + count + '" aria-label="Tokens on ' + key + '" aria-valuetext="' + number.format(count) +
-      ' tokens"></progress><span aria-description="' + number.format(count) + ' tokens">' + (monthly ? number : compactTokens).format(count) + '</span>') +
+      '<progress max="' + max + '" value="' + count + '" aria-label="Tokens on ' + key + '" aria-valuetext="' + compactTokens.format(count) +
+      ' tokens"></progress><span aria-description="' + compactTokens.format(count) + ' tokens">' + compactTokens.format(count) + '</span>') +
     '</div>').join('');
   const chart = Array.isArray(buckets) ? range + (monthly ? monthlyChart(days, lastKey) +
-    '<details id="monthly-totals"><summary>Daily totals</summary><div class="activity-days" tabindex="0" role="region" aria-label="Daily totals, newest first">' +
+    '<details id="monthly-totals"><summary>Daily totals</summary><div class="activity-days" tabindex="0" role="region" aria-label="Daily totals, oldest first">' +
     dailyRows + '</div></details>' : '<div class="activity-days">' + dailyRows + '</div>') + '<p>' + freshness + (days.some(d => d.count === undefined) ?
       ' Codex has not supplied totals for the missing dates. Refresh checks the account report again.' : '') + '</p>' :
     '<p>Daily token totals are unavailable for this account.</p>';
   return chart +
-    facts.map(([n, label]) => '<div class="usage-fact"><span>' + label + '</span><b aria-description="' + number.format(n) + ' tokens">' + compactTokens.format(n) + '</b></div>').join('') +
+    facts.map(([n, label]) => '<div class="usage-fact"><span>' + label + '</span><b aria-description="' + compactTokens.format(n) + ' tokens">' + compactTokens.format(n) + '</b></div>').join('') +
     (facts.length ? '<p>Both figures cover the account’s recorded Codex history. Codex supplies no subscription start date with these totals.</p>' : '');
 }
 

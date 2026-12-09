@@ -285,8 +285,8 @@ exports.run = async function () {
     assert.equal(openItem.iconPath, sidebar.icons.open);
     assert.equal(openItem.description.split(' · ')[0], '10.5K');
     assert.match(openItem.accessibilityInformation.label, /Open in this window/);
-    assert.ok(openItem.tooltip.includes((10532).toLocaleString() + ' total tokens'));
-    assert.ok(openItem.accessibilityInformation.label.includes((10532).toLocaleString() + ' total tokens'));
+    assert.ok(openItem.tooltip.includes('10.5K total tokens'));
+    assert.ok(openItem.accessibilityInformation.label.includes('10.5K total tokens'));
     pass('Idle rows show a compact count or dash and expose tab state and token units on hover and to screen readers');
     pass('Closing one actual Codex tab removed its idle dot, keeping the other open tab’s gray dot');
     let releaseWriter, tabListener;

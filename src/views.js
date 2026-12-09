@@ -84,7 +84,7 @@ class ChatTree {
     const age = minutes < 1 ? 'now' : minutes < 60 ? minutes + 'm' : minutes < 1440 ? Math.floor(minutes / 60) + 'h' : Math.floor(minutes / 1440) + 'd';
     const attention = status.mark !== 'open' && status.mark !== 'closed';
     const tokenLabel = row.tokens == null ? '—' : compactTokens.format(row.tokens);
-    const tokenDetail = row.tokens == null ? 'No token total recorded' : row.tokens.toLocaleString() + ' total tokens used by this chat';
+    const tokenDetail = row.tokens == null ? 'No token total recorded' : tokenLabel + ' total tokens used by this chat';
     item.description = [tokenLabel, row.updated && age].filter(Boolean).join(' · ');
     const summary = [pinned && 'Pinned', attention && status.label, status.location].filter(Boolean).join(' · ');
     item.tooltip = [row.title, summary, tokenDetail, status.detail, row.cwd, row.updated ? 'Last activity: ' + new Date(row.updated * 1000).toLocaleString() : ''].filter(Boolean).join('\n');

@@ -1,3 +1,4 @@
+:root { --sidebar-control-radius: 8px }
 * { box-sizing: border-box }
 html, body { height: 100%; overflow: hidden }
 body { margin: 0; padding: 0; display: flex; flex-direction: column;
@@ -116,7 +117,7 @@ input.sidebar-checkbox:focus, #browse [role=checkbox]:focus { outline: none }
 .row-actions button:is(:hover,:focus-visible) { background: var(--vscode-toolbar-hoverBackground) }
 .row-actions button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px }
 .row-actions svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round }
-#action-tip { position: fixed; z-index: 11; pointer-events: none; border-radius: 8px; padding: 5px 9px;
+#action-tip { position: fixed; z-index: 11; pointer-events: none; border-radius: var(--sidebar-control-radius); padding: 5px 9px;
   width: max-content; max-width: min(420px, calc(100vw - 6px)); max-height: calc(100vh - 6px); overflow: hidden; white-space: pre-line; overflow-wrap: anywhere;
   color: var(--vscode-editorHoverWidget-foreground); background: var(--vscode-editorHoverWidget-background);
   border: 1px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-editorHoverWidget-border, var(--vscode-widget-border, transparent)) 76%, currentColor));
@@ -155,7 +156,18 @@ summary { cursor: pointer; height: 22px; line-height: 22px; font-weight: 600; us
 #model-list legend { padding: 0 0 4px; font-weight: 600 }
 #model-checks { max-height: 30vh; overflow-y: auto }
 #model-checks label { display: flex; gap: 8px; align-items: center; padding: 3px 0; cursor: pointer }
-#model-form select { width: 100%; padding: 4px; font: inherit; background: var(--vscode-dropdown-background); color: var(--vscode-dropdown-foreground); border: 1px solid var(--vscode-dropdown-border, var(--vscode-widget-border)) }
+select { font: inherit; padding: 2px 7px; border-radius: var(--sidebar-control-radius);
+  color: var(--vscode-dropdown-foreground); background: var(--vscode-dropdown-background);
+  border: 1px solid var(--vscode-dropdown-border, var(--vscode-widget-border)) }
+#model-form select { width: 100%; padding-block: 4px }
+@supports (appearance: base-select) and selector(::picker(select)) {
+  select, ::picker(select) { appearance: base-select }
+  ::picker(select) { border-radius: var(--sidebar-control-radius); padding: 3px;
+    color: var(--vscode-dropdown-foreground); background: var(--vscode-dropdown-listBackground, var(--vscode-dropdown-background));
+    border: 1px solid var(--vscode-contrastBorder, var(--vscode-dropdown-border, var(--vscode-widget-border))) }
+  option { padding: 3px 7px; border-radius: 5px }
+  option:is(:hover, :focus-visible) { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground) }
+}
 #model-message { margin: 0; color: var(--vscode-descriptionForeground) }
 .model-actions { display: flex; justify-content: flex-end; gap: 6px }
 .model-actions button { padding: 4px 9px; font: inherit; cursor: pointer; border: 0; border-radius: 3px; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground) }
@@ -198,7 +210,6 @@ summary { cursor: pointer; height: 22px; line-height: 22px; font-weight: 600; us
 .activity-day { grid-column: 1/-1; display: grid; grid-template-columns: subgrid; align-items: center; min-height: 21px }
 .activity-day .empty-day { min-width: 0 }
 .activity-range { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 4px 0 8px }
-.activity-range select { font: inherit; color: var(--vscode-dropdown-foreground); background: var(--vscode-dropdown-background); border: 1px solid var(--vscode-dropdown-border, var(--vscode-widget-border)); border-radius: 3px }
 .activity-day span { min-width: 5ch; text-align: right }
 .usage-fact { margin: 4px 0 }
 #usage-report .checked { margin-top: 12px; font-size: .92em }
