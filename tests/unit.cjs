@@ -717,7 +717,7 @@ test('usage details show remaining allowance, daily activity, pacing, and eligib
   const lifetime = 2468100000;
   const account = detailsHtml({ activity: { summary: { lifetimeTokens: lifetime } }, checked: now }, now);
   assert.ok(account.includes('<span>Lifetime tokens</span>'));
-  assert.ok(account.includes('aria-description="' + lifetime.toLocaleString() + ' tokens">2.5B</b>'));
+  assert.ok(account.includes('aria-description="2.5B tokens">2.5B</b>'));
   assert.equal(availableReset(limits, now + 3600000), undefined);
   assert.equal(availableReset({ ...limits, accountId: null }, now), undefined);
   assert.doesNotMatch(detailsHtml({ checked: now, limits: null }), /id="redeem-reset"/);
@@ -756,9 +756,9 @@ test('usage dates follow the current cycle through today and preserve unreported
   assert.equal(detailDates.length, 30);
   assert.equal(detailDates[0], '2026-12-07');
   assert.equal(detailDates.at(-1), '2026-11-08');
-  assert.equal((month.match(/<g><title>/g) || []).length, 30);
-  assert.match(month, /Dec 4: 0 tokens<\/title><circle/);
-  assert.match(month, /Dec 7: Pending<\/title><path class="missing-bar"/);
+  assert.equal((month.match(/<g data-tooltip="/g) || []).length, 30);
+  assert.match(month, /Dec 4: 0 tokens"><circle/);
+  assert.match(month, /Dec 7: Pending"><path class="missing-bar"/);
   assert.match(month, /<span>100K<\/span><span>75K<\/span><span>50K<\/span><span>25K<\/span><span>0<\/span>/);
   assert.equal((month.match(/class="chart-gridline"/g) || []).length, 4);
   assert.match(month, /class="chart-gridline" d="M0 48h300"/);
@@ -768,11 +768,12 @@ test('usage dates follow the current cycle through today and preserve unreported
   assert.match(month, /class="peak-line" d="M0 ([\d.]+)h300"/);
   const peakY = Number(month.match(/class="peak-line" d="M0 ([\d.]+)/)[1]);
   assert.equal(peakY, Number(month.match(/class="peak-bar" x="[\d.]+" y="([\d.]+)"/)[1]));
-  assert.match(month, /Dec 2: 99,999 tokens \(30-day peak\)<\/title><rect class="peak-bar"/);
+  assert.match(month, /Dec 2: 100K tokens \(30-day peak\)"><rect class="peak-bar"/);
   const tiedMonth = chart(local(8, 15), undefined, undefined, 'month');
   assert.equal((tiedMonth.match(/class="peak-bar"/g) || []).length, 2);
   assert.doesNotMatch(chart(local(1, 15), undefined, undefined, 'month'), /class="peak-(bar|line|label)"/);
-  assert.match(month, />99,999<\/span>/);
+  assert.match(month, /aria-description="100K tokens">100K<\/span>/);
+  assert.doesNotMatch(month, /<title>|99,999/);
   assert.doesNotMatch(month, /value="cycle"/);
 });
 
@@ -792,16 +793,16 @@ test('intraday allowance starts again on account, window or local date changes',
   assert.equal(dailyAllowance(baseline, {}, rows, now), undefined);
 });
 
-test('daily tokens abbreviate K, M and B and retain exact hover and progress values', () => {
+test('daily tokens use the same compact notation in rows, hovers and accessible labels', () => {
   const { detailsHtml } = require('../src/usageDetails');
   const now = +new Date(2026, 11, 7, 12);
   const cases = [[0, '0'], [999, '999'], [1000, '1K'], [10532, '10.5K'], [999999, '1M'], [2412345, '2.4M'], [1234567890, '1.2B']];
   const activity = { summary: { peakDailyTokens: 1234567890 }, dailyUsageBuckets: cases.map(([tokens], i) => ({ startDate: '2026-12-0' + (i + 1), tokens })) };
   const html = detailsHtml({ activity, checked: now }, now);
   for (const [value, short] of cases) {
-    const exact = value.toLocaleString();
-    assert.ok(html.includes('aria-description="' + exact + ' tokens">' + short + '</span>'));
-    assert.ok(html.includes('aria-valuetext="' + exact + ' tokens"'));
+    assert.ok(html.includes('value="' + value + '"'));
+    assert.ok(html.includes('aria-description="' + short + ' tokens">' + short + '</span>'));
+    assert.ok(html.includes('aria-valuetext="' + short + ' tokens"'));
   }
   assert.ok(html.includes('>1.2B</b>'));
 });

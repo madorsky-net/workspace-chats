@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Token counts use compact notation in chat tooltips, usage chart tooltips, and Daily totals. Chart tooltips and dropdowns share rounded corners. Development build 0.20.16, issue #82, PR #83.
+
 - Contributors can preview a pull request on Windows with its packaged extension and disposable sample chats using the repository skill. PR #81.
 
 - Choose when chat rows wrap in **Chat Row Wrap Width**. The default is 350 CSS pixels. Set it to 0 to keep token usage and age inline. Development build 0.20.15, PR #79.

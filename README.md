@@ -206,7 +206,7 @@ Hover over a chat for turn details, or choose **… → Chat status key**.
 | Dotted orange ring | Codex is working outside an identified session tab in this window. |
 | Hollow blue ring | The chat needs input outside an identified session tab in this window. |
 
-The leading marker shows chat status. A request for input takes priority over work in progress, then unread results, then open or closed state. A small outline pin marks a pinned chat. The compact number is the chat’s cumulative token count, followed by the time since its last activity. A dash means the local index has no total. Hover over a row for its exact token count and tab state, including when an unread marker is showing. Viewing a tab alone can leave its age unchanged.
+The leading marker shows chat status. A request for input takes priority over work in progress, then unread results, then open or closed state. A small outline pin marks a pinned chat. The compact number is the chat’s cumulative token count, followed by the time since its last activity. A dash means the local index has no total. Hover over a row for its compact token count and tab state, including when an unread marker is showing. Viewing a tab alone can leave its age unchanged.
 
 Choose **… → Settings** and search for **Chat Row Wrap Width** (`codexChats.chatRowWrapWidth`). The default is **350 CSS pixels**. At or below that width, the token count and age move underneath the title. Lower the value to keep compact rows in a narrower sidebar, raise it to wrap earlier, or set it to **0** to keep one line at every width. Changes take effect immediately.
 
@@ -244,7 +244,7 @@ If the usage check fails, the usage section shows **Usage unavailable** and clea
 
 **View details** checks allowance and token activity about every 90 seconds while visible. The allowance shows the percentage used in the current window. The **Today since** line measures percentage points used since the first allowance check on this device that day, or since the window restarted. The timestamp identifies when measurement began.
 
-**Daily tokens** opens on **Last 7 days**, including today. Choose **Last 30 days** for a bar chart across allowance resets. Use the labeled horizontal lines to estimate tokens per day. Hover over a day for its exact count, or expand **Daily totals** and scroll back from today. A dot marks a reported zero. A dashed mark identifies a date without a report. **Current weekly cycle** shows only dates in the current window. Accounts with only a five-hour window can select that cycle. The bars show whole calendar days, so the reset day can include activity from both windows.
+**Daily tokens** opens on **Last 7 days**, including today. Choose **Last 30 days** for a bar chart across allowance resets. Use the labeled horizontal lines to estimate tokens per day. Hover over a day or expand **Daily totals** to see the same compact token count, rounded to at most one decimal place. A dot marks a reported zero. A dashed mark identifies a date without a report. **Current weekly cycle** shows only dates in the current window. Accounts with only a five-hour window can select that cycle. The bars show whole calendar days, so the reset day can include activity from both windows.
 
 The Codex app server supplies the daily totals through `account/usage/read`. **Pending** means the account report has yet to include that recent date. **No report** marks an earlier missing date. A reported zero displays as **0**. **Refresh** requests the latest report. **Lifetime tokens** and **Highest reported daily total** cover the account’s recorded Codex history across workspaces. The report supplies no subscription start date.
 
@@ -254,9 +254,13 @@ The Codex app server supplies the daily totals through `account/usage/read`. **P
 
 **Figure: Last 7 days shows the latest reported token totals and identifies dates still pending.**
 
-![Monthly daily token usage with one bar per reported day and an expandable list of exact totals](docs/screenshots/v0.20.14/monthly-usage.png)
+![Daily tokens menu with Last 7 days, Last 30 days, and Current weekly cycle](docs/screenshots/v0.20.16/usage-range-picker.png)
 
-**Figure: The orange label, dashed line and bar mark the highest daily token count. Tied peaks share the highlight. Expand Daily totals to read each day's value.**
+**Figure: Choose the reporting period in Usage details.**
+
+![Monthly usage chart with a rounded peak tooltip and compact daily totals](docs/screenshots/v0.20.16/monthly-usage.png)
+
+**Figure: Hover over a bar to see its date and token count. The orange bars and dashed line mark the peak, including ties. Expand Daily totals to read the same compact counts by date.**
 
 ![Reset confirmation naming the selected credit and its expiry](docs/screenshots/v0.20.9/reset-expiry.png)
 

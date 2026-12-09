@@ -10,4 +10,24 @@ Maintain the feature screenshots in README.md as the interface changes. Capture 
 
 Give every image in the README, other documentation and pull request descriptions its own visible caption. Directly below the image, leave one blank line and write the entire caption in bold as `**Figure: What the figure shows.**`. Keep descriptive alt text on the image itself. The opening README screenshot should show the expanded Archived group with at least one invented chat.
 
+## GitHub issue and pull request titles
+
+Start every new or proposed issue and PR title with exactly one emoji from this list, then one space and the title. Apply the same convention when asked to change a title.
+
+| Emoji | Main outcome |
+| --- | --- |
+| ✨ | Features, UI and UX |
+| 🐛 | Bug fixes |
+| 🏗️ | Architecture, refactoring and general discovery |
+| 🚀 | CI/CD, releases and deployments |
+| 🧱 | Infrastructure, networking, environments and configuration |
+| 🔒️ | Security, authentication, permissions and secrets |
+| 🔊 | Logging and observability |
+| 🧑‍💻 | Developer tooling |
+| 💬 | User-facing wording and renames |
+| 📝 | Documentation |
+| 📈 | Progress, planning and sprints |
+
+Choose by subject. For example, an SSO investigation uses 🔒️ and a networking spike uses 🧱. Use 🚀 for both pipeline setup and a release cutover. If several categories fit, choose the main outcome. If none fits closely, use the closest and briefly explain the choice outside the title. When normalizing an existing title, preserve its wording and replace any unsupported leading emoji. Apply this only to issues and PRs you create or are asked to retitle.
+
 Review bundled code, dependencies and data access, and test the VSIX in an isolated VS Code profile before installing. Preserve the published extension ID and workspace storage keys when updating user-visible names.
