@@ -6,6 +6,10 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 - Contributors can preview a pull request on Windows with its packaged extension and disposable sample chats using the repository skill. PR #81.
 
+- Choose when chat rows wrap in **Chat Row Wrap Width**. The default is 350 CSS pixels. Set it to 0 to keep token usage and age inline. Development build 0.20.15, PR #79.
+
+## 0.20.67 — Stable — 2026-12-09
+
 - Choose **Last 30 days** in Usage details to compare daily token counts across allowance resets. The chart highlights peak days and shows labeled gridlines. Expand **Daily totals** to scroll through exact counts, starting with today. PR #78.
 
 - Chat token usage and age stay beside the title until the sidebar is 360 pixels wide. The Marketplace overview shows the more compact sidebar layout. Development build 0.20.14, PR #78.

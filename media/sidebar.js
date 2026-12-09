@@ -607,7 +607,19 @@ function placeTitleRefresh() {
   else refreshTitleButton.remove();
 }
 
+let rowWrapQuery;
+function applyRowLayout() {
+  document.body.classList.toggle('stack-chat-rows', rowWrapQuery.matches);
+}
+
 window.addEventListener('message', ({ data }) => {
+  if (data.type === 'rowLayout') {
+    rowWrapQuery?.removeEventListener('change', applyRowLayout);
+    rowWrapQuery = window.matchMedia(data.width === 0 ? 'not all' : `(max-width: ${data.width}px)`);
+    rowWrapQuery.addEventListener('change', applyRowLayout);
+    applyRowLayout();
+    return;
+  }
   if (data.type === 'firstUse') {
     setup.hidden = !data.show;
     setupEmoji.checked = data.emoji;
