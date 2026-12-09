@@ -33,6 +33,7 @@ jobs:
     outputs:
       version: ${{ steps.build.outputs.version }}
       commit: ${{ steps.build.outputs.commit }}
+      editors: ${{ steps.versions.outputs.editors }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,6 +70,21 @@ jobs:
           if ($LASTEXITCODE) { throw 'Packaging failed.' }
           "version=$version" >> $env:GITHUB_OUTPUT
           "commit=$env:SELECTED" >> $env:GITHUB_OUTPUT
+          "engine=$($manifest.engines.vscode)" >> $env:GITHUB_OUTPUT
+      - name: Select stable editor patches for the package
+        id: versions
+        shell: pwsh
+        env:
+          ENGINE: ${{ steps.build.outputs.engine }}
+        run: |
+          git checkout --detach $env:GITHUB_SHA
+          if ($LASTEXITCODE) { throw 'Cannot load the compatibility workflow revision.' }
+          node --test tests/editor-versions.cjs
+          if ($LASTEXITCODE) { throw 'Editor version selection tests failed.' }
+          $editors = node tools/editor-versions.cjs $env:ENGINE
+          if ($LASTEXITCODE) { throw 'Cannot determine the stable editor test matrix.' }
+          Write-Host "Testing $editors"
+          "editors=$editors" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v4
         with:
           name: marketplace-vsix
@@ -81,7 +97,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        editor: ['1.143.1', '1.146.0', '1.149.0', 'latest']
+        editor: ${{ fromJSON(needs.build.outputs.editors) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -109,7 +125,7 @@ jobs:
           $cli.DirectoryName >> $env:GITHUB_PATH
           $actual = (& $cli.FullName --version | Select-Object -First 1).Trim()
           if ($LASTEXITCODE -or $actual -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid VS Code version: $actual" }
-          if ($env:EDITOR_VERSION -ne 'latest' -and $actual -ne $env:EDITOR_VERSION) {
+          if ($actual -ne $env:EDITOR_VERSION) {
             throw "Expected VS Code $env:EDITOR_VERSION, downloaded $actual."
           }
           "WORKSPACE_CHATS_EXPECTED_VSCODE=$actual" >> $env:GITHUB_ENV
