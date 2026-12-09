@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+## 0.20.59 — Stable — 2026-12-09
+
 - Install Workspace Chats for Codex on desktop VS Code 1.140.0 and later. Windows x64 release checks cover the minimum and all stable patches in editor release lines updated in the last two calendar months. Development build 0.20.13, PR #76.
 
 ## 0.20.54 — Stable — 2026-12-09
