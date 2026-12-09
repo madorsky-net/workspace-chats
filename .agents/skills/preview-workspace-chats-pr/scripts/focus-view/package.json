@@ -1,0 +1,12 @@
+{
+  "name": "workspace-chats-review-focus",
+  "publisher": "local-preview",
+  "version": "0.0.1",
+  "engines": {
+    "vscode": "^1.140.0"
+  },
+  "main": "./index.cjs",
+  "activationEvents": [
+    "onStartupFinished"
+  ]
+}

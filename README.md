@@ -324,6 +324,8 @@ Use the extension’s Marketplace **Q & A** tab for support. Report bugs with yo
 
 Branch from `main`. When fixing a bug, add a check that reproduces it through the same action a user takes. Describe the change and the checks you ran in the pull request. For a visible change, include a screenshot of the packaged extension with a disposable workspace. Give the image descriptive alt text and a bold **Figure:** caption. The repository’s AGENTS.md describes the screenshot workflow.
 
+To try an open PR before merging, ask Codex to `Use $preview-workspace-chats-pr for PR #<number>`. The [Windows preview skill](https://github.com/madorsky-net/workspace-chats/tree/main/.agents/skills/preview-workspace-chats-pr) opens the packaged build in an isolated VS Code window with sample chats.
+
 ### Running the tests
 
 **Fast checks.** From the repository root, use Node.js with `node:sqlite` support. These checks cover sidebar logic using synthetic data and a stubbed VS Code API. On Windows they also take a real file lock and verify that a second process can identify its owner.

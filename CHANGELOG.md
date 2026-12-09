@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Contributors can preview a pull request on Windows with its packaged extension and disposable sample chats using the repository skill. PR #81.
+
 - Choose when chat rows wrap in **Chat Row Wrap Width**. The default is 350 CSS pixels. Set it to 0 to keep token usage and age inline. Development build 0.20.15, PR #79.
 
 ## 0.20.67 — Stable — 2026-12-09
