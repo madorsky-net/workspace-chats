@@ -178,7 +178,8 @@ summary { cursor: pointer; height: 22px; line-height: 22px; font-weight: 600; us
 .usage-window { padding-top: 8px }
 #usage-report aside { border-left: 2px solid var(--vscode-focusBorder); padding-left: 8px; margin: 12px 0; line-height: 1.4 }
 .activity-days { display: grid; grid-template-columns: max-content minmax(12px, 1fr) max-content; gap: 0 8px }
-.monthly-chart { --peak-color: color-mix(in srgb, var(--vscode-charts-blue, currentColor) 68%, var(--vscode-foreground, currentColor)); margin: 8px 0; font-variant-numeric: tabular-nums }
+.monthly-chart { --peak-color: #efae78; margin: 8px 0; font-variant-numeric: tabular-nums }
+.vscode-light .monthly-chart, .vscode-high-contrast-light .monthly-chart { --peak-color: #97501e }
 .monthly-chart figcaption, .chart-dates, .monthly-chart small { font-size: .92em; color: var(--vscode-descriptionForeground) }
 .monthly-plot { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 6px }
 .chart-scale { display: flex; flex-direction: column; justify-content: space-between; text-align: right; line-height: 16px; font-size: .85em; color: var(--vscode-descriptionForeground) }
