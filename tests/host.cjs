@@ -343,7 +343,28 @@ exports.run = async function () {
       assert.deepEqual((await visible(filtered)).sort(), shortlist.slice().sort());
       assert.deepEqual(settings.enabled.slice().sort(), shortlist.slice().sort());
       assert.deepEqual(settings.models.map((m) => m.model).sort(), baseline.models.map((m) => m.model).sort());
-      await filtered.saveModelDefaults(shortlist[1], 'high', settings.version, { defaults: settings, selected: settings.models.map((m) => m.model) });
+      const cache = path.join(process.env.CODEX_HOME, 'models_cache.json');
+      const beforeCache = fs.existsSync(cache) ? fs.readFileSync(cache) : undefined;
+      const sample = { ...settings.catalog.models.find(m => m.slug === shortlist[0]), slug: 'fixture-new-model', display_name: 'Fixture new model' };
+      try {
+        fs.writeFileSync(cache, JSON.stringify({ models: [sample] }));
+        const refreshed = await filtered.modelDefaults(true);
+        assert.ok(refreshed.models.some(m => m.model === sample.slug));
+        assert.deepEqual(refreshed.enabled, settings.enabled);
+        assert.equal(refreshed.model, settings.model);
+        assert.equal(refreshed.version, settings.version);
+        assert.deepEqual((await visible(filtered)).sort(), shortlist.slice().sort());
+        await filtered.saveModelDefaults(shortlist[0], 'medium', refreshed.version, { defaults: refreshed, selected: [...shortlist, sample.slug] });
+        const updated = new Codex(official.extensionPath, candidate.packageJSON.version);
+        try {
+          const saved = await updated.modelDefaults();
+          assert.deepEqual((await visible(updated)).sort(), [...shortlist, sample.slug].sort());
+          await updated.saveModelDefaults(shortlist[1], 'high', saved.version, { defaults: saved, selected: saved.models.map(m => m.model) });
+        } finally { updated.close(); }
+      } finally {
+        if (beforeCache) fs.writeFileSync(cache, beforeCache);
+        else fs.rmSync(cache, { force: true });
+      }
     } finally { filtered.close(); }
     const restored = new Codex(official.extensionPath, candidate.packageJSON.version);
     try {

@@ -551,7 +551,16 @@ const saveModel = document.getElementById('save-model');
 const modelList = document.getElementById('model-list');
 const modelChecks = document.getElementById('model-checks');
 const modelMessage = document.getElementById('model-message');
-let modelRequest = 0, modelOptions;
+let modelRequest = 0, modelOptions, modelDraft;
+const refreshModels = document.getElementById('refresh-models');
+refreshModels.onclick = () => {
+  modelDraft ??= { current: modelChoice.value, effort: effortChoice.value,
+    enabled: Array.from(modelChecks.querySelectorAll('input:checked'), box => box.value),
+    known: new Set(modelOptions.models.map(m => m.id)) };
+  refreshModels.disabled = saveModel.disabled = modelChoice.disabled = effortChoice.disabled = modelList.disabled = true;
+  modelMessage.textContent = 'Checking available Codex models…';
+  api.postMessage({ type: 'loadModels', refresh: true, request: ++modelRequest });
+};
 function updateEfforts() {
   const model = modelOptions.models.find((m) => m.id === modelChoice.value);
   effortChoice.replaceChildren(...model.efforts.map((value) => new Option(value, value)));
@@ -577,7 +586,7 @@ document.getElementById('cancel-model').onclick = () => modelDialog.close();
 document.getElementById('model-form').onsubmit = (event) => {
   event.preventDefault();
   if (saveModel.disabled) return;
-  saveModel.disabled = modelChoice.disabled = effortChoice.disabled = modelList.disabled = true;
+  refreshModels.disabled = saveModel.disabled = modelChoice.disabled = effortChoice.disabled = modelList.disabled = true;
   modelMessage.textContent = 'Saving…';
   api.postMessage({ type: 'saveModel', request: modelRequest, model: modelChoice.value, effort: effortChoice.value,
     enabled: Array.from(modelChecks.querySelectorAll('input:checked'), (box) => box.value) });
@@ -666,6 +675,8 @@ window.addEventListener('message', ({ data }) => {
     return;
   }
   if (data.type === 'openModelDefaults') {
+    modelDraft = undefined;
+    refreshModels.disabled = true;
     modelChoice.replaceChildren(); effortChoice.replaceChildren(); modelChecks.replaceChildren();
     saveModel.disabled = modelChoice.disabled = effortChoice.disabled = true;
     modelMessage.textContent = 'Loading Codex models…';
@@ -675,7 +686,14 @@ window.addEventListener('message', ({ data }) => {
   }
   if (data.type === 'modelOptions') {
     if (data.request !== modelRequest || !modelDialog.open) return;
+    if (data.error && modelDraft) refreshModels.disabled = false;
     if (data.error || data.saved) { modelMessage.textContent = data.error || data.message; return; }
+    const draft = modelDraft;
+    modelDraft = undefined;
+    if (draft && data.editable && data.models.some(m => m.id === draft.current)) {
+      Object.assign(data, { current: draft.current, effort: draft.effort, enabled: draft.enabled });
+    }
+    refreshModels.disabled = !data.editable;
     modelOptions = data;
     modelList.disabled = !data.editable;
     modelChecks.replaceChildren(...data.models.map((model) => {
@@ -691,6 +709,10 @@ window.addEventListener('message', ({ data }) => {
     updateModelChoices(data.current);
     modelMessage.textContent = data.editable ? 'Picker changes take effect after restart in local Codex clients that share these settings. Check all models to restore the standard catalog.' :
       'Your provider or custom catalog controls the model list.';
+    if (draft && data.editable) {
+      const added = data.models.filter(m => !draft.known.has(m.id)).length;
+      modelMessage.textContent = added ? 'New models found: ' + added + '. Select the ones to show, then save.' : 'Model list refreshed. No new models found.';
+    }
     modelChoice.focus();
     return;
   }

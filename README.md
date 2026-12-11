@@ -270,9 +270,11 @@ The Codex app server supplies the daily totals through `account/usage/read`. **P
 
 Choose **… → Model configuration** to set the default model and reasoning effort. Under **Models shown in chat**, check the models you want in the native Codex editor picker. Keep at least one checked. The default model selector uses this same shortlist.
 
-![Default model and effort above a model checklist with two entries selected](docs/screenshots/v0.20.9/model-configuration.png)
+![Model configuration after discovering one new model while retaining two checked models](docs/screenshots/v0.20.18/model-configuration.png)
 
-**Figure: Two checked models form the editor shortlist, with the default model and reasoning effort selected above.**
+**Figure: Refresh finds one additional model and keeps the two checked models and the current default.**
+
+Click **Refresh available models** to check the installed Codex catalog and its local model cache. A model newly discovered for a saved shortlist starts unchecked. Refresh preserves your selections and default. If a model is missing, update the official Codex extension and check again.
 
 Click **Save**, then run **Developer: Reload Window**. The shortlist is a snapshot of the runtime catalog shared by local clients using the same Codex configuration. To restore the standard updating catalog, check every model, save and reload. Existing custom catalogs or providers control their own lists. Profiles and managed settings can take precedence.
 

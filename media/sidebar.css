@@ -170,6 +170,8 @@ select { font: inherit; padding: 2px 7px; border-radius: var(--sidebar-control-r
 }
 #model-message { margin: 0; color: var(--vscode-descriptionForeground) }
 .model-actions { display: flex; justify-content: flex-end; gap: 6px }
+#model-dialog .model-actions { flex-wrap: wrap }
+#refresh-models { margin-inline-end: auto }
 .model-actions button { padding: 4px 9px; font: inherit; cursor: pointer; border: 0; border-radius: 3px; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground) }
 #save-model { background: var(--vscode-button-background); color: var(--vscode-button-foreground) }
 #save-model:disabled { opacity: .6; cursor: default }
