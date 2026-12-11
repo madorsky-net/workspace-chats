@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+## 0.20.86 — Stable — 2026-12-12
+
 - New sidebar chats use keywords from the opening request to keep the subject visible in short titles. Development build 0.20.17, issue #88, PR #89.
 
 ## 0.20.81 — Stable — 2026-12-10
