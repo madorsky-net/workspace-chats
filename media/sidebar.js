@@ -694,6 +694,8 @@ window.addEventListener('message', ({ data }) => {
       Object.assign(data, { current: draft.current, effort: draft.effort, enabled: draft.enabled });
     }
     refreshModels.disabled = !data.editable;
+    const added = draft ? data.models.filter(model => !draft.known.has(model.id)) : [];
+    if (added.length) data.models = [...added, ...data.models.filter(model => draft.known.has(model.id))];
     modelOptions = data;
     modelList.disabled = !data.editable;
     modelChecks.replaceChildren(...data.models.map((model) => {
@@ -710,8 +712,9 @@ window.addEventListener('message', ({ data }) => {
     modelMessage.textContent = data.editable ? 'Picker changes take effect after restart in local Codex clients that share these settings. Check all models to restore the standard catalog.' :
       'Your provider or custom catalog controls the model list.';
     if (draft && data.editable) {
-      const added = data.models.filter(m => !draft.known.has(m.id)).length;
-      modelMessage.textContent = added ? 'New models found: ' + added + '. Select the ones to show, then save.' : 'Model list refreshed. No new models found.';
+      modelChecks.scrollTop = 0;
+      modelMessage.textContent = added.length ? 'New models at the top: ' + added.map(model => model.label).join(', ') + '. Select the ones to show, then save.' :
+        'No additional models in the local Codex catalog. Check the official Codex extension for updates if you expected another model.';
     }
     modelChoice.focus();
     return;
