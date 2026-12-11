@@ -23,6 +23,24 @@ async function managedCatalog(file) {
   return catalog;
 }
 
+async function discoverModels(executable, env, previous) {
+  const { stdout } = await exec(executable, ['debug', 'models', '--bundled'], {
+    cwd: path.dirname(executable), env, windowsHide: true, timeout: 30000, maxBuffer: 32 * 1024 * 1024,
+  });
+  const bundled = JSON.parse(stdout).models;
+  let cached = [];
+  try {
+    cached = JSON.parse(await fs.readFile(path.join(path.dirname(catalogDir()), 'models_cache.json'), 'utf8')).models;
+  } catch (error) { if (error.code !== 'ENOENT') throw new Error('Could not read the Codex model cache. Try refreshing again.'); }
+  if (!Array.isArray(bundled) || !Array.isArray(cached)) throw new Error('Codex returned an invalid model catalog. Try refreshing again.');
+  const known = new Set(previous.codexChatsAvailable);
+  const candidates = new Map([...bundled, ...cached].map(m => [m.slug, m]));
+  const added = [...candidates.values()].filter(m => !known.has(m.slug) && m.visibility === 'list');
+  const models = new Map(previous.models.map(m => [m.slug, m]));
+  for (const model of added) models.set(model.slug, model);
+  return { added, catalog: { ...previous, models: [...models.values()], codexChatsAvailable: [...known, ...added.map(m => m.slug)] } };
+}
+
 async function writeSelection(executable, env, previous, available, selected) {
   if (selected.length === available.length) return null;
   let catalog = previous;
@@ -50,4 +68,4 @@ async function writeSelection(executable, env, previous, available, selected) {
   return file;
 }
 
-module.exports = { managedCatalog, writeSelection };
+module.exports = { managedCatalog, writeSelection, discoverModels };

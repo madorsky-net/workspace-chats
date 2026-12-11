@@ -177,7 +177,7 @@ class SidebarView {
           <label>Reasoning effort<select id="effort-choice" required></select></label>
           <fieldset id="model-list"><legend>Models shown in chat</legend><div id="model-checks"></div></fieldset>
           <p id="model-message" role="status"></p>
-          <div class="model-actions"><button type="button" id="cancel-model">Close</button><button id="save-model" disabled>Save</button></div>
+          <div class="model-actions"><button type="button" id="refresh-models" disabled>Refresh available models</button><button type="button" id="cancel-model">Close</button><button id="save-model" disabled>Save</button></div>
         </form>
       </dialog>
       <dialog id="usage-dialog" aria-labelledby="usage-title">
@@ -274,7 +274,7 @@ class SidebarView {
         // Model visibility is read at server startup. A fresh reader also sees edits from other local clients.
         const reader = new Codex(vscode.extensions.getExtension('openai.chatgpt').extensionPath, this.model.context.extension.packageJSON.version);
         let defaults;
-        try { defaults = await reader.modelDefaults(); } finally { reader.close(); }
+        try { defaults = await reader.modelDefaults(message.refresh === true); } finally { reader.close(); }
         if (view !== this.view || client.closed || this.modelRequest !== message.request) return;
         const models = defaults.models.map((m) => ({ id: m.model, label: m.displayName || m.model,
           defaultEffort: m.defaultReasoningEffort, efforts: m.supportedReasoningEfforts.map((e) => e.reasoningEffort) }));
@@ -291,7 +291,7 @@ class SidebarView {
       }
       const selected = message.enabled;
       if (!Array.isArray(selected) || !selected.includes(choice.id)) throw new Error('Keep the default model in the list.');
-      const changed = state.defaults.enabled.length !== selected.length || selected.some((id) => !state.defaults.enabled.includes(id));
+      const changed = state.defaults.expanded || state.defaults.enabled.length !== selected.length || selected.some((id) => !state.defaults.enabled.includes(id));
       this.modelSelection = undefined;
       const result = await state.client.saveModelDefaults(choice.id, message.effort, state.defaults.version,
         changed ? { defaults: state.defaults, selected } : undefined);

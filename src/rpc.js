@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const readline = require('node:readline');
 const { pathKey, validId, workspaceChat } = require('./catalog');
-const { managedCatalog, writeSelection } = require('./modelCatalog');
+const { managedCatalog, writeSelection, discoverModels } = require('./modelCatalog');
 
 const methods = new Set(['initialize', 'thread/start', 'thread/list', 'thread/turns/list', 'thread/archive',
   'thread/unarchive', 'thread/name/set', 'thread/readState/update', 'threadSection/list', 'threadSection/create',
@@ -130,11 +130,11 @@ class Codex extends EventEmitter {
 
   async tokenUsage() { await this.ready; return this.request('account/usage/read', {}); }
 
-  async modelDefaults() {
+  async modelDefaults(refresh = false) {
     await this.ready;
     const { config, layers } = await this.request('config/read', { includeLayers: true });
     const user = layers?.find((layer) => layer.name.type === 'user' && !layer.name.profile);
-    const catalog = await managedCatalog(config.model_catalog_json);
+    let catalog = await managedCatalog(config.model_catalog_json);
     const editable = (!config.model_catalog_json || !!catalog) && (!config.model_provider || config.model_provider === 'openai');
     const available = catalog && new Set(catalog.codexChatsAvailable);
     const models = [];
@@ -147,8 +147,18 @@ class Codex extends EventEmitter {
       if (cursor && seen.has(cursor)) throw new Error('Codex returned a repeated model page.');
       seen.add(cursor);
     } while (cursor);
-    return { models, model: user?.config?.model ?? config.model, effort: user?.config?.model_reasoning_effort ?? config.model_reasoning_effort,
-      version: user?.version, editable, catalog, enabled: catalog ? catalog.models.filter((m) => m.visibility === 'list').map((m) => m.slug) : models.map((m) => m.model) };
+    const enabled = catalog ? catalog.models.filter(m => m.visibility === 'list').map(m => m.slug) : models.map(m => m.model);
+    let expanded = false;
+    if (refresh && editable && catalog) {
+      const discovery = await discoverModels(this.executable, environment(), catalog);
+      catalog = discovery.catalog;
+      expanded = discovery.added.length > 0;
+      for (const m of discovery.added) models.push({ model: m.slug, displayName: m.display_name,
+        defaultReasoningEffort: m.default_reasoning_level,
+        supportedReasoningEfforts: m.supported_reasoning_levels.map(e => ({ reasoningEffort: e.effort })) });
+    }
+    return { models, expanded, model: user?.config?.model ?? config.model, effort: user?.config?.model_reasoning_effort ?? config.model_reasoning_effort,
+      version: user?.version, editable, catalog, enabled };
   }
 
   async saveModelDefaults(model, effort, expectedVersion, visibility) {
