@@ -247,6 +247,17 @@ test('local topic names prefer an actionable clause to a conversational introduc
   assert.equal(topicTitle(''), undefined);
 });
 
+test('first-message titles select a concrete subject before shortening a conversational request', () => {
+  const { topicTitle } = require('../src/topicTitle');
+  assert.match(topicTitle('The label printer skips rows. Any idea why? Any idea how to fix it?'), /label printer/i);
+  assert.equal(topicTitle('Find out whether we can use the spare projector in the training room'), 'Spare projector');
+  assert.equal(topicTitle('Audit DNS records'), 'Audit DNS records');
+  assert.equal(topicTitle("What's the address for the print queue? Can you find it for me?"), 'Find the address for the print queue');
+  assert.equal(topicTitle('Can you look up what is happening with the kiln controller? Can you look it up?'), 'Investigate the kiln controller');
+  assert.equal(topicTitle('Our Atlas relay disconnected yesterday. Please check it. Please check it again. I am stuck here.'), 'Atlas relay disconnected');
+  assert.equal(topicTitle("What's going on? I open Quartz Studio and keep getting weird errors. What's going on?"), 'Quartz Studio errors');
+});
+
 test('every history page is scoped to the account and the roots, foreign rows are rejected independently', async () => {
   let call = 0;
   const client = Object.create(Codex.prototype);
