@@ -4,8 +4,9 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
-- Larger provider icons help distinguish Claude and Codex. Hover over a reset countdown to see the local day, date and time. Local build 0.20.97, PR #96, issues #95 and #97.
-- See remaining Claude plan limits and reported credit allowances in the sidebar. Workspace tokens moved to View details. Local build 0.20.96, PR #96, issue #97.
+- Claude and Codex show usage in the same direction. Spending meters show the amount used against the limit. Only the meter fill changes color near a limit. Restored the original chat icons and slightly enlarged the badges on the plus buttons. Local build 0.20.98, PR #96, issues #95 and #97.
+- Hover over a reset countdown to see the local day, date and time. Local build 0.20.97, PR #96, issues #95 and #97.
+- See Claude plan limits and reported credit allowances in the sidebar. Workspace tokens moved to View details. Local build 0.20.96, PR #96, issue #97.
 - Enable Claude in VS Code Settings to open a native Claude editor from the Workspace Chats toolbar alongside Codex. The workspace opt-in adds local Claude history, token totals and square create buttons with a small provider icon above each plus. Issue #95, PR #96.
 
 - Windows writer identification allows extra time for cold helper startup. Release checks report missed owner lookups and retry Codex installation failures. Issue #91, PR #93.

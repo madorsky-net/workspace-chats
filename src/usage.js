@@ -19,17 +19,24 @@ function resetHtml(timestamp, now) {
     escapeHtml(resetCountdown(timestamp, now)) + '</time>';
 }
 
+function progressHtml(label, percent, amount) {
+  const warning = percent >= 90 ? ' class="near-limit"' : '';
+  const valueText = amount ? ' aria-valuetext="' + escapeHtml(amount) + ' used"' : '';
+  return '<progress max="100" value="' + Math.min(100, percent) + '"' + warning +
+    ' aria-label="' + escapeHtml(label) + ' used"' + valueText + '></progress>';
+}
+
 function usageHtml(rows, account, showDetails = true, now = Date.now()) {
   const items = rows.map(({ label, percent, resetAt }) => {
     if (!Number.isFinite(percent)) return '<div class="notice">' + escapeHtml(label) + '</div>';
     const limit = escapeHtml(label);
     const reset = resetHtml(resetAt, now) || '<span></span>';
-    return '<div class="row"><span>' + limit + '</span><progress max="100" value="' + percent +
-      '" aria-label="' + limit + ' used"></progress><span class="percent">' + percent + '%</span>' + reset + '</div>';
+    return '<div class="row"><span>' + limit + '</span>' + progressHtml(label, percent) +
+      '<span class="percent">' + percent + '%</span>' + reset + '</div>';
   }).join('');
   const footer = showDetails ? '<footer><span aria-description="' + escapeHtml(account) + '">' +
     escapeHtml(account || 'Codex') + '</span><a href="command:workspaceChats.usageDetails">View details</a></footer>' : '';
   return '<div class="limits">' + items + '</div>' + footer;
 }
 
-module.exports = { escapeHtml, usageHtml, resetHtml };
+module.exports = { escapeHtml, usageHtml, resetHtml, progressHtml };

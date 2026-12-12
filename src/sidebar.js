@@ -462,7 +462,7 @@ class SidebarView {
       'Checked ' + new Date(this.checkedClaude).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) :
       'Plan limits unavailable';
     this.publish('providers', claudeUsage.meters(windows), { claude, total, status,
-      checking: !!this.usageCheck, limits: claudeUsage.meters(windows, true), codexMark: claude && this.codexProviderMark(), claudeMark: claude && this.claudeProviderMark() });
+      checking: !!this.usageCheck, codexMark: claude && this.codexProviderMark(), claudeMark: claude && this.claudeProviderMark() });
   }
 
   renderStartup() {

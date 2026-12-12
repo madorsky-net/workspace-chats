@@ -2,7 +2,7 @@
 
 const path = require('node:path');
 const { stripVTControlCharacters } = require('node:util');
-const { escapeHtml: esc, resetHtml } = require('./usage');
+const { escapeHtml: esc, resetHtml, progressHtml } = require('./usage');
 
 function resetTime(text, now) {
   const match = text.match(/^Resets(?:([A-Z][a-z]{2})(\d{1,2}),)?(\d{1,2})(?::(\d{2}))?(am|pm)\(([\w/+-]+)\)/i);
@@ -40,26 +40,21 @@ function parseUsage(output, now = Date.now()) {
   if (amount && amount[1] === amount[3]) {
     const spent = Number(amount[2].replaceAll(',', '')), cap = Number(amount[4].replaceAll(',', ''));
     if (Number.isFinite(spent) && Number.isFinite(cap) && cap > 0) {
-      const money = value => amount[1] + value.toFixed(2);
+      const money = value => amount[1] + (Number.isInteger(value) ? value : value.toFixed(2));
       windows.set('credits', { label: 'Usage credits', used: spent / cap * 100,
-        balance: money(Math.max(0, cap - spent)) + ' left of ' + money(cap), spent: money(spent),
+        amount: money(spent) + ' / ' + money(cap),
         reset: resetTime(text.slice(amount.index + amount[0].length), now) });
     }
   }
   return [...windows.values()];
 }
 
-function meters(rows, details = false, now = Date.now()) {
-  return rows.map(({ label, used, reset, balance, spent }) => {
-    const left = Number(Math.max(0, 100 - used).toFixed(1));
-    const time = resetHtml(reset, now);
-    const warning = used >= 100 ? 'Limit reached' : used >= 90 ? 'Near limit' : '';
-    return '<div class="claude-meter' + (warning ? ' near-limit' : '') + '"><span>' + esc(label) +
-      '</span><progress max="100" value="' + Math.min(100, used) + '" aria-label="' + esc(label) +
-      ' used"></progress><span>' + left + '% left</span>' + time +
-      (balance ? '<span class="balance">' + esc(balance) + '</span>' : '') +
-      (details ? '<span class="balance">' + Number(used.toFixed(1)) + '% used' + (spent ? ' · ' + esc(spent) + ' spent' : '') + '</span>' : '') +
-      (warning ? '<span class="balance">' + warning + '</span>' : '') + '</div>';
+function meters(rows, now = Date.now()) {
+  return rows.map(({ label, used, reset, amount }) => {
+    const value = amount || Number(used.toFixed(1)) + '%';
+    return '<div class="claude-meter' + (amount ? ' credit' : '') + '"><span>' + esc(label) +
+      '</span>' + progressHtml(label, used, amount) + '<span class="percent">' + esc(value) +
+      '</span>' + resetHtml(reset, now) + '</div>';
   }).join('');
 }
 

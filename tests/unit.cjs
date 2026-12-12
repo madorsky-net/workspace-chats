@@ -23,16 +23,31 @@ test('Claude CLI limits use only labeled usage, with a separate reset per window
   assert.deepEqual(rows.map(r=>r.used), [12,33,25]);
   assert.equal(rows[0].reset, +new Date(2026,11,31,1));
   assert.equal(rows[1].reset, +new Date(2027,0,2,14,30));
-  assert.match(meters(rows), /88% left/);
+  assert.match(meters(rows), />12%<.*>33%<.*>25%</);
+  assert.doesNotMatch(meters(rows), /left/);
   assert.deepEqual(parseUsage('Usage credits are off. 40% used'), []);
 });
 
 test('Claude currency meters preserve the cap and zero remaining without extrapolating from tokens', () => {
   const { parseUsage, meters } = require('../src/claudeUsage');
   for (const text of ['Usage credits $0/$0', 'Usage credits $30', 'Extra usage $20/€80']) assert.deepEqual(parseUsage(text), []);
-  assert.match(meters(parseUsage('Usage credits $0 / $250')), /100% left/);
-  assert.match(meters(parseUsage('Extra usage $225 of $250')), /Near limit/);
-  assert.match(meters(parseUsage('Monthly spend $260 / $250'), true), /\$0.00 left of \$250.00.*104% used.*Limit reached/);
+  for (const [spent, percent, warn] of [[0, 0, false], [100, 40, false], [225, 90, true], [250, 100, true], [260, 100, true]]) {
+    const html = meters(parseUsage('Usage credits $' + spent + ' / $250'));
+    assert.equal(html.replace(/<[^>]+>/g, ''), 'Usage credits$' + spent + ' / $250');
+    assert.ok(html.includes('value="' + percent + '"'));
+    assert.equal(html.includes('class="near-limit"'), warn);
+    assert.doesNotMatch(html, /%|left|Near limit|Limit reached/);
+  }
+  assert.ok(meters(parseUsage('Extra usage $3.25 of $150')).includes('>$3.25 / $150<'));
+});
+
+test('Codex balances without an allowance appear only in details', () => {
+  const { detailsHtml } = require('../src/usageDetails');
+  for (const balance of ['0', '12.50', undefined]) {
+    const limits = { rateLimits: { credits: { balance, hasCredits: true, unlimited: false } } };
+    assert.equal(detailsHtml({ limits, checked: Date.now() }).includes('12.50 credits'), balance === '12.50');
+    assert.doesNotMatch(usageHtml(usageRows(limits)), /credits|progress/);
+  }
 });
 
 const project = path.resolve('project'), neighbor = project + '-old';
@@ -413,7 +428,7 @@ test('Claude and Codex show the same countdown and day-first local tooltip in bo
   assert.match(time, /aria-description="Sun, 13 Dec, 7:30 PM">in 2h 0m<\/time>/);
   const limits = { rateLimits: { primary: { windowDurationMins: 300, usedPercent: 42, resetsAt: reset / 1000 } } };
   for (const html of [usageHtml(usageRows(limits), '', true, now), detailsHtml({ limits, checked: now }, now),
-    ...[false, true].map(details => meters([{ label: 'Weekly limit', used: 42, reset }], details, now))]) {
+    meters([{ label: 'Weekly limit', used: 42, reset }], now)]) {
     assert.ok(html.includes(time));
     assert.doesNotMatch(html.replace(/<[^>]*>/g, ''), /Sun,|7:30|13 Dec/);
   }

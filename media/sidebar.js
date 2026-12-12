@@ -623,7 +623,7 @@ window.addEventListener('message', ({ data }) => {
     if (!data.claude && claudeDialog.open) claudeDialog.close();
     document.getElementById('claude-total').textContent = data.total;
     document.getElementById('claude-meters').innerHTML = data.html;
-    document.getElementById('claude-limits').innerHTML = data.limits;
+    document.getElementById('claude-limits').innerHTML = data.html;
     document.getElementById('claude-checked').textContent = data.status;
     document.getElementById('claude-status').textContent = data.html || data.checking ? data.status :
       'Claude Code did not report limits. Check /usage in a trusted local workspace or open usage online.';
