@@ -4,7 +4,7 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
-- Enable Claude in VS Code Settings to open a native Claude editor from the Workspace Chats toolbar alongside Codex. Issue #95, PR #96.
+- Enable Claude in VS Code Settings to open a native Claude editor from the Workspace Chats toolbar alongside Codex. The opt-in can be scoped to a workspace, and Codex rows show the monochrome provider icon beside their usage. Issue #95, PR #96.
 
 - Windows writer identification allows extra time for cold helper startup. Release checks report missed owner lookups and retry Codex installation failures. Issue #91, PR #93.
 

@@ -278,7 +278,7 @@ Click **Save**, then run **Developer: Reload Window**. The shortlist is a snapsh
 
 ## Open a Claude Code editor
 
-In VS Code Settings, turn on **Codex Chats: Enable Claude**. The additional orange create button opens a native Claude Code editor. If Claude Code is missing, the button opens its official extension listing.
+In VS Code Settings, turn on **Codex Chats: Enable Claude**. Use the **Workspace** settings tab to enable it for one workspace. In dual-provider mode, the monochrome Codex icon appears next to each Codex chat’s token count. The additional orange create button opens a native Claude Code editor. If Claude Code is missing, the button opens its official extension listing.
 
 ![Workspace Chats toolbar with separate Codex and Claude create actions](docs/screenshots/v0.20.19/provider-toolbar.png)
 

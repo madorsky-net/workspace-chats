@@ -28,7 +28,7 @@
         "codexChats.enableClaude": {
           "type": "boolean",
           "default": false,
-          "scope": "application",
+          "scope": "window",
           "description": "Show Claude Code actions alongside Codex in Workspace Chats."
         },
         "codexChats.reopenRestoredChatsOnStartup": {

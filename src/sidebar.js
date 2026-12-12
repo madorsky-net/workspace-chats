@@ -1,6 +1,8 @@
 'use strict';
 
 const vscode = require('vscode');
+const fs = require('node:fs');
+const path = require('node:path');
 const { randomBytes } = require('node:crypto');
 const { escapeHtml: esc, usageHtml } = require('./usage');
 
@@ -349,6 +351,19 @@ class SidebarView {
     return vscode.workspace.getConfiguration('codexChats').get('enableClaude', false);
   }
 
+  codexProviderMark() {
+    if (this.codexMark === undefined) {
+      const extension = vscode.extensions.getExtension('openai.chatgpt');
+      try {
+        const svg = fs.readFileSync(path.join(extension.extensionPath, 'resources', 'blossom-black.svg'));
+        this.codexMark = '<img class="provider-mark" alt="Codex" data-tooltip="Codex" src="data:image/svg+xml;base64,' + svg.toString('base64') + '">';
+      } catch {
+        this.codexMark = '<span class="provider-name">Codex</span>';
+      }
+    }
+    return this.codexMark;
+  }
+
   renderProviders() {
     this.publish('providers', '', { claude: this.claudeEnabled() });
   }
@@ -369,6 +384,7 @@ class SidebarView {
     if (!this.ready || !this.visible) return;
     this.renderTitleRefresh();
     const tree = this.model.tree;
+    const providerMark = this.claudeEnabled() ? this.codexProviderMark() : '';
     const ranks = new Map(sortChats([...this.model.rows.values()], this.model.preferences).map((r, i) => [r.id, i]));
     const render = (node, group = '') => {
       const item = tree.getTreeItem(node);
@@ -407,7 +423,7 @@ class SidebarView {
         '" aria-label="' + esc([item.accessibilityInformation?.label || item.label, lockText, archiveHint].filter(Boolean).join(', ')) + '"' +
         (isGroup ? ' aria-expanded="true"' : item.contextValue !== 'archivedChat' ? ' data-movable="true"' : '') +
         '>' + icon + title + '<span class="meta">' +
-        pin + esc(item.description) + '</span>' + (item.contextValue === 'customGroup' ? groupActions : chat && !chat.archived ? (pending ? pendingActions : writer ? lockedActions : rowActions) : '') + '</div>';
+        pin + (chat ? providerMark : '') + esc(item.description) + '</span>' + (item.contextValue === 'customGroup' ? groupActions : chat && !chat.archived ? (pending ? pendingActions : writer ? lockedActions : rowActions) : '') + '</div>';
       return isGroup ? '<div class="chat-group" role="presentation">' + row + '<div role="group">' +
         tree.getChildren(node).map((child) => render(child, node.id)).join('') + '</div></div>' : row;
     };
