@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Aligned Codex, Claude and credit meter tracks across the sidebar, including when a reset time is missing. Local build 0.20.99, PR #96, issue #97.
+
 - Claude and Codex show usage in the same direction. Spending meters show the amount used against the limit. Only the meter fill changes color near a limit. Restored the original chat icons and slightly enlarged the badges on the plus buttons. Local build 0.20.98, PR #96, issues #95 and #97.
 - Hover over a reset countdown to see the local day, date and time. Local build 0.20.97, PR #96, issues #95 and #97.
 - See Claude plan limits and reported credit allowances in the sidebar. Workspace tokens moved to View details. Local build 0.20.96, PR #96, issue #97.
