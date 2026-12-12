@@ -141,8 +141,11 @@ input.sidebar-checkbox:focus, #browse [role=checkbox]:focus { outline: none }
 #claude-usage { padding: 0 12px 6px; border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border) }
 .top #claude-usage { order: -1 }
 .claude-mark { vertical-align: -2px; width: 14px; height: 14px; margin-right: 5px; filter: brightness(0) saturate(100%) invert(65%) sepia(52%) saturate(786%) hue-rotate(325deg) }
-.dual #browse .browse-tools > button:is([data-command=new],[data-command=newClaude]) { display: flex; width: auto; align-items: center; padding: 3px; color: inherit }
-.dual #browse .browse-tools > button img { margin: 0 }
+.dual #browse .browse-tools > button:is([data-command=new],[data-command=newClaude]) {
+  position: relative; width: 26px; height: 26px; padding: 5px 5px 0 0; color: inherit }
+.dual #browse .browse-tools > button img {
+  position: absolute; top: 1px; right: 1px; width: 10px; height: 10px; margin: 0; pointer-events: none }
+.dual #browse .browse-tools > button:has(> span) { display: flex; width: auto; padding: 3px }
 #usage { flex: 0 0 auto; border-top: 1px solid var(--vscode-sideBarSectionHeader-border, var(--vscode-widget-border, transparent)); padding: 0 12px }
 .top #usage { order: -1; border-top: 0; border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border, var(--vscode-widget-border, transparent)) }
 summary { cursor: pointer; height: 22px; line-height: 22px; font-weight: 600; user-select: none }
