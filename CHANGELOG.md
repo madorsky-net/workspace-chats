@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Aligned the credit amount with the percentages above it in the sidebar and Claude usage details. Local build 0.20.101, PR #96, issue #97.
+
 - Reduced the Claude and Codex icons beside chat usage by 15% and centered them with the text. Local build 0.20.100, PR #96, issue #95.
 
 - Aligned Codex, Claude and credit meter tracks across the sidebar, including when a reset time is missing. Local build 0.20.99, PR #96, issue #97.

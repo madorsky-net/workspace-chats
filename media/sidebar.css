@@ -236,7 +236,7 @@ select { font: inherit; padding: 2px 7px; border-radius: var(--sidebar-control-r
 #usage, #claude-usage, #claude-report { container-type: inline-size }
 /* Separate provider sections share column sizes even when a reset or credit row is absent. */
 .limits, #claude-meters, #claude-limits {
-  display: grid; grid-template-columns: 6.6em minmax(18px,1fr) 3em 5.4em;
+  display: grid; grid-template-columns: 6.6em minmax(18px,1fr) 3.6em 4.8em;
   column-gap: 8px; align-items: center; font-variant-numeric: tabular-nums }
 .row, .claude-meter { display: grid; grid-column: 1/-1; grid-template-columns: subgrid;
   row-gap: 2px; align-items: center; min-height: 21px }
@@ -245,14 +245,15 @@ select { font: inherit; padding: 2px 7px; border-radius: var(--sidebar-control-r
 .claude-meter.credit time { grid-column: 1/-1; text-align: right }
 progress.near-limit::-webkit-progress-value { background: var(--vscode-editorWarning-foreground) }
 @container (max-width: 20em) {
-  .limits, #claude-meters, #claude-limits { grid-template-columns: 6.6em minmax(18px,1fr) 3em; column-gap: 6px }
+  .limits, #claude-meters, #claude-limits { grid-template-columns: 6.6em minmax(18px,1fr) min(6em, 36%); column-gap: 6px }
   .row, .claude-meter { padding-block: 3px }
-  .row time, .claude-meter time, .claude-meter.credit .percent { grid-column: 1/-1 }
+  .row time, .claude-meter time { grid-column: 1/-1 }
+  :is(.row, .claude-meter) .percent { padding-inline-start: 0 }
 }
 progress { appearance: none; width: 100%; height: 5px; border: 0; border-radius: 4px; overflow: hidden }
 progress::-webkit-progress-bar { background: color-mix(in srgb, var(--vscode-foreground) 18%, var(--vscode-sideBar-background)); border-radius: 4px }
 progress::-webkit-progress-value { background: var(--vscode-descriptionForeground); border-radius: 4px }
-.percent { text-align: right }
+.percent { text-align: left; padding-inline-start: 1em }
 time, .notice { color: var(--vscode-descriptionForeground) }
 time, .percent { white-space: nowrap }
 .notice { grid-column: 1/-1 }
