@@ -56,7 +56,7 @@ class ChatTree {
   }
   getChildren(parent) { return treeNodes(this.model, parent); }
 
-  getTreeItem(node) {
+  getTreeItem(node, rows = this.model.rows) {
     if (node.kind === 'notice') {
       const item = new vscode.TreeItem(node.label);
       item.id = 'chat-notice';
@@ -72,8 +72,17 @@ class ChatTree {
       item.description = String(node.count);
       return item;
     }
-    const row = this.model.rows.get(node.id);
+    const row = rows.get(node.id);
     if (!row) return new vscode.TreeItem('Chat list changed');
+    if (row.provider === 'Claude') {
+      const item = new vscode.TreeItem(row.title);
+      const mins = Math.max(0, Math.floor((Date.now() / 1000 - row.updated) / 60));
+      const age = mins < 1 ? 'now' : mins < 60 ? mins + 'm' : mins < 1440 ? Math.floor(mins / 60) + 'h' : Math.floor(mins / 1440) + 'd';
+      item.description = (row.tokens == null ? '—' : compactTokens.format(row.tokens)) + ' · ' + age;
+      item.tooltip = row.title + '\nResume in the Claude Code terminal';
+      item.iconPath = this.model.icons.closed;
+      return item;
+    }
     const open = this.model.openIds.has(row.id);
     const status = sessionStatus(row, open);
     const pinned = this.model.preferences.pins.includes(row.id);

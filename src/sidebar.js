@@ -1,15 +1,22 @@
 'use strict';
 
 const vscode = require('vscode');
+const fs = require('node:fs');
+const path = require('node:path');
 const { randomBytes } = require('node:crypto');
 const { escapeHtml: esc, usageHtml } = require('./usage');
 
 const { detailsHtml, dashboard } = require('./usageDetails');
 const { sortChats, sortOptions } = require('./catalog');
 const { Codex } = require('./rpc');
+const claudeUsage = require('./claudeUsage');
+const { loadClaude } = require('./claude');
+const { treeNodes } = require('./views');
+const { compactTokens } = require('./catalog');
 
 const toolbarActions = [
   ['new', 'New chat', 'M8 2v12M2 8h12'],
+  ['newClaude', 'New Claude chat', 'M4 3v8M0 7h8m1 6 3-8 3 8m-5-3h4'],
   ['newGroup', 'Create group', 'M1.5 12.5v-10h4l2 2h6v3M8 12h7m-3.5-3.5v7'],
 ];
 const archivePath = 'M1.5 2.5h13v3h-13zM3 5.5v7.8h10V5.5M6.3 8h3.4';
@@ -29,7 +36,7 @@ const compactActions = toolbarActions.filter(([id]) => id === 'newGroup');
 const toolbarCommands = new Set([...toolbarActions, ...moreActions].map(([id]) => id));
 const actionIcon = (path) => `<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
 const toolsHtml = toolbarActions.map(([id, label, path]) =>
-  `<button data-command="${id}" aria-label="${label}" data-tooltip>${actionIcon(path)}</button>`).join('');
+  `<button data-command="${id}"${id === 'newClaude' ? ' hidden' : ''} aria-label="${label}" data-tooltip>${actionIcon(path)}</button>`).join('');
 
 const actionButtons = (actions) => '<span class="row-actions">' + actions.map(([action, label, path]) =>
   '<button type="button" data-action="' + action + '" aria-label="' + label +
@@ -79,6 +86,8 @@ const filterFields = filters.map(([legend, choices]) => '<fieldset>' + (legend ?
 class SidebarView {
   constructor(model, extensionUri) {
     this.model = model;
+    this.claudeRows = new Map();
+    this.claudeCache = new Map();
     this.media = vscode.Uri.joinPath(extensionUri, 'media');
     this.title = 'Workspace Chats';
   }
@@ -180,6 +189,16 @@ class SidebarView {
           <div class="model-actions"><button type="button" id="cancel-model">Close</button><button id="save-model" disabled>Save</button></div>
         </form>
       </dialog>
+      <details id="claude-usage" hidden open><summary>Claude usage</summary><div id="claude-meters"></div>
+        <footer><span id="claude-checked"></span><button id="claude-details">View details</button></footer></details>
+      <dialog id="claude-dialog" aria-labelledby="claude-title">
+        <header><h2 id="claude-title">Claude usage</h2><button id="close-claude" aria-label="Close Claude usage" autofocus>×</button></header>
+        <div id="claude-report"><div id="claude-limits"></div>
+          <h3>Workspace activity</h3><p id="claude-total"></p>
+          <p>Recorded Claude sessions in this workspace. These tokens do not determine your plan limits.</p>
+          <p id="claude-status" role="status"></p></div>
+        <div class="usage-actions"><a href="https://claude.ai/settings/usage">Open usage online ↗</a><button id="refresh-claude">Refresh</button></div>
+      </dialog>
       <dialog id="usage-dialog" aria-labelledby="usage-title">
         <header><h2 id="usage-title">Usage details</h2><button id="close-usage" aria-label="Close usage details" autofocus>×</button></header>
         <div id="usage-report"></div>
@@ -203,6 +222,8 @@ class SidebarView {
   }
 
   async handleAction(message) {
+    if (message.type === 'refreshClaudeUsage') return this.checkClaudeUsage(true);
+    if (message.type === 'toolbar' && message.command === 'refresh') void this.checkClaudeUsage(true);
     if (message.type === 'saveFirstUse') return this.model.saveFirstUse(message.emoji, message.sections);
     if (message.type === 'usagePeriod' && ['recent', 'month', 'cycle'].includes(message.period)) {
       this.usagePeriod = message.period;
@@ -210,6 +231,26 @@ class SidebarView {
     }
     if (message.type === 'toolbar' && message.command === 'settings') {
       return vscode.commands.executeCommand('workbench.action.openSettings', '@ext:' + this.model.context.extension.id);
+    }
+    if (message.type === 'toolbar' && message.command === 'newClaude') {
+      if (!this.claudeEnabled()) return;
+      const claude = vscode.extensions.getExtension('anthropic.claude-code');
+      if (!claude) {
+        return vscode.commands.executeCommand('workbench.extensions.search', '@id:anthropic.claude-code');
+      }
+      await claude.activate();
+      return vscode.commands.executeCommand('claude-vscode.editor.open');
+    }
+    if (message.type === 'openClaude' && this.claudeEnabled()) {
+      const row = this.claudeRows.get(message.id);
+      if (!row || !this.model.scope.folders.includes(row.cwd)) return;
+      const extension = vscode.extensions.getExtension('anthropic.claude-code');
+      if (!extension) return vscode.commands.executeCommand('workbench.extensions.search', '@id:anthropic.claude-code');
+      const binary = path.join(extension.extensionPath, 'resources', 'native-binary', process.platform === 'win32' ? 'claude.exe' : 'claude');
+      if (!fs.existsSync(binary)) throw new Error('The Claude Code runtime is unavailable. Update Claude Code to resume this chat.');
+      vscode.window.createTerminal({ name: 'Claude Code', cwd: row.cwd, shellPath: binary,
+        shellArgs: ['--resume', row.sessionId] }).show();
+      return;
     }
     if (message.type === 'retryStartup') return this.model.refresh(true);
     if (message.type === 'refreshTabTitle') return this.model.refreshTabTitle(message);
@@ -335,7 +376,97 @@ class SidebarView {
       emoji: userValue('autoTitleEmoji'), sections: userValue('syncWorkspaceGroups') });
   }
 
+  claudeEnabled() {
+    return vscode.workspace.getConfiguration('codexChats').get('enableClaude', false);
+  }
+
+  codexProviderMark() {
+    if (this.codexMark === undefined) {
+      const extension = vscode.extensions.getExtension('openai.chatgpt');
+      try {
+        const svg = fs.readFileSync(path.join(extension.extensionPath, 'resources', 'blossom-black.svg'));
+        this.codexMark = '<img class="provider-mark" alt="Codex" data-tooltip="Codex" src="data:image/svg+xml;base64,' + svg.toString('base64') + '">';
+      } catch {
+        this.codexMark = '<span class="provider-name">Codex</span>';
+      }
+    }
+    return this.codexMark;
+  }
+
+  async refreshClaude() {
+    const scope = this.model.scope;
+    if (!this.claudeEnabled() || !scope.folders.length) {
+      this.claudeCache = new Map();
+      this.claudeRows.clear();
+      this.claudeFlight = undefined;
+      return;
+    }
+    if (this.claudeFlight === scope) return;
+    this.claudeFlight = scope;
+    const cache = this.claudeCache;
+    try {
+      const { rows, failed } = await loadClaude(scope.folders, cache);
+      if (scope !== this.model.scope || cache !== this.claudeCache || !this.claudeEnabled()) return;
+      this.claudeRows = rows;
+      this.claudeScope = scope;
+      this.claudeFailed = failed;
+      void this.checkClaudeUsage();
+      this.renderProviders();
+      this.renderChats();
+    } finally {
+      if (cache === this.claudeCache && scope === this.claudeFlight) this.claudeFlight = undefined;
+    }
+  }
+
+  claudeProviderMark() {
+    if (this.claudeMark === undefined) {
+      try {
+        const extension = vscode.extensions.getExtension('anthropic.claude-code');
+        const svg = fs.readFileSync(path.join(extension.extensionPath, 'resources', 'claude-logo.svg'));
+        this.claudeMark = '<img class="claude-mark" alt="Claude" data-tooltip="Claude" src="data:image/svg+xml;base64,' + svg.toString('base64') + '">';
+      } catch { this.claudeMark = '<span>Claude</span>'; }
+    }
+    return this.claudeMark;
+  }
+
+  async checkClaudeUsage(force = false) {
+    const cwd = this.model.scope.folders[0];
+    const expired = this.accountWindows?.some(row => row.reset && row.reset <= Date.now());
+    if (!this.claudeEnabled() || !cwd || !this.visible || !this.ready || this.usageCheck ||
+        Date.now() - (this.lastAttempt || 0) < (force ? 0 : expired ? 60000 : 900000)) return;
+    const check = this.usageCheck = new AbortController();
+    this.lastAttempt = Date.now();
+    this.renderProviders();
+    let rows;
+    try { rows = await claudeUsage.readUsage(vscode, cwd, check.signal); }
+    catch { rows = []; }
+    if (check !== this.usageCheck) return;
+    this.usageCheck = undefined;
+    this.accountWindows = rows;
+    this.checkedClaude = rows.length ? Date.now() : undefined;
+    this.renderProviders();
+  }
+
+  renderProviders() {
+    const claude = this.claudeEnabled();
+    const rows = this.claudeScope === this.model.scope ? [...this.claudeRows.values()] : [];
+    const totals = rows.map(row => row.tokens).filter(Number.isFinite);
+    let total = totals.length ? compactTokens.format(totals.reduce((a,b) => a+b, 0)) + ' workspace tokens' : 'No recorded workspace tokens';
+    if (this.claudeFailed || totals.length < rows.length) total += ' (partial)';
+    if (!claude) {
+      this.usageCheck?.abort();
+      this.usageCheck = this.lastAttempt = this.accountWindows = this.checkedClaude = undefined;
+    }
+    const windows = this.accountWindows || [];
+    const status = this.usageCheck ? 'Checking limits…' : this.checkedClaude ?
+      'Checked ' + new Date(this.checkedClaude).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) :
+      'Plan limits unavailable';
+    this.publish('providers', claudeUsage.meters(windows), { claude, total, status,
+      checking: !!this.usageCheck, limits: claudeUsage.meters(windows, true), codexMark: claude && this.codexProviderMark(), claudeMark: claude && this.claudeProviderMark() });
+  }
+
   renderStartup() {
+    this.renderProviders();
     this.renderRowLayout();
     this.renderFirstUse();
     this.publish('startup', '', { phase: this.model.startupPhase, message: this.model.startupMessage });
@@ -350,12 +481,20 @@ class SidebarView {
     if (!this.ready || !this.visible) return;
     this.renderTitleRefresh();
     const tree = this.model.tree;
-    const ranks = new Map(sortChats([...this.model.rows.values()], this.model.preferences).map((r, i) => [r.id, i]));
+    const providerMark = this.claudeEnabled() ? this.codexProviderMark() : '';
+    const rows = new Map(this.model.rows);
+    if (providerMark && this.claudeScope === this.model.scope) {
+      for (const [id, row] of this.claudeRows) rows.set(id, row);
+    }
+    const children = parent => treeNodes({ rows, preferences: this.model.preferences,
+      chatNotice: this.model.chatNotice }, parent);
+    const ranks = new Map(sortChats([...rows.values()], this.model.preferences).map((r, i) => [r.id, i]));
     const render = (node, group = '') => {
-      const item = tree.getTreeItem(node);
+      const item = tree.getTreeItem(node, rows);
       if (node.kind === 'notice') return '<div class="notice">' + esc(item.label) + '</div>';
       const isGroup = node.kind === 'group';
-      const chat = this.model.rows.get(node.id);
+      const chat = rows.get(node.id);
+      const claude = chat?.provider === 'Claude';
       let facets = '';
       if (!isGroup && chat) {
         const state = chat.display;
@@ -386,22 +525,22 @@ class SidebarView {
         '" data-kind="' + node.kind + '" data-id="' + id + '" data-group="' + esc(group) +
         '"' + facets + ' data-commands="' + commands + '" data-tooltip="' + esc([item.tooltip || item.label, archiveHint].filter(Boolean).join('\n')) +
         '" aria-label="' + esc([item.accessibilityInformation?.label || item.label, lockText, archiveHint].filter(Boolean).join(', ')) + '"' +
-        (isGroup ? ' aria-expanded="true"' : item.contextValue !== 'archivedChat' ? ' data-movable="true"' : '') +
+        (isGroup ? ' aria-expanded="true"' : claude ? ' data-claude="true"' : item.contextValue !== 'archivedChat' ? ' data-movable="true"' : '') +
         '>' + icon + title + '<span class="meta">' +
-        pin + esc(item.description) + '</span>' + (item.contextValue === 'customGroup' ? groupActions : chat && !chat.archived ? (pending ? pendingActions : writer ? lockedActions : rowActions) : '') + '</div>';
+        pin + (claude ? this.claudeProviderMark() : chat ? providerMark : '') + esc(item.description) + '</span>' + (item.contextValue === 'customGroup' ? groupActions : chat && !claude && !chat.archived ? (pending ? pendingActions : writer ? lockedActions : rowActions) : '') + '</div>';
       return isGroup ? '<div class="chat-group" role="presentation">' + row + '<div role="group">' +
-        tree.getChildren(node).map((child) => render(child, node.id)).join('') + '</div></div>' : row;
+        children(node).map((child) => render(child, node.id)).join('') + '</div></div>' : row;
     };
     const active = this.model.editorChatId;
     const { sort, archived } = this.model.preferences;
-    this.publish('chats', tree.getChildren().map((node) => render(node)).join(''), {
+    this.publish('chats', children().map((node) => render(node)).join(''), {
       title: this.title, activeChatId: this.model.rows.has(active) ? active : null,
       sortLabel: (sortOptions.find((option) => option.sort === sort) || sortOptions[0]).label,
       showArchived: !!archived,
     });
   }
 
-  dispose() { this.view = undefined; this.ready = false; }
+  dispose() { this.usageCheck?.abort(); this.view = undefined; this.ready = false; }
 
   renderTitleRefresh() {
     if (this.ready && this.visible) this.publish('titleRefresh', '', { target: this.model.titleRefreshTarget() ?? null });

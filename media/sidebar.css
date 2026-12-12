@@ -19,6 +19,8 @@ body:not([data-startup=ready]) > :not(#startup), body[data-startup=ready] #start
 #more-tools summary:hover, #more-tools[open] summary { background: var(--vscode-toolbar-hoverBackground) }
 #browse button { font: inherit; color: inherit; background: transparent; border: 0; cursor: pointer; border-radius: 4px }
 .browse-tools button, #clear-search { width: 26px; height: 24px; display: grid; place-items: center }
+#browse button[data-command=newClaude][hidden] { display: none }
+#browse button[data-command=newClaude] { color: var(--vscode-charts-orange) }
 #browse svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round }
 #search-box svg { margin-left: 5px; color: var(--vscode-descriptionForeground) }
 #browse button:hover, #browse button[aria-expanded=true] { background: var(--vscode-toolbar-hoverBackground) }
@@ -129,21 +131,32 @@ input.sidebar-checkbox:focus, #browse [role=checkbox]:focus { outline: none }
   [data-kind=chat] .meta { grid-column: 2; min-width: 0; max-width: 100%; padding-inline-start: 10px }
 }
 .meta { color: var(--vscode-descriptionForeground); font-size: .92em }
+.meta :is(.provider-mark, .claude-mark) { width: 21px; height: 21px; vertical-align: middle; margin-inline-end: 5px }
+.vscode-dark .provider-mark, .vscode-high-contrast .provider-mark { filter: invert(1) }
+.provider-name { margin-inline-end: 5px }
 .chat-pin { width: 13px; height: 13px; vertical-align: -2px; margin-inline-end: 4px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round }
 [role=treeitem] { overflow: hidden }
 .caret { width: 6px; height: 6px; border-right: 1px solid; border-bottom: 1px solid; transform: rotate(-45deg); margin: 0 2px }
 [aria-expanded=true] .caret { transform: rotate(45deg) }
+#claude-usage { padding: 0 12px 6px; border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border) }
+.top #claude-usage { order: -1 }
+.claude-mark { filter: brightness(0) saturate(100%) invert(65%) sepia(52%) saturate(786%) hue-rotate(325deg) }
+.dual #browse .browse-tools > button:is([data-command=new],[data-command=newClaude]) {
+  position: relative; width: 30px; height: 30px; padding: 10px 10px 0 0; color: inherit }
+.dual #browse .browse-tools > button img {
+  position: absolute; top: 1px; right: 1px; width: 15px; height: 15px; margin: 0; pointer-events: none }
+.dual #browse .browse-tools > button:has(> span) { display: flex; width: auto; padding: 3px }
 #usage { flex: 0 0 auto; border-top: 1px solid var(--vscode-sideBarSectionHeader-border, var(--vscode-widget-border, transparent)); padding: 0 12px }
 .top #usage { order: -1; border-top: 0; border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border, var(--vscode-widget-border, transparent)) }
 summary { cursor: pointer; height: 22px; line-height: 22px; font-weight: 600; user-select: none }
 #meters { padding-bottom: 2px }
 .top #usage[open] #meters { padding-bottom: 8px }
-#section-dialog, #model-dialog, #usage-dialog { width: min(410px, calc(100% - 16px)); max-height: calc(100% - 16px); padding: 0;
+#section-dialog, #model-dialog, :is(#usage-dialog, #claude-dialog) { width: min(410px, calc(100% - 16px)); max-height: calc(100% - 16px); padding: 0;
   color: var(--vscode-foreground); background: var(--vscode-editorWidget-background, var(--vscode-sideBar-background));
   border: 1px solid var(--vscode-widget-border, var(--vscode-descriptionForeground)); border-radius: 6px;
   box-shadow: 0 4px 20px var(--vscode-widget-shadow) }
-#usage-dialog[open] { display: flex; flex-direction: column }
-#section-dialog::backdrop, #model-dialog::backdrop, #usage-dialog::backdrop { background: rgba(0,0,0,.35) }
+:is(#usage-dialog, #claude-dialog)[open] { display: flex; flex-direction: column }
+#section-dialog::backdrop, #model-dialog::backdrop, :is(#usage-dialog, #claude-dialog)::backdrop { background: rgba(0,0,0,.35) }
 #section-form { padding: 14px; display: grid; gap: 7px }
 #section-form h2 { font-size: 1.15em; margin: 0 0 5px }
 #section-form label:first-of-type { display: flex; align-items: center; gap: 6px; margin-bottom: 4px }
@@ -173,22 +186,22 @@ select { font: inherit; padding: 2px 7px; border-radius: var(--sidebar-control-r
 .model-actions button { padding: 4px 9px; font: inherit; cursor: pointer; border: 0; border-radius: 3px; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground) }
 #save-model { background: var(--vscode-button-background); color: var(--vscode-button-foreground) }
 #save-model:disabled { opacity: .6; cursor: default }
-#usage-dialog header, .usage-actions, .usage-fact { display: flex; align-items: center; justify-content: space-between; gap: 8px }
-#usage-dialog header { padding: 8px 12px }
-#usage-dialog h2 { font-size: 1.15em; margin: 0 }
-#usage-dialog h3 { margin: 16px 0 5px; font-size: 1em }
-#usage-dialog button { font: inherit; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground);
+:is(#usage-dialog, #claude-dialog) header, .usage-actions, .usage-fact { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+:is(#usage-dialog, #claude-dialog) header { padding: 8px 12px }
+:is(#usage-dialog, #claude-dialog) h2 { font-size: 1.15em; margin: 0 }
+:is(#usage-dialog, #claude-dialog) h3 { margin: 16px 0 5px; font-size: 1em }
+:is(#usage-dialog, #claude-dialog) button { font: inherit; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground);
   border: 1px solid var(--vscode-contrastBorder, color-mix(in srgb, currentColor 22%, transparent)); border-radius: 3px; padding: 3px 7px; cursor: pointer }
-#usage-dialog button:enabled:hover { background: var(--vscode-button-secondaryHoverBackground) }
-#usage-dialog button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px }
-#usage-dialog button:disabled { opacity: .55; cursor: default }
-#usage-dialog #close-usage { font-size: 18px; background: transparent; color: inherit; line-height: 1; border: 0 }
-#usage-dialog #close-usage:is(:hover, :focus-visible) { background: var(--vscode-toolbar-hoverBackground) }
-#usage-dialog #close-usage:focus-visible { outline: none; text-decoration: underline }
-#usage-report { padding: 0 12px; overflow: auto; min-height: 0; font-variant-numeric: tabular-nums }
-#usage-report p { margin: 4px 0 8px; color: var(--vscode-descriptionForeground) }
+:is(#usage-dialog, #claude-dialog) button:enabled:hover { background: var(--vscode-button-secondaryHoverBackground) }
+:is(#usage-dialog, #claude-dialog) button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px }
+:is(#usage-dialog, #claude-dialog) button:disabled { opacity: .55; cursor: default }
+:is(#usage-dialog, #claude-dialog) :is(#close-usage, #close-claude) { font-size: 18px; background: transparent; color: inherit; line-height: 1; border: 0 }
+:is(#usage-dialog, #claude-dialog) :is(#close-usage, #close-claude):is(:hover, :focus-visible) { background: var(--vscode-toolbar-hoverBackground) }
+:is(#usage-dialog, #claude-dialog) :is(#close-usage, #close-claude):focus-visible { outline: none; text-decoration: underline }
+:is(#usage-report, #claude-report) { padding: 0 12px; overflow: auto; min-height: 0; font-variant-numeric: tabular-nums }
+:is(#usage-report, #claude-report) p { margin: 4px 0 8px; color: var(--vscode-descriptionForeground) }
 .usage-window { padding-top: 8px }
-#usage-report aside { border-left: 2px solid var(--vscode-focusBorder); padding-left: 8px; margin: 12px 0; line-height: 1.4 }
+:is(#usage-report, #claude-report) aside { border-left: 2px solid var(--vscode-focusBorder); padding-left: 8px; margin: 12px 0; line-height: 1.4 }
 .activity-days { display: grid; grid-template-columns: max-content minmax(12px, 1fr) max-content; gap: 0 8px }
 .monthly-chart { --peak-color: #efae78; margin: 8px 0; font-variant-numeric: tabular-nums }
 .vscode-light .monthly-chart, .vscode-high-contrast-light .monthly-chart { --peak-color: #97501e }
@@ -212,10 +225,25 @@ select { font: inherit; padding: 2px 7px; border-radius: var(--sidebar-control-r
 .activity-range { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 4px 0 8px }
 .activity-day span { min-width: 5ch; text-align: right }
 .usage-fact { margin: 4px 0 }
-#usage-report .checked { margin-top: 12px; font-size: .92em }
+:is(#usage-report, #claude-report) .checked { margin-top: 12px; font-size: .92em }
 .usage-actions { padding: 8px 12px; border-top: 1px solid var(--vscode-widget-border, var(--vscode-sideBarSectionHeader-border)) }
 .usage-actions a { color: var(--vscode-textLink-foreground) }
 @media (max-width: 280px) { #usage { padding-inline: 6px } #usage .limits { column-gap: 6px } }
+#claude-details { color: var(--vscode-descriptionForeground); background: transparent; border: 0; padding: 0;
+  text-decoration: underline; text-underline-offset: 2px; font: inherit; white-space: nowrap; cursor: pointer }
+#claude-details:hover { color: var(--vscode-textLink-activeForeground) }
+#claude-checked { color: var(--vscode-descriptionForeground) }
+#claude-usage, #claude-report { container-type: inline-size }
+:is(#claude-meters, #claude-limits) { display: grid; grid-template-columns: max-content minmax(18px,1fr) max-content max-content; column-gap: 8px }
+.claude-meter { display: grid; grid-column: 1/-1; grid-template-columns: subgrid; gap: 2px 8px; align-items: center; min-height: 21px; font-variant-numeric: tabular-nums }
+.claude-meter .balance { grid-column: 1/-1; text-align: right }
+.claude-meter.near-limit { color: var(--vscode-editorWarning-foreground) }
+.claude-meter.near-limit progress::-webkit-progress-value { background: currentColor }
+@container (max-width: 260px) {
+  :is(#claude-meters, #claude-limits) { grid-template-columns: max-content minmax(18px,1fr) max-content }
+  .claude-meter { padding-block: 3px }
+  .claude-meter time { grid-column: 1/-1; text-align: right; white-space: normal }
+}
 .limits { display: grid; grid-template-columns: max-content minmax(18px,1fr) max-content max-content;
   align-items: center; gap: 0 10px; font-variant-numeric: tabular-nums }
 .row { display: grid; grid-template-columns: subgrid; grid-column: 1/-1; align-items: center; min-height: 21px }

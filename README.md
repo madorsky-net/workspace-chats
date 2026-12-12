@@ -234,6 +234,8 @@ Each window runs its own Codex backend. A permission prompt in another backend c
 
 **Figure: A small gap separates View details from the toolbar when usage is at the top.**
 
+Hover over a Claude or Codex reset countdown or focus it with the keyboard to see the local reset time, for example **Sun, 13 Dec, 7:30 PM**.
+
 The collapsible **Codex usage** section appears above the toolbar by default. It shows the percentage used and time until reset for each limit Codex reports, including five-hour and weekly limits. Choose **Bottom** in **Workspace Chats › Usage Position** to move it below the chat list. Chats refresh about every seven seconds while the list is visible. Usage refreshes about every 90 seconds and responds to limit updates. Choose **… → Refresh chats and usage** for an immediate check.
 
 If the usage check fails, the usage section shows **Usage unavailable** and clears the account email. Refresh after signing back in to see current account details.
@@ -275,6 +277,26 @@ Choose **… → Model configuration** to set the default model and reasoning ef
 **Figure: Two checked models form the editor shortlist, with the default model and reasoning effort selected above.**
 
 Click **Save**, then run **Developer: Reload Window**. The shortlist is a snapshot of the runtime catalog shared by local clients using the same Codex configuration. To restore the standard updating catalog, check every model, save and reload. Existing custom catalogs or providers control their own lists. Profiles and managed settings can take precedence.
+
+## Open a Claude Code editor
+
+In VS Code Settings, turn on **Codex Chats: Enable Claude**. Use the **Workspace** settings tab to enable it for one workspace. In dual-provider mode, the monochrome Codex icon appears next to each Codex chat’s token count. The plus with the orange Claude icon opens a native Claude Code editor. Selecting a saved Claude session resumes it in a VS Code terminal with the bundled Claude Code CLI. The sidebar reads local Claude session files for open project folders and totals recorded input, output, cache creation and cache reads. In a trusted local workspace, the sidebar checks the official Claude Code CLI’s `/usage` screen in a temporary terminal when visible, then about every 15 minutes. Bars show usage and the labels show how much remains. Fable and spend limits appear only when the CLI reports recognized figures. The reader depends on the English CLI display and VS Code’s bundled terminal library. If limits are unavailable, use **View details → Open usage online**. **View details** also shows workspace tokens and a **Refresh** button. The extension keeps the reported limits in memory. If Claude Code is missing, the button opens its official extension listing.
+
+![Workspace Chats toolbar with separate Codex and Claude create actions](docs/screenshots/v0.20.19/provider-toolbar.png)
+
+**Figure: Claude usage shows remaining allowances above the combined chat list. The example uses synthetic plan limits.**
+
+![Provider icons and countdowns in a narrow sidebar](docs/screenshots/v0.20.19/provider-toolbar-narrow.png)
+
+**Figure: At 320 pixels, each chat shows its provider beside the token count.**
+
+![Reset countdown with a day-first tooltip](docs/screenshots/v0.20.19/reset-tooltip.png)
+
+**Figure: Hover over a countdown to see the local reset time in Claude or Codex.**
+
+![Claude usage details showing usage credits and separate workspace activity](docs/screenshots/v0.20.19/claude-details.png)
+
+**Figure: View details separates account limits from tokens recorded in this workspace.**
 
 ## Customize title emojis
 

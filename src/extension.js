@@ -78,6 +78,11 @@ class Sidebar {
           this.sessions.renderFirstUse();
           refreshVisible();
         }
+        if (e.affectsConfiguration('codexChats.enableClaude')) {
+          this.sessions.renderProviders();
+          void this.sessions.refreshClaude();
+          this.sessions.renderChats();
+        }
         if (e.affectsConfiguration('codexChats.usagePosition')) this.renderUsage();
         if (e.affectsConfiguration('codexChats.chatRowWrapWidth')) this.sessions.renderRowLayout();
         if (e.affectsConfiguration('claudeCode.newLook')) syncLook();
@@ -395,6 +400,7 @@ class Sidebar {
       this.sessions.renderStartup();
     }
     this.renderUsage();
+    void this.sessions?.refreshClaude?.();
     const usage = this.refreshUsage(force);
     await Promise.all([this.refreshHistory(), usage]);
   }

@@ -249,6 +249,7 @@ function toggle(row) {
 }
 function activate(row) {
   if (row.dataset.kind === 'group') toggle(row);
+  else if (row.dataset.claude) api.postMessage({ type: 'openClaude', id: row.dataset.id });
   else if (row.dataset.movable) api.postMessage({ type: 'open', id: row.dataset.id });
 }
 function finishRename(restoreFocus) {
@@ -543,6 +544,10 @@ window.addEventListener('keydown', (event) => { if (event.key === 'Escape' && ge
 window.addEventListener('pointerup', endMove);
 window.addEventListener('pointercancel', endMove);
 tree.addEventListener('lostpointercapture', endMove);
+const claudeDialog = document.getElementById('claude-dialog');
+document.getElementById('claude-details').onclick = () => claudeDialog.showModal();
+document.getElementById('close-claude').onclick = () => claudeDialog.close();
+document.getElementById('refresh-claude').onclick = () => api.postMessage({ type: 'refreshClaudeUsage' });
 const dialog = document.getElementById('usage-dialog');
 const modelDialog = document.getElementById('model-dialog');
 const modelChoice = document.getElementById('model-choice');
@@ -613,6 +618,29 @@ function applyRowLayout() {
 }
 
 window.addEventListener('message', ({ data }) => {
+  if (data.type === 'providers') {
+    document.getElementById('claude-usage').hidden = !data.claude;
+    if (!data.claude && claudeDialog.open) claudeDialog.close();
+    document.getElementById('claude-total').textContent = data.total;
+    document.getElementById('claude-meters').innerHTML = data.html;
+    document.getElementById('claude-limits').innerHTML = data.limits;
+    document.getElementById('claude-checked').textContent = data.status;
+    document.getElementById('claude-status').textContent = data.html || data.checking ? data.status :
+      'Claude Code did not report limits. Check /usage in a trusted local workspace or open usage online.';
+    document.getElementById('refresh-claude').disabled = data.checking;
+    const codex = document.querySelector('[data-command=new]');
+    const claude = document.querySelector('[data-command=newClaude]');
+    claude.hidden = !data.claude;
+    document.body.classList.toggle('dual', data.claude);
+    codex.querySelector('svg').nextElementSibling?.remove();
+    if (data.claude) {
+      codex.insertAdjacentHTML('beforeend', data.codexMark);
+      claude.innerHTML = codex.querySelector('svg').outerHTML + data.claudeMark;
+    }
+    document.querySelector('[data-command=new]').setAttribute('aria-label', data.claude ? 'New Codex chat' : 'New chat');
+    moreTools.querySelector('[data-command=modelDefaults] span').textContent = data.claude ? 'Model configuration (Codex)' : 'Model configuration';
+    return;
+  }
   if (data.type === 'rowLayout') {
     rowWrapQuery?.removeEventListener('change', applyRowLayout);
     rowWrapQuery = window.matchMedia(data.width === 0 ? 'not all' : `(max-width: ${data.width}px)`);
