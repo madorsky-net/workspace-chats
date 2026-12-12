@@ -288,7 +288,7 @@ In VS Code Settings, turn on **Codex Chats: Enable Claude**. Use the **Workspace
 
 ![Provider icons and countdowns in a narrow sidebar](docs/screenshots/v0.20.19/provider-toolbar-narrow.png)
 
-**Figure: At 320 pixels, each chat shows its provider beside the token count.**
+**Figure: At 320 pixels, smaller provider icons sit beside the token count on the second line.**
 
 ![Reset countdown with a day-first tooltip](docs/screenshots/v0.20.19/reset-tooltip.png)
 

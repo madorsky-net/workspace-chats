@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Reduced the Claude and Codex icons beside chat usage by 15% and centered them with the text. Local build 0.20.100, PR #96, issue #95.
+
 - Aligned Codex, Claude and credit meter tracks across the sidebar, including when a reset time is missing. Local build 0.20.99, PR #96, issue #97.
 
 - Claude and Codex show usage in the same direction. Spending meters show the amount used against the limit. Only the meter fill changes color near a limit. Restored the original chat icons and slightly enlarged the badges on the plus buttons. Local build 0.20.98, PR #96, issues #95 and #97.
