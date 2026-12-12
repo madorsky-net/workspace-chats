@@ -131,7 +131,7 @@ input.sidebar-checkbox:focus, #browse [role=checkbox]:focus { outline: none }
   [data-kind=chat] .meta { grid-column: 2; min-width: 0; max-width: 100%; padding-inline-start: 10px }
 }
 .meta { color: var(--vscode-descriptionForeground); font-size: .92em }
-.provider-mark { width: 14px; height: 14px; vertical-align: -2px; margin-inline-end: 5px }
+.meta :is(.provider-mark, .claude-mark) { width: 21px; height: 21px; vertical-align: middle; margin-inline-end: 5px }
 .vscode-dark .provider-mark, .vscode-high-contrast .provider-mark { filter: invert(1) }
 .provider-name { margin-inline-end: 5px }
 .chat-pin { width: 13px; height: 13px; vertical-align: -2px; margin-inline-end: 4px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round }
@@ -140,11 +140,11 @@ input.sidebar-checkbox:focus, #browse [role=checkbox]:focus { outline: none }
 [aria-expanded=true] .caret { transform: rotate(45deg) }
 #claude-usage { padding: 0 12px 6px; border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border) }
 .top #claude-usage { order: -1 }
-.claude-mark { vertical-align: -2px; width: 14px; height: 14px; margin-right: 5px; filter: brightness(0) saturate(100%) invert(65%) sepia(52%) saturate(786%) hue-rotate(325deg) }
+.claude-mark { filter: brightness(0) saturate(100%) invert(65%) sepia(52%) saturate(786%) hue-rotate(325deg) }
 .dual #browse .browse-tools > button:is([data-command=new],[data-command=newClaude]) {
-  position: relative; width: 26px; height: 26px; padding: 5px 5px 0 0; color: inherit }
+  position: relative; width: 30px; height: 30px; padding: 10px 10px 0 0; color: inherit }
 .dual #browse .browse-tools > button img {
-  position: absolute; top: 1px; right: 1px; width: 10px; height: 10px; margin: 0; pointer-events: none }
+  position: absolute; top: 1px; right: 1px; width: 15px; height: 15px; margin: 0; pointer-events: none }
 .dual #browse .browse-tools > button:has(> span) { display: flex; width: auto; padding: 3px }
 #usage { flex: 0 0 auto; border-top: 1px solid var(--vscode-sideBarSectionHeader-border, var(--vscode-widget-border, transparent)); padding: 0 12px }
 .top #usage { order: -1; border-top: 0; border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border, var(--vscode-widget-border, transparent)) }
@@ -239,7 +239,7 @@ select { font: inherit; padding: 2px 7px; border-radius: var(--sidebar-control-r
 .claude-meter .balance { grid-column: 1/-1; text-align: right }
 .claude-meter.near-limit { color: var(--vscode-editorWarning-foreground) }
 .claude-meter.near-limit progress::-webkit-progress-value { background: currentColor }
-@container (max-width: 415px) {
+@container (max-width: 260px) {
   :is(#claude-meters, #claude-limits) { grid-template-columns: max-content minmax(18px,1fr) max-content }
   .claude-meter { padding-block: 3px }
   .claude-meter time { grid-column: 1/-1; text-align: right; white-space: normal }

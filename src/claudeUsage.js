@@ -2,8 +2,7 @@
 
 const path = require('node:path');
 const { stripVTControlCharacters } = require('node:util');
-const { resetCountdown } = require('./catalog');
-const { escapeHtml: esc } = require('./usage');
+const { escapeHtml: esc, resetHtml } = require('./usage');
 
 function resetTime(text, now) {
   const match = text.match(/^Resets(?:([A-Z][a-z]{2})(\d{1,2}),)?(\d{1,2})(?::(\d{2}))?(am|pm)\(([\w/+-]+)\)/i);
@@ -53,9 +52,7 @@ function parseUsage(output, now = Date.now()) {
 function meters(rows, details = false, now = Date.now()) {
   return rows.map(({ label, used, reset, balance, spent }) => {
     const left = Number(Math.max(0, 100 - used).toFixed(1));
-    const time = reset ? '<time>' + esc(resetCountdown(reset, now)) + ' · ' +
-      esc(new Date(reset).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit',
-        ...(balance ? { month: 'short', day: 'numeric' } : {}) })) + '</time>' : '';
+    const time = resetHtml(reset, now);
     const warning = used >= 100 ? 'Limit reached' : used >= 90 ? 'Near limit' : '';
     return '<div class="claude-meter' + (warning ? ' near-limit' : '') + '"><span>' + esc(label) +
       '</span><progress max="100" value="' + Math.min(100, used) + '" aria-label="' + esc(label) +

@@ -1,7 +1,7 @@
 'use strict';
 
-const { usageRows, resetCountdown, compactTokens } = require('./catalog');
-const { escapeHtml: esc } = require('./usage');
+const { usageRows, compactTokens } = require('./catalog');
+const { escapeHtml: esc, resetHtml } = require('./usage');
 
 const dashboard = 'https://chatgpt.com/settings/usage?tab=overview';
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
@@ -126,8 +126,8 @@ function detailsHtml({ limits, activity, baseline, checked, loading, notice, bus
   if (loading) return '<p role="status">Checking account usage…</p>';
   const rows = usageRows(limits);
   const windows = rows.map((r) => {
-    const reset = r.resetAt ? '<p>' + (r.resetAt > now ? 'Resets ' + esc(resetCountdown(r.resetAt, now)) : 'Reset due') +
-      ' · ' + esc(date(r.resetAt)) + '</p>' : '';
+    const time = resetHtml(r.resetAt, now);
+    const reset = time ? '<p>' + (r.resetAt > now ? 'Resets ' : '') + time + '</p>' : '';
     const tracking = baseline && baseline === dailyAllowance(baseline, limits, rows, now) && baseline.label === r.label ?
       '<p>Today since ' + esc(new Date(baseline.at).toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'})) +
       ' · ' + number.format(r.percent - baseline.percent) + ' percentage points used</p>' : '';

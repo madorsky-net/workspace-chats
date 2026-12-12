@@ -403,6 +403,25 @@ test('Claude session priority, gray open and empty closed markers, and tab membe
   assert.match(modern.unread, /#d97757/);
 });
 
+test('Claude and Codex show the same countdown and day-first local tooltip in both views', () => {
+  const { resetHtml } = require('../src/usage');
+  const { meters } = require('../src/claudeUsage');
+  const { detailsHtml } = require('../src/usageDetails');
+  const reset = +new Date(2026, 11, 13, 19, 30, 45);
+  const now = reset - 7200000;
+  const time = resetHtml(reset, now);
+  assert.match(time, /aria-description="Sun, 13 Dec, 7:30 PM">in 2h 0m<\/time>/);
+  const limits = { rateLimits: { primary: { windowDurationMins: 300, usedPercent: 42, resetsAt: reset / 1000 } } };
+  for (const html of [usageHtml(usageRows(limits), '', true, now), detailsHtml({ limits, checked: now }, now),
+    ...[false, true].map(details => meters([{ label: 'Weekly limit', used: 42, reset }], details, now))]) {
+    assert.ok(html.includes(time));
+    assert.doesNotMatch(html.replace(/<[^>]*>/g, ''), /Sun,|7:30|13 Dec/);
+  }
+  assert.match(resetHtml(+new Date(2026, 11, 14), now), /Mon, 14 Dec, 12:00 AM/);
+  assert.match(resetHtml(+new Date(2026, 8, 1, 12), now), /Tue, 1 Sep, 12:00 PM/);
+  assert.equal(resetHtml(undefined, now), '');
+});
+
 test('usage renders only the account windows actually returned', () => {
   const window = (m, pct) => ({ windowDurationMins: m, usedPercent: pct, resetsAt: 1890000000 });
   const rows = usageRows({ rateLimitsByLimitId: { codex: { primary: window(10080, 37) } } });
