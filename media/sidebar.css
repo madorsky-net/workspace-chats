@@ -138,6 +138,11 @@ input.sidebar-checkbox:focus, #browse [role=checkbox]:focus { outline: none }
 [role=treeitem] { overflow: hidden }
 .caret { width: 6px; height: 6px; border-right: 1px solid; border-bottom: 1px solid; transform: rotate(-45deg); margin: 0 2px }
 [aria-expanded=true] .caret { transform: rotate(45deg) }
+#claude-usage { padding: 0 12px 6px; border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border) }
+.top #claude-usage { order: -1 }
+.claude-mark { vertical-align: -2px; width: 14px; height: 14px; margin-right: 5px; filter: brightness(0) saturate(100%) invert(65%) sepia(52%) saturate(786%) hue-rotate(325deg) }
+.dual #browse .browse-tools > button:is([data-command=new],[data-command=newClaude]) { display: flex; width: auto; align-items: center; padding: 3px; color: inherit }
+.dual #browse .browse-tools > button img { margin: 0 }
 #usage { flex: 0 0 auto; border-top: 1px solid var(--vscode-sideBarSectionHeader-border, var(--vscode-widget-border, transparent)); padding: 0 12px }
 .top #usage { order: -1; border-top: 0; border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border, var(--vscode-widget-border, transparent)) }
 summary { cursor: pointer; height: 22px; line-height: 22px; font-weight: 600; user-select: none }

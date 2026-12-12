@@ -249,6 +249,7 @@ function toggle(row) {
 }
 function activate(row) {
   if (row.dataset.kind === 'group') toggle(row);
+  else if (row.dataset.claude) api.postMessage({ type: 'openClaude', id: row.dataset.id });
   else if (row.dataset.movable) api.postMessage({ type: 'open', id: row.dataset.id });
 }
 function finishRename(restoreFocus) {
@@ -614,7 +615,17 @@ function applyRowLayout() {
 
 window.addEventListener('message', ({ data }) => {
   if (data.type === 'providers') {
-    document.querySelector('[data-command=newClaude]').hidden = !data.claude;
+    document.getElementById('claude-usage').hidden = !data.claude;
+    document.getElementById('claude-total').textContent = data.total;
+    const codex = document.querySelector('[data-command=new]');
+    const claude = document.querySelector('[data-command=newClaude]');
+    claude.hidden = !data.claude;
+    document.body.classList.toggle('dual', data.claude);
+    codex.querySelector('svg').nextElementSibling?.remove();
+    if (data.claude) {
+      codex.insertAdjacentHTML('beforeend', data.codexMark);
+      claude.innerHTML = codex.querySelector('svg').outerHTML + data.claudeMark;
+    }
     document.querySelector('[data-command=new]').setAttribute('aria-label', data.claude ? 'New Codex chat' : 'New chat');
     moreTools.querySelector('[data-command=modelDefaults] span').textContent = data.claude ? 'Model configuration (Codex)' : 'Model configuration';
     return;

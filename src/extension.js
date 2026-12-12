@@ -80,6 +80,7 @@ class Sidebar {
         }
         if (e.affectsConfiguration('codexChats.enableClaude')) {
           this.sessions.renderProviders();
+          void this.sessions.refreshClaude();
           this.sessions.renderChats();
         }
         if (e.affectsConfiguration('codexChats.usagePosition')) this.renderUsage();
@@ -399,6 +400,7 @@ class Sidebar {
       this.sessions.renderStartup();
     }
     this.renderUsage();
+    void this.sessions?.refreshClaude?.();
     const usage = this.refreshUsage(force);
     await Promise.all([this.refreshHistory(), usage]);
   }

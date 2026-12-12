@@ -31,6 +31,27 @@ try {
   ({ markerImages } = require('../src/markers'));
 } finally { Module._load = resolver; }
 
+test('Claude totals isolate workspaces and count repeated assistant messages once', async t => {
+  const { loadClaude } = require('../src/claude');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'workspace-claude-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const dir = path.join(home, 'projects', project.replace(/[^a-zA-Z0-9]/g, '-'));
+  fs.mkdirSync(dir, { recursive: true });
+  for (const [sessionId, cwd] of [[ids[0], project], [ids[1], neighbor]]) {
+    const event = { sessionId, cwd, type: 'assistant', message: { id: 'same', usage: { output_tokens: 100, cache_read_input_tokens: 20 } } };
+    const lines = [event, event, { type: 'ai-title', sessionId, aiTitle: 'Test workspace' }];
+    fs.writeFileSync(path.join(dir, sessionId + '.jsonl'), lines.map(x => JSON.stringify(x)).join('\n') + '\n{');
+  }
+  const cache = new Map();
+  const { rows } = await loadClaude([project], cache, home);
+  assert.equal(rows.size, 1);
+  const row = rows.get('claude:' + ids[0]);
+  assert.equal(row.tokens, 120);
+  assert.equal(row.title, 'Test workspace');
+  assert.equal((await loadClaude([], cache, home)).rows.size, 0);
+  assert.equal(cache.size, 0);
+});
+
 test('Claude create uses the official extension only when the user enables it', async () => {
   const { SidebarView } = require('../src/sidebar');
   const view = Object.create(SidebarView.prototype);
