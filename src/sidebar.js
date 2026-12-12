@@ -9,6 +9,7 @@ const { escapeHtml: esc, usageHtml } = require('./usage');
 const { detailsHtml, dashboard } = require('./usageDetails');
 const { sortChats, sortOptions } = require('./catalog');
 const { Codex } = require('./rpc');
+const claudeUsage = require('./claudeUsage');
 const { loadClaude } = require('./claude');
 const { treeNodes } = require('./views');
 const { compactTokens } = require('./catalog');
@@ -188,7 +189,16 @@ class SidebarView {
           <div class="model-actions"><button type="button" id="cancel-model">Close</button><button id="save-model" disabled>Save</button></div>
         </form>
       </dialog>
-      <details id="claude-usage" hidden open><summary>Claude usage</summary><footer><span id="claude-total"></span><a href="https://claude.ai/settings/usage">Account usage ↗</a></footer></details>
+      <details id="claude-usage" hidden open><summary>Claude usage</summary><div id="claude-meters"></div>
+        <footer><span id="claude-checked"></span><button id="claude-details">View details</button></footer></details>
+      <dialog id="claude-dialog" aria-labelledby="claude-title">
+        <header><h2 id="claude-title">Claude usage</h2><button id="close-claude" aria-label="Close Claude usage" autofocus>×</button></header>
+        <div id="claude-report"><div id="claude-limits"></div>
+          <h3>Workspace activity</h3><p id="claude-total"></p>
+          <p>Recorded Claude sessions in this workspace. These tokens do not determine your plan limits.</p>
+          <p id="claude-status" role="status"></p></div>
+        <div class="usage-actions"><a href="https://claude.ai/settings/usage">Open usage online ↗</a><button id="refresh-claude">Refresh</button></div>
+      </dialog>
       <dialog id="usage-dialog" aria-labelledby="usage-title">
         <header><h2 id="usage-title">Usage details</h2><button id="close-usage" aria-label="Close usage details" autofocus>×</button></header>
         <div id="usage-report"></div>
@@ -212,6 +222,8 @@ class SidebarView {
   }
 
   async handleAction(message) {
+    if (message.type === 'refreshClaudeUsage') return this.checkClaudeUsage(true);
+    if (message.type === 'toolbar' && message.command === 'refresh') void this.checkClaudeUsage(true);
     if (message.type === 'saveFirstUse') return this.model.saveFirstUse(message.emoji, message.sections);
     if (message.type === 'usagePeriod' && ['recent', 'month', 'cycle'].includes(message.period)) {
       this.usagePeriod = message.period;
@@ -398,6 +410,7 @@ class SidebarView {
       this.claudeRows = rows;
       this.claudeScope = scope;
       this.claudeFailed = failed;
+      void this.checkClaudeUsage();
       this.renderProviders();
       this.renderChats();
     } finally {
@@ -416,13 +429,40 @@ class SidebarView {
     return this.claudeMark;
   }
 
+  async checkClaudeUsage(force = false) {
+    const cwd = this.model.scope.folders[0];
+    const expired = this.accountWindows?.some(row => row.reset && row.reset <= Date.now());
+    if (!this.claudeEnabled() || !cwd || !this.visible || !this.ready || this.usageCheck ||
+        Date.now() - (this.lastAttempt || 0) < (force ? 0 : expired ? 60000 : 900000)) return;
+    const check = this.usageCheck = new AbortController();
+    this.lastAttempt = Date.now();
+    this.renderProviders();
+    let rows;
+    try { rows = await claudeUsage.readUsage(vscode, cwd, check.signal); }
+    catch { rows = []; }
+    if (check !== this.usageCheck) return;
+    this.usageCheck = undefined;
+    this.accountWindows = rows;
+    this.checkedClaude = rows.length ? Date.now() : undefined;
+    this.renderProviders();
+  }
+
   renderProviders() {
     const claude = this.claudeEnabled();
     const rows = this.claudeScope === this.model.scope ? [...this.claudeRows.values()] : [];
     const totals = rows.map(row => row.tokens).filter(Number.isFinite);
     let total = totals.length ? compactTokens.format(totals.reduce((a,b) => a+b, 0)) + ' workspace tokens' : 'No recorded workspace tokens';
     if (this.claudeFailed || totals.length < rows.length) total += ' (partial)';
-    this.publish('providers', '', { claude, total, codexMark: claude && this.codexProviderMark(), claudeMark: claude && this.claudeProviderMark() });
+    if (!claude) {
+      this.usageCheck?.abort();
+      this.usageCheck = this.lastAttempt = this.accountWindows = this.checkedClaude = undefined;
+    }
+    const windows = this.accountWindows || [];
+    const status = this.usageCheck ? 'Checking limits…' : this.checkedClaude ?
+      'Checked ' + new Date(this.checkedClaude).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) :
+      'Plan limits unavailable';
+    this.publish('providers', claudeUsage.meters(windows), { claude, total, status,
+      checking: !!this.usageCheck, limits: claudeUsage.meters(windows, true), codexMark: claude && this.codexProviderMark(), claudeMark: claude && this.claudeProviderMark() });
   }
 
   renderStartup() {
@@ -500,7 +540,7 @@ class SidebarView {
     });
   }
 
-  dispose() { this.view = undefined; this.ready = false; }
+  dispose() { this.usageCheck?.abort(); this.view = undefined; this.ready = false; }
 
   renderTitleRefresh() {
     if (this.ready && this.visible) this.publish('titleRefresh', '', { target: this.model.titleRefreshTarget() ?? null });

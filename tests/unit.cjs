@@ -13,6 +13,28 @@ const { Activity, reconcileWriter } = require('../src/activity');
 const { usageHtml } = require('../src/usage');
 const { pathKey, workspaceChat, validId, plain, displayState, sessionStatus, sortChats, usageRows } = require('../src/catalog');
 
+test('Claude CLI limits use only labeled usage, with a separate reset per window', () => {
+  const { parseUsage, meters } = require('../src/claudeUsage');
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const now = +new Date(2026, 11, 30, 22);
+  const rows = parseUsage('Crrent session\x1b[32m██ 12% used Resets 1am (' + tz + ')' +
+    'Current week (all models) 33% used Resets Jan 2, 2:30pm (' + tz + ')' +
+    'Current week (Fable) 75% left Last 24h 99% used', now);
+  assert.deepEqual(rows.map(r=>r.used), [12,33,25]);
+  assert.equal(rows[0].reset, +new Date(2026,11,31,1));
+  assert.equal(rows[1].reset, +new Date(2027,0,2,14,30));
+  assert.match(meters(rows), /88% left/);
+  assert.deepEqual(parseUsage('Usage credits are off. 40% used'), []);
+});
+
+test('Claude currency meters preserve the cap and zero remaining without extrapolating from tokens', () => {
+  const { parseUsage, meters } = require('../src/claudeUsage');
+  for (const text of ['Usage credits $0/$0', 'Usage credits $30', 'Extra usage $20/€80']) assert.deepEqual(parseUsage(text), []);
+  assert.match(meters(parseUsage('Usage credits $0 / $250')), /100% left/);
+  assert.match(meters(parseUsage('Extra usage $225 of $250')), /Near limit/);
+  assert.match(meters(parseUsage('Monthly spend $260 / $250'), true), /\$0.00 left of \$250.00.*104% used.*Limit reached/);
+});
+
 const project = path.resolve('project'), neighbor = project + '-old';
 const ids = [randomUUID(), randomUUID(), randomUUID()];
 const input = (id = ids[0], cwd = project) => ({ id, cwd, name: 'Session', updatedAt: 200, createdAt: 100,

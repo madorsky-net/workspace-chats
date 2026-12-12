@@ -278,11 +278,15 @@ Click **Save**, then run **Developer: Reload Window**. The shortlist is a snapsh
 
 ## Open a Claude Code editor
 
-In VS Code Settings, turn on **Codex Chats: Enable Claude**. Use the **Workspace** settings tab to enable it for one workspace. In dual-provider mode, the monochrome Codex icon appears next to each Codex chat’s token count. The plus with the orange Claude icon opens a native Claude Code editor. Selecting a saved Claude session resumes it in a VS Code terminal with the bundled Claude Code CLI. The sidebar reads local Claude session files for open project folders and totals recorded input, output, cache creation and cache reads. Use **Account usage** for plan limits. If Claude Code is missing, the button opens its official extension listing.
+In VS Code Settings, turn on **Codex Chats: Enable Claude**. Use the **Workspace** settings tab to enable it for one workspace. In dual-provider mode, the monochrome Codex icon appears next to each Codex chat’s token count. The plus with the orange Claude icon opens a native Claude Code editor. Selecting a saved Claude session resumes it in a VS Code terminal with the bundled Claude Code CLI. The sidebar reads local Claude session files for open project folders and totals recorded input, output, cache creation and cache reads. In a trusted local workspace, the sidebar checks the official Claude Code CLI’s `/usage` screen in a temporary terminal when visible, then about every 15 minutes. Bars show usage and the labels show how much remains. Fable and spend limits appear only when the CLI reports recognized figures. The reader depends on the English CLI display and VS Code’s bundled terminal library. If limits are unavailable, use **View details → Open usage online**. **View details** also shows workspace tokens and a **Refresh** button. The extension keeps the reported limits in memory. If Claude Code is missing, the button opens its official extension listing.
 
 ![Workspace Chats toolbar with separate Codex and Claude create actions](docs/screenshots/v0.20.19/provider-toolbar.png)
 
-**Figure: The two create buttons show their provider icons above the combined chat list. Claude usage shows recorded workspace tokens.**
+**Figure: Claude usage shows remaining allowances above the combined chat list. The example uses synthetic plan limits.**
+
+![Claude usage details showing usage credits and separate workspace activity](docs/screenshots/v0.20.19/claude-details.png)
+
+**Figure: View details separates account limits from tokens recorded in this workspace.**
 
 ## Customize title emojis
 
