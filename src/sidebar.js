@@ -246,10 +246,14 @@ class SidebarView {
       if (!row || !this.model.scope.folders.includes(row.cwd)) return;
       const extension = vscode.extensions.getExtension('anthropic.claude-code');
       if (!extension) return vscode.commands.executeCommand('workbench.extensions.search', '@id:anthropic.claude-code');
-      const binary = path.join(extension.extensionPath, 'resources', 'native-binary', process.platform === 'win32' ? 'claude.exe' : 'claude');
-      if (!fs.existsSync(binary)) throw new Error('The Claude Code runtime is unavailable. Update Claude Code to resume this chat.');
-      vscode.window.createTerminal({ name: 'Claude Code', cwd: row.cwd, shellPath: binary,
-        shellArgs: ['--resume', row.sessionId] }).show();
+      try {
+        await extension.activate();
+        if (!this.claudeEnabled() || !this.model.scope.folders.includes(row.cwd) ||
+            this.claudeRows.get(message.id)?.sessionId !== row.sessionId) return;
+        await vscode.commands.executeCommand('claude-vscode.editor.open', row.sessionId);
+      } catch {
+        throw new Error('Could not open this conversation in Claude Code. Update Claude Code or select the chat from its Session History.');
+      }
       return;
     }
     if (message.type === 'retryStartup') return this.model.refresh(true);

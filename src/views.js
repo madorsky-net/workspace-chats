@@ -79,7 +79,7 @@ class ChatTree {
       const mins = Math.max(0, Math.floor((Date.now() / 1000 - row.updated) / 60));
       const age = mins < 1 ? 'now' : mins < 60 ? mins + 'm' : mins < 1440 ? Math.floor(mins / 60) + 'h' : Math.floor(mins / 1440) + 'd';
       item.description = (row.tokens == null ? '—' : compactTokens.format(row.tokens)) + ' · ' + age;
-      item.tooltip = row.title + '\nResume in the Claude Code terminal';
+      item.tooltip = row.title + '\nResume in a Claude Code editor tab';
       item.iconPath = this.model.icons.closed;
       return item;
     }

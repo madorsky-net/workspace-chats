@@ -89,6 +89,36 @@ test('Claude totals isolate workspaces and count repeated assistant messages onc
   assert.equal(cache.size, 0);
 });
 
+test('Claude row selection resumes the exact session in the native editor only', async t => {
+  const { SidebarView } = require('../src/sidebar');
+  const view = Object.create(SidebarView.prototype);
+  const calls = [], row = { cwd: project, sessionId: ids[0] };
+  const action = { type: 'openClaude', id: 'claude:' + ids[0] };
+  const saved = { commands: vs.commands, extensions: vs.extensions };
+  t.after(() => Object.assign(vs, saved));
+  view.model = { scope: { folders: [project] } };
+  view.claudeRows = new Map([[action.id, row]]);
+  vs.commands = { executeCommand: (...args) => calls.push(args) };
+  vs.extensions = { getExtension: () => undefined };
+  view.claudeEnabled = () => false;
+  await view.handleAction(action);
+  view.claudeEnabled = () => true;
+  await view.handleAction({ ...action, id: 'unknown' });
+  assert.deepEqual(calls, []);
+  await view.handleAction(action);
+  assert.deepEqual(calls.pop(), ['workbench.extensions.search', '@id:anthropic.claude-code']);
+  vs.extensions.getExtension = () => ({ activate: async () => {} });
+  await view.handleAction(action);
+  assert.deepEqual(calls.pop(), ['claude-vscode.editor.open', row.sessionId]);
+  vs.extensions.getExtension = () => ({ activate: async () => { view.model.scope.folders = [neighbor]; } });
+  await view.handleAction(action);
+  assert.deepEqual(calls, []);
+  view.model.scope.folders = [project];
+  vs.extensions.getExtension = () => ({ activate: async () => {} });
+  vs.commands.executeCommand = async () => { throw Error('unsupported'); };
+  await assert.rejects(view.handleAction(action), /Session History/);
+});
+
 test('Claude create uses the official extension only when the user enables it', async () => {
   const { SidebarView } = require('../src/sidebar');
   const view = Object.create(SidebarView.prototype);

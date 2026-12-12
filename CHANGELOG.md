@@ -4,6 +4,10 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Selecting a saved Claude conversation opens its native Claude Code editor tab. The plus button still starts a new chat. Local build 0.20.103, issue #98, PR #99.
+
+## 0.20.102 — Preview — 2026-12-13
+
 - Aligned the credit amount with the percentages above it in the sidebar and Claude usage details. Local build 0.20.101, PR #96, issue #97.
 
 - Reduced the Claude and Codex icons beside chat usage by 15% and centered them with the text. Local build 0.20.100, PR #96, issue #95.
@@ -15,7 +19,11 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 - See Claude plan limits and reported credit allowances in the sidebar. Workspace tokens moved to View details. Local build 0.20.96, PR #96, issue #97.
 - Enable Claude in VS Code Settings to open a native Claude editor from the Workspace Chats toolbar alongside Codex. The workspace opt-in adds local Claude history, token totals and square create buttons with a small provider icon above each plus. Issue #95, PR #96.
 
+## 0.20.89 — Preview — 2026-12-12
+
 - Windows writer identification allows extra time for cold helper startup. Release checks report missed owner lookups and retry Codex installation failures. Issue #91, PR #93.
+
+## 0.20.86 — Stable — 2026-12-12
 
 - New sidebar chats use keywords from the opening request to keep the subject visible in short titles. Development build 0.20.17, issue #88, PR #89.
 
