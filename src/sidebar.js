@@ -250,7 +250,7 @@ class SidebarView {
         await extension.activate();
         if (!this.claudeEnabled() || !this.model.scope.folders.includes(row.cwd) ||
             this.claudeRows.get(message.id)?.sessionId !== row.sessionId) return;
-        await vscode.commands.executeCommand('claude-vscode.editor.open', row.sessionId);
+        await vscode.commands.executeCommand('claude-vscode.editor.open', row.sessionId, undefined, vscode.ViewColumn.Active);
       } catch {
         throw new Error('Could not open this conversation in Claude Code. Update Claude Code or select the chat from its Session History.');
       }

@@ -4,7 +4,7 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
-- Selecting a saved Claude conversation opens its native Claude Code editor tab. The plus button still starts a new chat. Local build 0.20.103, issue #98, PR #99.
+- Selecting a saved Claude conversation opens a native Claude Code tab in the active editor group. The plus button still starts a new chat. Local build 0.20.104, issue #98, PR #99.
 
 ## 0.20.102 — Preview — 2026-12-13
 

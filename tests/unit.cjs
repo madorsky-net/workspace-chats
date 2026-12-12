@@ -56,7 +56,7 @@ const input = (id = ids[0], cwd = project) => ({ id, cwd, name: 'Session', updat
   status: { type: 'notLoaded' } });
 const root = new Set([pathKey(project)]);
 const row = () => workspaceChat(input(), { revision: '1', firstUnread: null }, root, false);
-const vs = { window: {}, workspace: { getConfiguration: () => ({ get: () => false }) }, env: {} };
+const vs = { ViewColumn: { Active: -1 }, window: {}, workspace: { getConfiguration: () => ({ get: () => false }) }, env: {} };
 const resolver = Module._load;
 let Sidebar, workspaceScope, treeNodes, openChatIds, markerImages;
 try {
@@ -109,7 +109,7 @@ test('Claude row selection resumes the exact session in the native editor only',
   assert.deepEqual(calls.pop(), ['workbench.extensions.search', '@id:anthropic.claude-code']);
   vs.extensions.getExtension = () => ({ activate: async () => {} });
   await view.handleAction(action);
-  assert.deepEqual(calls.pop(), ['claude-vscode.editor.open', row.sessionId]);
+  assert.deepEqual(calls.pop(), ['claude-vscode.editor.open', row.sessionId, undefined, vs.ViewColumn.Active]);
   vs.extensions.getExtension = () => ({ activate: async () => { view.model.scope.folders = [neighbor]; } });
   await view.handleAction(action);
   assert.deepEqual(calls, []);
