@@ -2,7 +2,7 @@
   "name": "workspace-chats",
   "displayName": "Workspace Chats for Codex",
   "description": "Organize native Codex chats by project in VS Code. Group conversations, see which need a reply, and reopen the original thread in the official Codex editor.",
-  "version": "0.20.17",
+  "version": "0.20.19",
   "icon": "media/ink-cyan.png",
   "license": "MIT",
   "publisher": "madorsky-net",
@@ -25,6 +25,12 @@
     "configuration": {
       "title": "Workspace Chats",
       "properties": {
+        "codexChats.enableClaude": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Show Claude Code actions alongside Codex in Workspace Chats."
+        },
         "codexChats.reopenRestoredChatsOnStartup": {
           "type": "string",
           "enum": ["off", "onTimeout", "always"],

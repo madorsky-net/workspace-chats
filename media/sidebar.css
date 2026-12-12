@@ -19,6 +19,8 @@ body:not([data-startup=ready]) > :not(#startup), body[data-startup=ready] #start
 #more-tools summary:hover, #more-tools[open] summary { background: var(--vscode-toolbar-hoverBackground) }
 #browse button { font: inherit; color: inherit; background: transparent; border: 0; cursor: pointer; border-radius: 4px }
 .browse-tools button, #clear-search { width: 26px; height: 24px; display: grid; place-items: center }
+#browse button[data-command=newClaude][hidden] { display: none }
+#browse button[data-command=newClaude] { color: var(--vscode-charts-orange) }
 #browse svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round }
 #search-box svg { margin-left: 5px; color: var(--vscode-descriptionForeground) }
 #browse button:hover, #browse button[aria-expanded=true] { background: var(--vscode-toolbar-hoverBackground) }

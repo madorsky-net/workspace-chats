@@ -31,6 +31,26 @@ try {
   ({ markerImages } = require('../src/markers'));
 } finally { Module._load = resolver; }
 
+test('Claude create uses the official extension only when the user enables it', async () => {
+  const { SidebarView } = require('../src/sidebar');
+  const view = Object.create(SidebarView.prototype);
+  const calls = [];
+  const previousCommands = vs.commands, previousExtensions = vs.extensions;
+  vs.commands = { executeCommand: (...args) => calls.push(args) };
+  try {
+    view.claudeEnabled = () => false;
+    await view.handleAction({ type: 'toolbar', command: 'newClaude' });
+    assert.deepEqual(calls, []);
+    view.claudeEnabled = () => true;
+    vs.extensions = { getExtension: () => undefined };
+    await view.handleAction({ type: 'toolbar', command: 'newClaude' });
+    assert.deepEqual(calls.pop(), ['workbench.extensions.search', '@id:anthropic.claude-code']);
+    vs.extensions.getExtension = id => ({ activate: async () => calls.push([id]) });
+    await view.handleAction({ type: 'toolbar', command: 'newClaude' });
+    assert.deepEqual(calls, [['anthropic.claude-code'], ['claude-vscode.editor.open']]);
+  } finally { vs.commands = previousCommands; vs.extensions = previousExtensions; }
+});
+
 test('exact normalized roots, Windows namespaced drive and UNC, POSIX case and neighboring folders', () => {
   assert.equal(pathKey('\\\\?\\D:\\Case\\Dir\\', 'win32'), pathKey('d:/case/DIR', 'win32'));
   assert.equal(pathKey('\\\\?\\UNC\\srv\\Share\\Proj', 'win32'), pathKey('\\\\srv\\share\\proj', 'win32'));

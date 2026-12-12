@@ -78,6 +78,7 @@ class Sidebar {
           this.sessions.renderFirstUse();
           refreshVisible();
         }
+        if (e.affectsConfiguration('codexChats.enableClaude')) this.sessions.renderProviders();
         if (e.affectsConfiguration('codexChats.usagePosition')) this.renderUsage();
         if (e.affectsConfiguration('codexChats.chatRowWrapWidth')) this.sessions.renderRowLayout();
         if (e.affectsConfiguration('claudeCode.newLook')) syncLook();

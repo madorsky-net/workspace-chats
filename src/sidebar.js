@@ -10,6 +10,7 @@ const { Codex } = require('./rpc');
 
 const toolbarActions = [
   ['new', 'New chat', 'M8 2v12M2 8h12'],
+  ['newClaude', 'New Claude chat', 'M4 3v8M0 7h8m1 6 3-8 3 8m-5-3h4'],
   ['newGroup', 'Create group', 'M1.5 12.5v-10h4l2 2h6v3M8 12h7m-3.5-3.5v7'],
 ];
 const archivePath = 'M1.5 2.5h13v3h-13zM3 5.5v7.8h10V5.5M6.3 8h3.4';
@@ -29,7 +30,7 @@ const compactActions = toolbarActions.filter(([id]) => id === 'newGroup');
 const toolbarCommands = new Set([...toolbarActions, ...moreActions].map(([id]) => id));
 const actionIcon = (path) => `<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
 const toolsHtml = toolbarActions.map(([id, label, path]) =>
-  `<button data-command="${id}" aria-label="${label}" data-tooltip>${actionIcon(path)}</button>`).join('');
+  `<button data-command="${id}"${id === 'newClaude' ? ' hidden' : ''} aria-label="${label}" data-tooltip>${actionIcon(path)}</button>`).join('');
 
 const actionButtons = (actions) => '<span class="row-actions">' + actions.map(([action, label, path]) =>
   '<button type="button" data-action="' + action + '" aria-label="' + label +
@@ -211,6 +212,15 @@ class SidebarView {
     if (message.type === 'toolbar' && message.command === 'settings') {
       return vscode.commands.executeCommand('workbench.action.openSettings', '@ext:' + this.model.context.extension.id);
     }
+    if (message.type === 'toolbar' && message.command === 'newClaude') {
+      if (!this.claudeEnabled()) return;
+      const claude = vscode.extensions.getExtension('anthropic.claude-code');
+      if (!claude) {
+        return vscode.commands.executeCommand('workbench.extensions.search', '@id:anthropic.claude-code');
+      }
+      await claude.activate();
+      return vscode.commands.executeCommand('claude-vscode.editor.open');
+    }
     if (message.type === 'retryStartup') return this.model.refresh(true);
     if (message.type === 'refreshTabTitle') return this.model.refreshTabTitle(message);
     if (message.type === 'rowCommand') {
@@ -335,7 +345,16 @@ class SidebarView {
       emoji: userValue('autoTitleEmoji'), sections: userValue('syncWorkspaceGroups') });
   }
 
+  claudeEnabled() {
+    return vscode.workspace.getConfiguration('codexChats').get('enableClaude', false);
+  }
+
+  renderProviders() {
+    this.publish('providers', '', { claude: this.claudeEnabled() });
+  }
+
   renderStartup() {
+    this.renderProviders();
     this.renderRowLayout();
     this.renderFirstUse();
     this.publish('startup', '', { phase: this.model.startupPhase, message: this.model.startupMessage });

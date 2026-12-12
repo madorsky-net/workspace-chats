@@ -276,6 +276,14 @@ Choose **… → Model configuration** to set the default model and reasoning ef
 
 Click **Save**, then run **Developer: Reload Window**. The shortlist is a snapshot of the runtime catalog shared by local clients using the same Codex configuration. To restore the standard updating catalog, check every model, save and reload. Existing custom catalogs or providers control their own lists. Profiles and managed settings can take precedence.
 
+## Open a Claude Code editor
+
+In VS Code Settings, turn on **Codex Chats: Enable Claude**. The additional orange create button opens a native Claude Code editor. If Claude Code is missing, the button opens its official extension listing.
+
+![Workspace Chats toolbar with separate Codex and Claude create actions](docs/screenshots/v0.20.19/provider-toolbar.png)
+
+**Figure: The orange create button opens Claude Code beside the existing Codex create action.**
+
 ## Customize title emojis
 
 Enable **Auto Title Emoji** to prefix saved Codex titles. Visiting a saved chat or opening it from the sidebar can add one topic emoji to its saved Codex name. The visible sidebar also watches for new chats and turns in the workspace. The existing title and personal prefixes are preserved. Other clients reading that local thread can retrieve the saved name. The Codex desktop app controls how its search results display titles.

@@ -613,6 +613,12 @@ function applyRowLayout() {
 }
 
 window.addEventListener('message', ({ data }) => {
+  if (data.type === 'providers') {
+    document.querySelector('[data-command=newClaude]').hidden = !data.claude;
+    document.querySelector('[data-command=new]').setAttribute('aria-label', data.claude ? 'New Codex chat' : 'New chat');
+    moreTools.querySelector('[data-command=modelDefaults] span').textContent = data.claude ? 'Model configuration (Codex)' : 'Model configuration';
+    return;
+  }
   if (data.type === 'rowLayout') {
     rowWrapQuery?.removeEventListener('change', applyRowLayout);
     rowWrapQuery = window.matchMedia(data.width === 0 ? 'not all' : `(max-width: ${data.width}px)`);
