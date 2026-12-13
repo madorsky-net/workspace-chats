@@ -36,6 +36,13 @@
           "scope": "window",
           "description": "Show Claude chats, usage and actions. Requires the Anthropic Claude Code extension."
         },
+        "codexChats.experimentalDirectClaudeGroupMoves": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "restricted": true,
+          "description": "Write group moves directly to Claude Code’s saved VS Code profile without opening a tab. Experimental. Restart VS Code before editing groups in Claude Code, which can overwrite these changes."
+        },
         "codexChats.reopenRestoredChatsOnStartup": {
           "type": "string",
           "enum": ["off", "onTimeout", "always"],

@@ -6,7 +6,7 @@ const { randomUUID } = require('node:crypto');
 const { validId, plain } = require('./catalog');
 
 // Claude Code keeps the list in its profile memento, scoped to the first folder.
-// Read just that key. Never update VS Code's database or its in-memory cache.
+// Reads never modify the profile. Experimental moves are explicit and guarded.
 function readGroups(storage, folder) {
   if (!storage || !folder) return;
   let db;

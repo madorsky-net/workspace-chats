@@ -10,6 +10,7 @@ const { detailsHtml, dashboard } = require('./usageDetails');
 const { sortChats, sortOptions, compactTokens, plain } = require('./catalog');
 const { Codex } = require('./rpc');
 const claudeUsage = require('./claudeUsage');
+const { planMove, writeGroups } = require('./claudeMoves');
 const { readGroups, importGroups, readPanels, matchPanels } = require('./claudeGroups');
 const { loadClaude } = require('./claude');
 const { treeNodes } = require('./views');
@@ -281,7 +282,52 @@ class SidebarView {
     }
   }
 
+  directMovesEnabled() {
+    return vscode.workspace.isTrusted && this.claudeEnabled() &&
+      vscode.workspace.getConfiguration('codexChats').get('experimentalDirectClaudeGroupMoves') === true;
+  }
+
+  async directClaudeMove(ids, destination) {
+    const { scope, preferences, context } = this.model;
+    const folder = scope.folders[0];
+    const storage = context.globalStorageUri.fsPath;
+    const target = preferences.groups.find(g => g.id === destination);
+    const current = () => this.model.scope === scope && this.directMovesEnabled() &&
+      ids.every(id => this.claudeRow(id)?.archived === false);
+    if (!current() || (!target && destination !== ':ungrouped')) return;
+    const before = readGroups(storage, folder);
+    const sessions = ids.map(id => this.claudeRow(id).sessionId);
+    const after = planMove(before ?? [], sessions, target, preferences.claudeMembership);
+    const snapshot = { folder, before, after };
+    await context.workspaceState.update('lastDirectClaudeMove', snapshot);
+    if (!current() || target && !preferences.groups.includes(target)) return;
+    writeGroups(storage, folder, before, after);
+    this.directMove = snapshot;
+    importGroups(preferences, this.claudeRows, after);
+    await this.model.save();
+    void vscode.window.showInformationMessage(
+      'Saved Claude group move. Restart VS Code before editing in Claude Code or it may overwrite the move.', 'Undo'
+    ).then(async choice => {
+      if (choice !== 'Undo') return;
+      if (this.directMove !== snapshot || !current()) {
+        void vscode.window.showWarningMessage('The workspace or groups changed. Undo skipped.');
+        return;
+      }
+      writeGroups(storage, folder, after, before);
+      this.directMove = undefined;
+      importGroups(preferences, this.claudeRows, before ?? []);
+      await this.model.save();
+    }).catch(() => vscode.window.showWarningMessage('Could not undo the Claude move. Refresh and check the current groups.'));
+  }
+
   async moveClaudeChats(ids, destination) {
+    if (this.directMovesEnabled()) {
+      try { await this.directClaudeMove(ids, destination); }
+      catch {
+        void vscode.window.showWarningMessage('Direct Claude move could not be confirmed. Refresh the list or disable experimental direct moves to use the picker.');
+      }
+      return;
+    }
     if (destination === ':ungrouped') {
       void vscode.window.showInformationMessage('Remove the chat from its group in Claude Code. Workspace Chats will follow that change.');
       return;
@@ -621,6 +667,11 @@ class SidebarView {
       this.claudeScope = scope;
       this.claudeFailed = failed;
       const native = readGroups(this.model.context?.globalStorageUri?.fsPath, scope.folders[0]);
+      if (this.directMove && this.directMove.folder === scope.folders[0] && native &&
+          JSON.stringify(native) !== JSON.stringify(this.directMove.after)) {
+        this.directMove = undefined;
+        void vscode.window.showWarningMessage('Claude Code changed the saved groups. Check the latest move before continuing.');
+      }
       if (importGroups(this.model.preferences, rows, native)) await this.model.save();
       if (scope !== this.model.scope || !this.claudeEnabled()) return;
       if (this.groupDrafts.size) await this.assignClaudeDrafts();

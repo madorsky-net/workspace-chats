@@ -290,7 +290,15 @@ Drag chats into shared groups or **Ungrouped**. To open one by dragging, drop it
 
 Use the row menu to rename, pin, mark as read or unread, copy the session ID, reopen, or archive. **Show archived chats** lets you restore a chat to its group. Claude names, emoji, read markers and archiving apply to this workspace’s sidebar.
 
-Workspace Chats reads Claude Code’s saved groups for the first workspace folder from the current VS Code profile (read-only). Native group changes appear on refresh. Drag an active Claude chat onto a group to open Claude Code’s group picker. For an inactive chat, confirm before opening or switching to its editor. Select the destination there, or choose **New group** and enter the same name if it only exists in Workspace Chats. The row moves when Claude confirms the change. Press Escape to cancel. To ungroup, rename or delete a group in both views, make the change in Claude Code first. Shared workspace groups keep their local names. If the profile format is unavailable, check membership in Claude Code. Claude Code keeps its original history and tab titles.
+Workspace Chats reads Claude Code’s saved groups for the first workspace folder from the current VS Code profile. Native group changes appear on refresh. Drag an active Claude chat onto a group to open Claude Code’s group picker. For an inactive chat, confirm before opening or switching to its editor. Select the destination there, or choose **New group** and enter the same name if it only exists in Workspace Chats. The row moves when Claude confirms the change. Press Escape to cancel. To ungroup, rename or delete a group in both views, make the change in Claude Code first. Shared workspace groups keep their local names. If the profile format is unavailable, check membership in Claude Code. Claude Code keeps its original history and tab titles.
+
+**Experimental direct Claude group moves** is off by default. In a trusted workspace, enable it in Settings to move chats without opening the editor or group picker. This writes group membership to Claude Code’s saved VS Code profile. Workspace Chats keeps the last group snapshot in workspace storage. Use **Undo** on the notification to reverse the last move before restarting.
+
+**Restart VS Code before editing in Claude Code.** Its running session can still show the old groups and overwrite the move. A direct move checks for conflicting group changes before writing. Disable this setting to return to the native picker.
+
+![Experimental Claude move notification with Undo](docs/screenshots/v0.20.19/claude-direct.png)
+
+**Figure: Direct moves offer Undo and warn about pending changes in Claude Code.**
 
 ![Focus confirmation before moving an inactive Claude chat](docs/screenshots/v0.20.19/claude-focus.png)
 

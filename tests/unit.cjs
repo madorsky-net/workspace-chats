@@ -13,6 +13,38 @@ const { Activity, reconcileWriter } = require('../src/activity');
 const { usageHtml } = require('../src/usage');
 const { pathKey, workspaceChat, validId, plain, displayState, sessionStatus, sortChats, usageRows } = require('../src/catalog');
 
+test('Direct Claude writes are opt-in, scoped, reversible and reject conflicting edits', t => {
+  const { planMove, writeGroups } = require('../src/claudeMoves');
+  const { readGroups } = require('../src/claudeGroups');
+  assert.equal(require('../package.json').contributes.configuration.properties['codexChats.experimentalDirectClaudeGroupMoves'].default, false);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'direct-'));
+  const storage = path.join(dir, 'workspace-chats');
+  const db = new DatabaseSync(path.join(dir, 'state.vscdb'));
+  t.after(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  db.exec('CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value BLOB)');
+  const load = () => db.prepare('SELECT value FROM ItemTable').get().value;
+  const sid = randomUUID(), other = randomUUID();
+  const unrelated = { 'sessionGroups:elsewhere': [{ name: 'Keep' }], untouched: { x: 12 } };
+  db.prepare('INSERT INTO ItemTable VALUES (?,?)').run('Anthropic.claude-code', Buffer.from(JSON.stringify(unrelated)));
+  const a = planMove([], [sid, other], { label: 'Project' }, {});
+  writeGroups(storage, dir, undefined, a);
+  assert.deepEqual(readGroups(storage, dir), a);
+  const membership = { ['claude:' + sid]: a[0].id };
+  assert.throws(() => planMove(a, [sid], { label: 'New' }, {}));
+  const b = planMove(a, [sid], { label: 'New' }, membership);
+  assert.deepEqual(b.map(g => g.sessionIds), [[other], [sid]]);
+  writeGroups(storage, dir, a, b);
+  const saved = load();
+  assert.throws(() => writeGroups(storage, dir, a, []));
+  assert.deepEqual(load(), saved);
+  const free = planMove(b, [sid], undefined, { ['claude:' + sid]: b[1].id });
+  assert.deepEqual(free.map(g => g.sessionIds), [[other], []]);
+  assert.deepEqual(planMove(free, [sid], { label: 'New', nativeClaudeId: b[1].id }, {}), b);
+  writeGroups(storage, dir, b, a);
+  writeGroups(storage, dir, a, undefined);
+  assert.deepEqual(Buffer.from(load()), Buffer.from(JSON.stringify(unrelated)));
+});
+
 test('Claude shortened labels follow saved IDs and reject ambiguous or inferred tabs', t => {
   const { readPanels, matchPanels } = require('../src/claudeGroups');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'panels-'));
