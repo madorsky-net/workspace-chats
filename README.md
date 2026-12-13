@@ -286,11 +286,15 @@ Click **Save**, then run **Developer: Reload Window**. The shortlist is a snapsh
 
 In VS Code Settings, turn on **Enable Claude** and turn off **Enable Codex** for a Claude-only workspace. Use the **Workspace** settings tab to enable it for one workspace. In dual-provider mode, the monochrome Codex icon appears next to each Codex chat’s token count. The plus with the orange Claude icon opens a native Claude Code editor. Select a saved Claude chat to resume it in a Claude Code tab in the active editor group. Selecting the same chat again focuses its existing tab.
 
-Drag chats into shared groups or **Ungrouped**. To open one by dragging, drop it on the **Open in active editor group** target that appears over the sidebar toolbar. The Claude plus on a group associates the new chat after its saved title uniquely matches the new tab. If several chats share that title, move the chat manually.
+Drag chats into shared groups or **Ungrouped**. To open one by dragging, drop it on the **Open in active editor group** target that appears over the sidebar toolbar. The Claude plus on a group starts a new chat. When Claude saves the session and Workspace Chats can identify its tab, choose the group in the native picker.
 
 Use the row menu to rename, pin, mark as read or unread, copy the session ID, reopen, or archive. **Show archived chats** lets you restore a chat to its group. Claude names, emoji, read markers and archiving apply to this workspace’s sidebar.
 
-Workspace Chats reads Claude Code’s saved groups for the first workspace folder from the current VS Code profile (read-only). Native group changes appear on refresh. Drag a Claude chat onto a group to open Claude Code’s group picker. Select the destination there, or choose **New group** and enter the same name if it only exists in Workspace Chats. The row moves when Claude confirms the change. Press Escape to cancel. To ungroup, rename or delete a group in both views, make the change in Claude Code first. Shared workspace groups keep their local names. If the profile format is unavailable, check membership in Claude Code. Claude Code keeps its original history and tab titles.
+Workspace Chats reads Claude Code’s saved groups for the first workspace folder from the current VS Code profile (read-only). Native group changes appear on refresh. Drag an active Claude chat onto a group to open Claude Code’s group picker. For an inactive chat, confirm before opening or switching to its editor. Select the destination there, or choose **New group** and enter the same name if it only exists in Workspace Chats. The row moves when Claude confirms the change. Press Escape to cancel. To ungroup, rename or delete a group in both views, make the change in Claude Code first. Shared workspace groups keep their local names. If the profile format is unavailable, check membership in Claude Code. Claude Code keeps its original history and tab titles.
+
+![Focus confirmation before moving an inactive Claude chat](docs/screenshots/v0.20.19/claude-focus.png)
+
+**Figure: Cancel to leave the current editor and group unchanged.**
 
 ![Claude Code picker listing the current group and the destination](docs/screenshots/v0.20.19/claude-picker.png)
 
@@ -300,7 +304,7 @@ Workspace Chats reads Claude Code’s saved groups for the first workspace folde
 
 **Figure: The sample chat moved from Project to Native planning in Claude Code. Three dots indicate work in progress.**
 
-Working and waiting markers use Claude Code’s local session status when available. The extension checks the process ID and workspace and reads the last saved response for completion. Open-tab detection depends on unique native tab titles. Ambiguous titles or missing status data can leave indicators unavailable.
+Working and waiting markers use Claude Code’s local session status when available. The extension checks the process ID and workspace and reads the last saved response for completion. Workspace Chats reads Claude Code’s saved tab titles and session IDs from VS Code workspace storage to recognize shortened captions. Ambiguous titles or missing status data can leave indicators unavailable.
 
 The sidebar reads local Claude session files for open project folders and totals recorded input, output, cache creation and cache reads. In a trusted local workspace, the sidebar checks the official Claude Code CLI’s `/usage` screen in a temporary terminal when visible, then about every 15 minutes. Codex, Claude and credit meters share the same width, with the amount spent aligned under the percentages. Both providers show the percentage used for time windows. Claude spending meters show the amount spent against the allowance. Only the bar changes color near a limit. Fable and spend limits appear only when the CLI reports recognized figures. The reader depends on the English CLI display and VS Code’s bundled terminal library. If limits are unavailable, use **View details → Open usage online**. **View details** also shows workspace tokens and a **Refresh** button. The extension keeps the reported limits in memory. If Claude Code is missing, the button opens its official extension listing.
 

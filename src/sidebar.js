@@ -10,7 +10,7 @@ const { detailsHtml, dashboard } = require('./usageDetails');
 const { sortChats, sortOptions, compactTokens, plain } = require('./catalog');
 const { Codex } = require('./rpc');
 const claudeUsage = require('./claudeUsage');
-const { readGroups, importGroups } = require('./claudeGroups');
+const { readGroups, importGroups, readPanels, matchPanels } = require('./claudeGroups');
 const { loadClaude } = require('./claude');
 const { treeNodes } = require('./views');
 const { prefixedTitle } = require('./titleEmoji');
@@ -255,6 +255,11 @@ class SidebarView {
 
   // Only attach a new session when the tab we opened and its saved title
   // match uniquely. Never assign the next unrelated transcript by recency.
+  claudeTabs(refresh = false) {
+    if (refresh) this.claudePanels = readPanels(this.model.context?.storageUri?.fsPath);
+    return matchPanels(this.claudeRows, vscode.window.tabGroups.all.flatMap(g => g.tabs), this.claudePanels);
+  }
+
   async assignClaudeDrafts() {
     if (!this.groupDrafts.size) return;
     const tabs = vscode.window.tabGroups.all.flatMap(g => g.tabs);
@@ -264,9 +269,8 @@ class SidebarView {
         this.groupDrafts.delete(tab);
         continue;
       }
-      const matches = [...this.claudeRows.values()].filter(r => r.title === tab.label);
-      if (matches.length !== 1 || tabs.filter(t => t.label === tab.label).length !== 1) continue;
-      const row = matches[0];
+      const row = this.claudeRows.get(this.claudeTabs().get(tab));
+      if (!row) continue;
       if (draft.known.has(row.id) || row.created < draft.start) continue;
       this.groupDrafts.delete(tab);
       if (!this.model.preferences.assignments[row.id]) {
@@ -295,19 +299,21 @@ class SidebarView {
         if (!current(id)) return;
         const source = this.claudeRows.get(id);
         const previous = this.model.preferences.claudeMembership?.[id];
-        await this.handleAction({ type: 'openClaude', id });
-        // Claude's command acts on the active tab and accepts no destination.
-        // A duplicate or temporary caption is insufficient evidence to move it.
-        const matches = () => {
-          const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
-          return tab?.input?.viewType?.endsWith('claudeVSCodePanel') && tab.label === source.title &&
-            [...this.claudeRows.values()].filter(r => r.title === source.title).length === 1;
-        };
-        for (let n = 0; n < 25 && current(id) && !matches(); n++) {
-          await new Promise(resolve => setTimeout(resolve, 100));
+        const active = () => vscode.window.tabGroups.activeTabGroup.activeTab;
+        const matches = () => this.claudeTabs(true).get(active()) === id;
+        if (!matches()) {
+          const action = 'Focus chat and choose group';
+          const choice = await vscode.window.showInformationMessage(
+            'Claude Code needs the chat active to change its group.',
+            { modal: true, detail: 'Open or focus “' + source.title + '” and choose its group in Claude Code.' }, action);
+          if (choice !== action || !current(id)) return;
+          if (!matches()) await this.handleAction({ type: 'openClaude', id });
+          for (let n = 0; n < 25 && current(id) && !matches(); n++) {
+            await new Promise(resolve => setTimeout(resolve, 150));
+          }
         }
         if (!current(id)) return;
-        if (!matches()) throw new Error('Cannot identify this tab uniquely. Move the chat in Claude Code.');
+        if (!matches()) throw new Error('The active tab does not identify this session. Select it in Claude Code and try again.');
         await vscode.commands.executeCommand('claude-vscode.addSessionTabToGroup');
         // Cancellation also resolves the command. Wait for the profile write,
         // accepting the actual selected group even if different from the drop.
@@ -338,16 +344,14 @@ class SidebarView {
     if (!rowCommands(this.model, id, row).includes(command)) return;
     switch (command) {
       case 'reopen': {
-        const source = this.claudeRows.get(id);
-        const tabs = vscode.window.tabGroups.all.flatMap(g => g.tabs)
-          .filter(t => t.input?.viewType?.endsWith('claudeVSCodePanel') && t.label === source.title);
-        if (tabs.length === 1 && [...this.claudeRows.values()].filter(r => r.title === source.title).length === 1) {
+        const tabs = [...this.claudeTabs(true)].filter(([, session]) => session === id).map(([tab]) => tab);
+        if (tabs.length === 1) {
           const tab = tabs[0];
           if (tab.isDirty || ['running', 'waiting'].includes(row.display)) throw new Error('Finish the current Claude turn and save any draft before reopening.');
           const choice = await vscode.window.showWarningMessage('Reopen this Claude tab? Copy any unsent draft first.', { modal: true }, 'Reopen');
           const current = this.claudeRow(id);
           if (choice !== 'Reopen' || !current || current.archived || ['running', 'waiting'].includes(current.display) ||
-              tab.label !== source.title ||
+              this.claudeTabs(true).get(tab) !== id ||
               tab.isDirty || !await vscode.window.tabGroups.close(tab, true)) return;
         }
         return this.handleAction({ type: 'openClaude', id });
@@ -613,6 +617,7 @@ class SidebarView {
         ['running', 'waiting'].includes(this.claudeRows.get(row.id)?.display) &&
         !this.model.preferences.claude?.[row.id]?.archived);
       this.claudeRows = rows;
+      this.claudePanels = readPanels(this.model.context?.storageUri?.fsPath);
       this.claudeScope = scope;
       this.claudeFailed = failed;
       const native = readGroups(this.model.context?.globalStorageUri?.fsPath, scope.folders[0]);
@@ -621,7 +626,7 @@ class SidebarView {
       if (this.groupDrafts.size) await this.assignClaudeDrafts();
       for (const row of finished) {
         const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
-        if (!vscode.window.state.focused || !tab?.input?.viewType?.endsWith('claudeVSCodePanel') || tab.label !== row.title) {
+        if (!vscode.window.state.focused || !tab?.input?.viewType?.endsWith('claudeVSCodePanel') || this.claudeTabs().get(tab) !== row.id) {
           void this.changeClaude(row.id, { unread: true }).catch(() => {});
         }
       }
@@ -713,17 +718,15 @@ class SidebarView {
     const providerMark = showClaude && codex ? this.codexProviderMark() : '';
     const rows = new Map(this.model.rows);
     if (showClaude && this.claudeScope === this.model.scope) {
-      const titles = new Map();
-      for (const [id, source] of this.claudeRows) {
+      const matches = this.claudeTabs();
+      for (const id of this.claudeRows.keys()) {
         const row = this.claudeRow(id);
         if (row && (!row.archived || this.model.preferences.archived)) rows.set(id, row);
-        titles.set(source.title, titles.has(source.title) ? undefined : id);
       }
-      // Native Claude panels expose a label but no session URI. Skip ambiguous matches.
       for (const group of vscode.window.tabGroups.all) {
         for (const tab of group.tabs) {
           if (!tab.input?.viewType?.endsWith('claudeVSCodePanel')) continue;
-          const row = rows.get(titles.get(tab.label));
+          const row = rows.get(matches.get(tab));
           if (row) {
             row.open = true;
             row.active = group.isActive && tab.isActive;

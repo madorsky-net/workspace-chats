@@ -13,6 +13,30 @@ const { Activity, reconcileWriter } = require('../src/activity');
 const { usageHtml } = require('../src/usage');
 const { pathKey, workspaceChat, validId, plain, displayState, sessionStatus, sortChats, usageRows } = require('../src/catalog');
 
+test('Claude shortened labels follow saved IDs and reject ambiguous or inferred tabs', t => {
+  const { readPanels, matchPanels } = require('../src/claudeGroups');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'panels-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const title = 'Check sample charts in the monthly report';
+  const tab = { input: { viewType: 'claudeVSCodePanel' }, label: title.slice(0, 24) + '…' };
+  const sessionId = randomUUID(), id = 'claude:' + sessionId;
+  const rows = new Map([[id, { sessionId, title }]]);
+  assert.equal(matchPanels(rows, [tab]).get(tab), id);
+  rows.set('other', { sessionId: randomUUID(), title });
+  assert.equal(matchPanels(rows, [tab]).size, 0);
+  const db = new DatabaseSync(path.join(dir, 'state.vscdb'));
+  db.exec('CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value BLOB)');
+  const binding = { title: tab.label, sessionId };
+  db.prepare('INSERT INTO ItemTable VALUES (?,?)').run('Anthropic.claude-code',
+    Buffer.from(JSON.stringify({ panelTabSessions: [binding] })));
+  db.close();
+  const saved = readPanels(path.join(dir, 'workspace-chats'));
+  assert.equal(matchPanels(rows, [tab], saved).get(tab), id);
+  assert.equal(matchPanels(rows, [tab, { ...tab }], saved).size, 0);
+  assert.equal(matchPanels(rows, [tab], [{ ...binding, inferred: true }]).size, 0);
+  assert.equal(matchPanels(rows, [tab], [{ ...binding, sessionId: randomUUID() }]).size, 0);
+});
+
 test('Claude activity does not require a matching editor title', () => {
   for (const [display, mark] of [['running', 'working'], ['waiting', 'waiting']]) {
     const row = { provider: 'Claude', display, observation: { owner: 'present' } };

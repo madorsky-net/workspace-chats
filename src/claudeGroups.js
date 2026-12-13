@@ -84,4 +84,45 @@ function importGroups(prefs, rows, groups) {
   return changed;
 }
 
-module.exports = { readGroups, importGroups };
+// Claude's panel labels may be truncated or padded to distinguish two tabs.
+// Its workspace memento records the exact rendered title with the session ID.
+function readPanels(storage) {
+  if (!storage) return [];
+  let db;
+  try {
+    const { DatabaseSync } = require('node:sqlite');
+    db = new DatabaseSync(path.join(storage, '..', 'state.vscdb'), { readOnly: true, allowExtension: false });
+    const entry = db.prepare("SELECT json_extract(CAST(value AS TEXT), '$.panelTabSessions') AS tabs " +
+      "FROM ItemTable WHERE key IN ('Anthropic.claude-code','anthropic.claude-code')").get();
+    const panels = JSON.parse(entry?.tabs ?? '[]');
+    if (Array.isArray(panels)) return panels.filter(p => validId(p?.sessionId) && typeof p.title === 'string');
+  } catch { /* No saved bindings during startup or in another profile format. */ }
+  finally { db?.close(); }
+  return [];
+}
+
+function matchPanels(rows, tabs, panels = []) {
+  const matches = new Map();
+  const native = tabs.filter(t => t.input?.viewType?.endsWith('claudeVSCodePanel'));
+  for (const tab of native) {
+    const label = tab.label;
+    if (!label || label === 'Claude Code' || native.some(t => t !== tab && t.label === label)) continue;
+    const saved = panels.filter(p => p.title === label);
+    if (saved.length) {
+      if (saved.length !== 1 || saved[0].inferred) continue;
+      const id = 'claude:' + saved[0].sessionId;
+      if (rows.has(id)) matches.set(tab, id);
+      continue;
+    }
+    // Before a profile write, accept only an unambiguous full or native short title.
+    const candidates = [...rows].filter(([, row]) => row.title === label ||
+      (label.length === 25 && label.endsWith('…') && row.title.length > 25 && row.title.startsWith(label.slice(0, 24))));
+    if (candidates.length === 1) {
+      const [id, row] = candidates[0];
+      if (!panels.some(p => p.sessionId === row.sessionId)) matches.set(tab, id);
+    }
+  }
+  return matches;
+}
+
+module.exports = { readGroups, importGroups, readPanels, matchPanels };
