@@ -77,7 +77,6 @@ manifest = f"""<?xml version="1.0" encoding="utf-8"?>
       {chr(10).join(link_properties)}
       <Property Id="Microsoft.VisualStudio.Code.Engine" Value="{package['engines']['vscode']}" />
       <Property Id="Microsoft.VisualStudio.Code.ExtensionKind" Value="ui" />
-      <Property Id="Microsoft.VisualStudio.Code.ExtensionDependencies" Value="openai.chatgpt" />
     </Properties>
   </Metadata>
   <Installation><InstallationTarget Id="Microsoft.VisualStudio.Code" /></Installation>

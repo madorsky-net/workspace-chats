@@ -1,7 +1,7 @@
 {
   "name": "workspace-chats",
-  "displayName": "Workspace Chats for Codex",
-  "description": "Organize native Codex chats by project in VS Code. Group conversations, see which need a reply, and reopen the original thread in the official Codex editor.",
+  "displayName": "Workspace Chats for Codex and Claude",
+  "description": "Organize Codex and Claude Code chats by project in VS Code. Use either provider or both, track usage and reopen conversations in native editor tabs.",
   "version": "0.20.19",
   "icon": "media/ink-cyan.png",
   "license": "MIT",
@@ -12,11 +12,10 @@
   "private": true,
   "engines": { "vscode": "^1.140.0" },
   "categories": ["Other"],
-  "keywords": ["codex"],
+  "keywords": ["codex", "claude", "claude code", "chat"],
   "main": "./src/extension.js",
   "activationEvents": ["onStartupFinished"],
   "extensionKind": ["ui"],
-  "extensionDependencies": ["openai.chatgpt"],
   "capabilities": {
     "untrustedWorkspaces": { "supported": false },
     "virtualWorkspaces": { "supported": false }
@@ -25,11 +24,17 @@
     "configuration": {
       "title": "Workspace Chats",
       "properties": {
+        "codexChats.enableCodex": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Show Codex chats, usage and actions. Requires the OpenAI Codex extension."
+        },
         "codexChats.enableClaude": {
           "type": "boolean",
           "default": false,
           "scope": "window",
-          "description": "Show Claude Code actions alongside Codex in Workspace Chats."
+          "description": "Show Claude chats, usage and actions. Requires the Anthropic Claude Code extension."
         },
         "codexChats.reopenRestoredChatsOnStartup": {
           "type": "string",
@@ -122,6 +127,7 @@
     ],
     "menus": {
       "commandPalette": [
+        { "command": "workspaceChats.modelDefaults", "when": "workspaceChats.codexEnabled" },
         { "command": "workspaceChats.rename", "when": "false" },
         { "command": "workspaceChats.markUnread", "when": "false" },
         { "command": "workspaceChats.markRead", "when": "false" },

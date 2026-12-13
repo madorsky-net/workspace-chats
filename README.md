@@ -1,6 +1,6 @@
-# Workspace Chats for Codex
+# Workspace Chats for Codex and Claude
 
-Workspace Chats for Codex is an independent extension by madorsky.net that organizes native Codex conversations by project in a VS Code sidebar. Group work in progress, see which chats need a reply, and select a conversation to reopen the original thread in the official Codex editor. Write messages, read replies, and handle approvals there. New chats started from the sidebar are native Codex threads too. The screenshots use invented conversations and accounts.
+Organize Codex and Claude Code conversations by project in one VS Code sidebar. Use Codex, Claude Code or both. Group chats, track usage, see which conversations need a reply and reopen them in their native editors. Workspace Chats is an independent extension by madorsky.net. The screenshots use invented conversations and accounts.
 
 ![Workspace Chats with usage at the top, the search field and an expanded Archived group](docs/screenshots/v0.20.14/top-usage.png)
 
@@ -10,17 +10,21 @@ Workspace Chats for Codex is an independent extension by madorsky.net that organ
 
 [Source code](https://github.com/madorsky-net/workspace-chats) · [Report an issue](https://github.com/madorsky-net/workspace-chats/issues)
 
-1. Use desktop VS Code 1.140.0 or later. Installing Workspace Chats also installs the official OpenAI Codex extension (`openai.chatgpt`) if needed. Enable Codex and sign in.
-2. In **Extensions**, search for **Workspace Chats for Codex** and select **Install** on the listing by **madorsky.net**. You can also find it with `@id:madorsky-net.workspace-chats`. Preview users can choose **Switch to Pre-Release Version** on the same listing.
-3. Open a trusted local folder and select **Workspace Chats** (the hub with three chat bubbles) in the Activity Bar. Click **+** to start a new chat in its own editor tab, or select a saved chat to open it. Selecting the same chat again focuses its existing tab.
+1. Use desktop VS Code 1.140.0 or later. Install and sign in to [Claude Code](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code), [Codex](https://marketplace.visualstudio.com/items?itemName=openai.chatgpt) or both. Workspace Chats installs neither provider automatically.
+2. In **Extensions**, search for **Workspace Chats for Codex and Claude** and select **Install** on the listing by **madorsky.net**. You can also find it with `@id:madorsky-net.workspace-chats`. Preview users can choose **Switch to Pre-Release Version** on the same listing.
+3. Open a trusted local folder and select **Workspace Chats** (the hub with three chat bubbles) in the Activity Bar. Choose your providers and select **Save choices**. Click **+** to start a new chat in its own editor tab, or select a saved chat to open it. Selecting the same chat again focuses its existing tab.
 
-The list uses each thread’s recorded starting folder. Multi-root workspaces include each open root. A nested project opened separately, a neighboring project and a separate Git worktree each have their own history. The sidebar needs a local workspace and a local Codex runtime. Release checks install the same VSIX on Windows x64 at the minimum version and on every stable patch in editor release lines updated in the past two calendar months. Each runs the packaged integration and publisher-migration tests with the official Codex extension. macOS and Linux are unverified. Remote, WSL and untrusted workspaces are unsupported.
+The list uses each thread’s recorded starting folder. Multi-root workspaces include each open root. A nested project opened separately, a neighboring project and a separate Git worktree each have their own history. Claude-only workspaces run independently of Codex. Release checks install the same VSIX on Windows x64 at the minimum version and on every stable patch in editor release lines updated in the past two calendar months. Each runs the packaged integration and publisher-migration tests with the official Codex extension. macOS and Linux are unverified. Remote, WSL and untrusted workspaces are unsupported.
 
-On first use, choose whether to add topic emojis to saved Codex titles and sync sidebar groups to native Codex sections. Both options start off in a fresh profile. Select **Save choices** to keep either, both, or neither. Change your defaults later under **… → Settings**. A workspace can override section sync under **… → Codex sections**.
+On first use, select **Codex**, **Claude Code** or both. If only Claude Code is installed, it is preselected. Topic emojis and Codex section sync are optional. Change providers later under **… → Settings** using **Enable Codex** and **Enable Claude**. Select the **Workspace** tab to override your choices for one project. Turning a provider off hides its chats and keeps your saved groups.
 
-![First-use options for saved title emojis and native section sync, both unchecked](docs/screenshots/v0.20.9/first-use.png)
+![First use with Claude Code selected](docs/screenshots/v0.20.19/providers.png)
 
-**Figure: Choose either automation or save both unchecked to keep existing Codex titles and sections as they are.**
+**Figure: Claude Code is suggested when it is the only installed provider.**
+
+![Claude Code without Codex in the sidebar](docs/screenshots/v0.20.19/claude-only.png)
+
+**Figure: Claude-only mode shows one usage section and a single new chat button.**
 
 Jump to [organizing chats](#open-and-organize-chats), [search and filters](#search-and-filter), [status markers](#read-chat-status), [usage](#account-usage), [model settings](#configure-models), or [data access](#runtime-and-data-access).
 
@@ -118,13 +122,13 @@ Click the pencil or right-click the row and choose **Rename Chat** to edit the t
 
 ### New chats, startup and tab titles
 
-The toolbar **+** opens a native editor for a specific Codex thread. Once Codex lists the conversation, its **Ungrouped** row follows the active editor. Selecting that row focuses the same tab. A status or tab filter keeps the newly active conversation visible until you change editors or edit the filters. Text search still applies.
+The Codex **+** opens a native editor for a specific Codex thread. Once Codex lists the conversation, its **Ungrouped** row follows the active editor. Selecting that row focuses the same tab. A status or tab filter keeps the newly active conversation visible until you change editors or edit the filters. Text search still applies.
 
 ![The selected chat and a working chat with the open-tab filter active](docs/screenshots/v0.20.9/toolbar-chat.png)
 
 **Figure: The sidebar keeps the active conversation selected when its open state changes.**
 
-On startup, **Loading Codex…** appears while the official extension activates and the local Codex service loads this workspace’s history. The toolbar appears when that succeeds, including for an empty workspace. If history fails to load, select **Retry**.
+In Codex-only mode, **Loading Codex…** appears while the official extension activates and the local Codex service loads this workspace’s history. The toolbar appears when that succeeds, including for an empty workspace. If history fails to load, select **Retry**.
 
 ![Sidebar waiting for the local history service](docs/screenshots/v0.20.9/startup.png)
 
@@ -280,7 +284,7 @@ Click **Save**, then run **Developer: Reload Window**. The shortlist is a snapsh
 
 ## Open a Claude Code editor
 
-In VS Code Settings, turn on **Codex Chats: Enable Claude**. Use the **Workspace** settings tab to enable it for one workspace. In dual-provider mode, the monochrome Codex icon appears next to each Codex chat’s token count. The plus with the orange Claude icon opens a native Claude Code editor. Select a saved Claude chat to resume it in a Claude Code tab in the active editor group. Selecting the same chat again focuses its existing tab.
+In VS Code Settings, turn on **Enable Claude** and turn off **Enable Codex** for a Claude-only workspace. Use the **Workspace** settings tab to enable it for one workspace. In dual-provider mode, the monochrome Codex icon appears next to each Codex chat’s token count. The plus with the orange Claude icon opens a native Claude Code editor. Select a saved Claude chat to resume it in a Claude Code tab in the active editor group. Selecting the same chat again focuses its existing tab.
 
 Drag chats into shared groups or **Ungrouped**. To open one by dragging, drop it on the **Open in active editor group** target that appears over the sidebar toolbar. The Claude plus on a group associates the new chat after its saved title uniquely matches the new tab. If several chats share that title, move the chat manually.
 
@@ -338,11 +342,13 @@ Rules match words in the title and short opening preview locally. Earlier lines 
 
 ## Runtime and data access
 
-To identify an external writer on Windows, a bundled PowerShell helper queries Windows Restart Manager for the open chat’s lock file and checks the holder’s process ancestry. This lookup is read-only. The sidebar keeps the resulting name and PID in memory.
+With Codex enabled, Workspace Chats uses the Codex executable bundled with OpenAI’s extension. To identify an external writer on Windows, a bundled PowerShell helper queries Windows Restart Manager for the open chat’s lock file and checks the holder’s process ancestry. This lookup is read-only. The sidebar keeps the resulting name and PID in memory.
 
-Workspace Chats uses VS Code’s webview and editor APIs, Node built-ins and the Codex executable bundled with OpenAI’s extension. It has no npm runtime dependencies, telemetry or hosted assets. The sidebar sends no prompts and runs no workspace scripts. The bundled Codex process uses your existing local sign-in and can contact OpenAI for account data.
+With Claude enabled, Workspace Chats reads local Claude Code transcripts for workspace folders and checks local process records for live status. Claude usage checks are described under [Open a Claude Code editor](#open-a-claude-code-editor). Claude-only mode skips Codex history, startup recovery, account queries and section synchronization.
 
-The extension requests thread lists and turn metadata, account information, usage and model settings. It also sends requested changes such as archive, restore and confirmed reset redemption. Read state and title changes can be automatic as described above. Read-only queries against the local Codex indexes retrieve activity and token counts for listed threads. Workspace storage holds organizer preferences and IDs. A model shortlist is written under `$CODEX_HOME/codex-chats-catalogs/`. The history index and editor routes can change between runtime versions. See the [OpenAI Codex app-server protocol](https://developers.openai.com/codex/app-server/) and [VS Code webview guide](https://code.visualstudio.com/api/extension-guides/webview).
+Workspace Chats uses VS Code’s webview and editor APIs and Node built-ins. It has no npm runtime dependencies, telemetry or hosted assets. The sidebar sends no prompts and runs no workspace scripts. The bundled Codex process uses your existing local sign-in and can contact OpenAI for account data.
+
+With Codex enabled, the extension requests thread lists and turn metadata, account information, usage and model settings. It also sends requested changes such as archive, restore and confirmed reset redemption. Read state and title changes can be automatic as described above. Read-only queries against the local Codex indexes retrieve activity and token counts for listed threads. Workspace storage holds organizer preferences and IDs. A model shortlist is written under `$CODEX_HOME/codex-chats-catalogs/`. The history index and editor routes can change between runtime versions. See the [OpenAI Codex app-server protocol](https://developers.openai.com/codex/app-server/) and [VS Code webview guide](https://code.visualstudio.com/api/extension-guides/webview).
 
 ## Local builds and existing installations
 
@@ -362,7 +368,7 @@ python tools/migrate_local_install.py "$env:APPDATA/Code/User/workspaceStorage" 
 
 ## Contributing
 
-Use the extension’s Marketplace **Q & A** tab for support. Report bugs with your VS Code and OpenAI Codex extension versions, steps to reproduce, and what you expected to see. Use invented titles, accounts and workspace names in examples and screenshots.
+Use the extension’s Marketplace **Q & A** tab for support. Report bugs with your VS Code and provider extension versions, steps to reproduce, and what you expected to see. Use invented titles, accounts and workspace names in examples and screenshots.
 
 Branch from `main`. When fixing a bug, add a check that reproduces it through the same action a user takes. Describe the change and the checks you ran in the pull request. For a visible change, include a screenshot of the packaged extension with a disposable workspace. Give the image descriptive alt text and a bold **Figure:** caption. The repository’s AGENTS.md describes the screenshot workflow.
 
@@ -396,4 +402,4 @@ Add logic checks to `tests/unit.cjs`, Windows lock checks to `tests/writer.cjs`,
 
 ## License
 
-Workspace Chats is distributed under the [MIT License](LICENSE.txt). The official OpenAI Codex extension is installed separately and has its own terms.
+Workspace Chats is distributed under the [MIT License](LICENSE.txt). The official OpenAI Codex and Anthropic Claude Code extensions are installed separately and have their own terms.

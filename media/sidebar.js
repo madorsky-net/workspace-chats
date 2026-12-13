@@ -50,9 +50,31 @@ const moreTools = document.getElementById('more-tools');
 const setup = document.getElementById('first-use');
 const setupEmoji = document.getElementById('setup-emoji');
 const setupSections = document.getElementById('setup-sections');
+const setupCodex = document.getElementById('setup-codex');
+const setupClaude = document.getElementById('setup-claude');
+const help = document.getElementById('provider-help');
+let availability;
+function updateProviders() {
+  if (!availability) return;
+  const noProvider = !availability.codex && !availability.claude;
+  const missingCodex = setup.hidden ? availability.missingCodex : setupCodex.checked && !availability.codexInstalled;
+  const missingClaude = setup.hidden ? availability.missingClaude : setupClaude.checked && !availability.claudeInstalled;
+  setupSections.closest('label').hidden = !setupCodex.checked;
+  setup.querySelector('button').disabled = !setupCodex.checked && !setupClaude.checked;
+  help.hidden = !(missingCodex || missingClaude || (setup.hidden && noProvider));
+  document.getElementById('provider-hint').textContent = missingCodex || missingClaude
+    ? 'Install or enable the selected extension to use its chats.' : 'Enable a chat provider in Settings.';
+  help.querySelector('[data-provider=codex]').hidden = !missingCodex;
+  help.querySelector('[data-provider=claude]').hidden = !missingClaude;
+}
+help.onclick = event => {
+  const provider = event.target.dataset.provider;
+  if (provider) api.postMessage(provider === 'settings' ? { type: 'toolbar', command: 'settings' } : { type: 'findProvider', provider });
+};
+setup.onchange = updateProviders;
 setup.onsubmit = event => {
   event.preventDefault();
-  api.postMessage({ type: 'saveFirstUse', emoji: setupEmoji.checked, sections: setupSections.checked });
+  api.postMessage({ type: 'saveFirstUse', codex: setupCodex.checked, claude: setupClaude.checked, emoji: setupEmoji.checked, sections: setupSections.checked });
 };
 const sectionDialog = document.getElementById('section-dialog');
 const sectionName = document.getElementById('section-workspace');
@@ -632,7 +654,18 @@ function applyRowLayout() {
 }
 
 window.addEventListener('message', ({ data }) => {
+  if (data.type === 'openClaudeDetails' && !claudeDialog.open) claudeDialog.showModal();
   if (data.type === 'providers') {
+    availability = data;
+    updateProviders();
+    usage.hidden = !data.codex;
+    if (!data.codex) {
+      modelDialog.close();
+      sectionDialog.close();
+      dialog.close();
+    }
+    moreTools.querySelector('[data-command=modelDefaults]').hidden = !data.codex;
+    moreTools.querySelector('[data-command=sectionSettings]').hidden = !data.codex;
     document.getElementById('claude-usage').hidden = !data.claude;
     if (!data.claude && claudeDialog.open) claudeDialog.close();
     document.getElementById('claude-total').textContent = data.total;
@@ -644,15 +677,15 @@ window.addEventListener('message', ({ data }) => {
     document.getElementById('refresh-claude').disabled = data.checking;
     const codex = document.querySelector('[data-command=new]');
     const claude = document.querySelector('[data-command=newClaude]');
+    const dual = data.codex && data.claude;
+    codex.hidden = !data.codex;
     claude.hidden = !data.claude;
-    document.body.classList.toggle('dual', data.claude);
-    codex.querySelector('svg').nextElementSibling?.remove();
-    if (data.claude) {
-      codex.insertAdjacentHTML('beforeend', data.codexMark);
-      claude.innerHTML = codex.querySelector('svg').outerHTML + data.claudeMark;
-    }
-    document.querySelector('[data-command=new]').setAttribute('aria-label', data.claude ? 'New Codex chat' : 'New chat');
-    moreTools.querySelector('[data-command=modelDefaults] span').textContent = data.claude ? 'Model configuration (Codex)' : 'Model configuration';
+    document.body.classList.toggle('dual', dual);
+    const plus = codex.querySelector('svg').outerHTML;
+    codex.innerHTML = plus + (dual ? data.codexMark : '');
+    claude.innerHTML = plus + (dual ? data.claudeMark : '');
+    codex.setAttribute('aria-label', dual ? 'New Codex chat' : 'New chat');
+    moreTools.querySelector('[data-command=modelDefaults] span').textContent = dual ? 'Model configuration (Codex)' : 'Model configuration';
     return;
   }
   if (data.type === 'rowLayout') {
@@ -664,12 +697,15 @@ window.addEventListener('message', ({ data }) => {
   }
   if (data.type === 'firstUse') {
     setup.hidden = !data.show;
+    setupCodex.checked = data.codex;
+    setupClaude.checked = data.claude;
+    updateProviders();
     setupEmoji.checked = data.emoji;
     setupSections.checked = data.sections;
   }
   if (data.type === 'startup') {
     document.body.dataset.startup = data.phase;
-    document.getElementById('startup-message').textContent = data.message || 'Loading Codex…';
+    document.getElementById('startup-message').textContent = data.message || 'Loading workspace chats…';
     document.getElementById('startup-retry').hidden = data.phase !== 'error';
     return;
   }

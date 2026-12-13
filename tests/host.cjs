@@ -100,8 +100,10 @@ exports.run = async function () {
     await wait(() => !footer().top, 'Usage should follow the chat list');
     await setting.update('usagePosition', undefined, vscode.ConfigurationTarget.Global);
     await wait(() => footer().top, 'Resetting the setting should return usage to the top');
-    assert.equal(candidate.packageJSON.displayName, 'Workspace Chats for Codex');
+    assert.equal(candidate.packageJSON.displayName, 'Workspace Chats for Codex and Claude');
     assert.ok(candidate.packageJSON.keywords.includes('codex'));
+    assert.ok(candidate.packageJSON.keywords.includes('claude'));
+    assert.equal(candidate.packageJSON.extensionDependencies?.length || 0, 0);
     assert.match(sidebar.sessions.view.webview.html, /<summary>Codex usage<\/summary>/);
     const rowCommand = (name, id) => sidebar.sessions.handleAction({ type: 'rowCommand', command: name, id });
     await rowCommand('pin', fixture.ids[2]);
@@ -146,7 +148,7 @@ exports.run = async function () {
     assert.equal(sidebar.rows.get(fixture.ids[1]).savedName, 'Review the load balancer spike');
     await command('open', { id: fixture.ids[0] });
     assert.equal((await sidebar.backend().list([fixture.folders[0]], false, fixture.ids[0]))[0].savedName, 'PAS - Review SSO configuration');
-    await sidebar.sessions.handleAction({ type: 'saveFirstUse', emoji: true, sections: true });
+    await sidebar.sessions.handleAction({ type: 'saveFirstUse', codex: true, claude: false, emoji: true, sections: true });
     assert.equal(sidebar.context.globalState.get('workspaceChats.setupComplete'), true);
     assert.equal(sidebar.sectionsEnabled(), true);
     pass('Fresh profiles keep both native changes off until the first-use choices are saved');

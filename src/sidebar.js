@@ -43,6 +43,7 @@ const actionButtons = (actions) => '<span class="row-actions">' + actions.map(([
   '"><svg viewBox="0 0 16 16" aria-hidden="true">' + path + '</svg>' + badge + '</button>').join('') + '</span>';
 const renameIcon = `<path d="${renamePath}"/>`;
 const groupActions = actionButtons([['newGroupChat', 'New chat in group', '<path d="M8 2v12M2 8h12"/>'], ['rename', 'Rename group', renameIcon]]);
+const claudeGroupActions = actionButtons([['newGroupClaude', 'New Claude chat in group', '<path d="M8 2v12M2 8h12"/>'], ['rename', 'Rename group', renameIcon]]);
 const providerGroupActions = (codex, claude) => actionButtons([
   ['newGroupChat', 'New Codex chat in group', '<path d="M8 2v12M2 8h12"/>', codex],
   ['newGroupClaude', 'New Claude chat in group', '<path d="M8 2v12M2 8h12"/>', claude],
@@ -114,7 +115,7 @@ class SidebarView {
           this.ready = true;
           this.last = {};
           this.renderStartup();
-          if (this.model.startupPhase === 'loading') void this.model.refresh();
+          if (this.model.startupPhase === 'loading' || this.claudeEnabled()) void this.model.refresh();
           this.renderDetails();
           this.renderChats();
           this.renderUsage();
@@ -149,7 +150,7 @@ class SidebarView {
       <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src ${web.cspSource}; script-src 'nonce-${nonce}'">
       <meta name="viewport" content="width=device-width, initial-scale=1">
       <link rel="stylesheet" href="${asset('sidebar.css')}"></head><body data-startup="loading">
-      <div id="startup"><span role="status" id="startup-message">Loading Codex…</span><button type="button" id="startup-retry" hidden>Retry</button></div>
+      <div id="startup"><span role="status" id="startup-message">Loading workspace chats…</span><button type="button" id="startup-retry" hidden>Retry</button></div>
       <div id="browse">
         <div class="browse-tools">
           ${toolsHtml}
@@ -166,13 +167,21 @@ class SidebarView {
         <div id="filter-panel" role="group" aria-label="Chat filters" hidden>${filterFields}<button id="reset-filters" disabled>Clear filters</button></div>
       </div>
       <form id="first-use" hidden aria-labelledby="first-use-title">
-        <strong id="first-use-title">Choose your Codex defaults</strong>
+        <strong id="first-use-title">Which chats do you use?</strong>
+        <label><input id="setup-codex" class="sidebar-checkbox" type="checkbox">Codex</label>
+        <label><input id="setup-claude" class="sidebar-checkbox" type="checkbox">Claude Code</label>
         <label><input id="setup-emoji" class="sidebar-checkbox" type="checkbox">Add topic emojis to saved chat titles</label>
         <label><input id="setup-sections" class="sidebar-checkbox" type="checkbox">Sync groups to sections in the Codex app</label>
-        <button>Save choices</button>
+        <button type="submit">Save choices</button>
       </form>
+      <div id="provider-help" hidden>
+        <span id="provider-hint"></span>
+        <button data-provider="codex" hidden>Find Codex</button>
+        <button data-provider="claude" hidden>Find Claude Code</button>
+        <button data-provider="settings">Settings</button>
+      </div>
       <div id="no-matches" role="status" hidden>No matching chats</div>
-      <div id="chats" role="tree" tabindex="0" aria-label="Codex chats" aria-multiselectable="true"></div>
+      <div id="chats" role="tree" tabindex="0" aria-label="Workspace chats" aria-multiselectable="true"></div>
       <details id="usage" open><summary>Codex usage</summary><div id="meters"></div></details>
       <dialog id="section-dialog" aria-labelledby="section-title">
         <form id="section-form">
@@ -298,9 +307,15 @@ class SidebarView {
   }
 
   async handleAction(message) {
+    if (message.type === 'findProvider') {
+      const id = message.provider === 'claude' ? 'anthropic.claude-code' : message.provider === 'codex' ? 'openai.chatgpt' : undefined;
+      if (id) return vscode.commands.executeCommand('workbench.extensions.search', '@id:' + id);
+      return;
+    }
+    if (this.model.providers?.codex === false && ['saveSections', 'saveModel', 'loadModels', 'redeemReset'].includes(message.type)) return;
     if (message.type === 'refreshClaudeUsage') return this.checkClaudeUsage(true);
     if (message.type === 'toolbar' && message.command === 'refresh') void this.checkClaudeUsage(true);
-    if (message.type === 'saveFirstUse') return this.model.saveFirstUse(message.emoji, message.sections);
+    if (message.type === 'saveFirstUse') return this.model.saveFirstUse(message.emoji, message.sections, message.codex, message.claude);
     if (message.type === 'usagePeriod' && ['recent', 'month', 'cycle'].includes(message.period)) {
       this.usagePeriod = message.period;
       return this.renderDetails();
@@ -487,12 +502,22 @@ class SidebarView {
       const value = settings.inspect(key);
       return value.globalValue ?? value.defaultValue;
     };
+    const { codexInstalled, claudeInstalled } = this.model.providers;
+    const suggestClaude = !codexInstalled &&
+      settings.inspect('enableClaude').globalValue === undefined && settings.inspect('enableCodex').globalValue === undefined;
     this.publish('firstUse', '', { show: !this.model.context.globalState.get('workspaceChats.setupComplete'),
+      codex: !suggestClaude && userValue('enableCodex'), claude: (suggestClaude && claudeInstalled) || userValue('enableClaude'),
       emoji: userValue('autoTitleEmoji'), sections: userValue('syncWorkspaceGroups') });
   }
 
   claudeEnabled() {
-    return vscode.workspace.getConfiguration('codexChats').get('enableClaude', false);
+    return this.model.providers.claude;
+  }
+
+  showClaudeDetails() {
+    if (!this.claudeEnabled()) return;
+    if (this.ready && this.visible) return this.view.webview.postMessage({ type: 'openClaudeDetails' });
+    this.claudeDetailsPending = true;
   }
 
   codexProviderMark() {
@@ -587,15 +612,20 @@ class SidebarView {
     const status = this.usageCheck ? 'Checking limits…' : this.checkedClaude ?
       'Checked ' + new Date(this.checkedClaude).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) :
       'Plan limits unavailable';
-    this.publish('providers', claudeUsage.meters(windows), { claude, total, status,
-      checking: !!this.usageCheck, codexMark: claude && this.codexProviderMark(), claudeMark: claude && this.claudeProviderMark() });
+    this.publish('providers', claudeUsage.meters(windows), { ...this.model.providers, total, status,
+      checking: !!this.usageCheck, codexMark: claude && this.model.providers.codex && this.codexProviderMark(), claudeMark: claude && this.model.providers.codex && this.claudeProviderMark() });
   }
 
   renderStartup() {
     this.renderProviders();
     this.renderRowLayout();
     this.renderFirstUse();
-    this.publish('startup', '', { phase: this.model.startupPhase, message: this.model.startupMessage });
+    this.publish('startup', '', { phase: this.model.startupPhase, message: this.model.startupMessage ||
+      (this.model.providers.codex && !this.model.providers.claude ? 'Loading Codex…' : undefined) });
+    if (this.claudeDetailsPending && this.ready && this.visible) {
+      this.claudeDetailsPending = false;
+      this.showClaudeDetails();
+    }
   }
 
   renderRowLayout() {
@@ -615,9 +645,10 @@ class SidebarView {
     if (!this.ready || !this.visible) return;
     this.renderTitleRefresh();
     const tree = this.model.tree;
-    const providerMark = this.claudeEnabled() ? this.codexProviderMark() : '';
+    const { codex, claude: showClaude } = this.model.providers;
+    const providerMark = showClaude && codex ? this.codexProviderMark() : '';
     const rows = new Map(this.model.rows);
-    if (providerMark && this.claudeScope === this.model.scope) {
+    if (showClaude && this.claudeScope === this.model.scope) {
       const titles = new Map();
       for (const [id, source] of this.claudeRows) {
         const row = this.claudeRow(id);
@@ -636,10 +667,11 @@ class SidebarView {
         }
       }
     }
-    const groupButtons = providerMark ? providerGroupActions(providerMark, this.claudeProviderMark()) : groupActions;
+    const groupButtons = providerMark ? providerGroupActions(providerMark, this.claudeProviderMark()) :
+      codex ? groupActions : showClaude ? claudeGroupActions : actionButtons([['rename', 'Rename group', renameIcon]]);
     const children = parent => treeNodes({ rows, preferences: this.model.preferences,
       chatNotice: rows.size || this.model.preferences.archived || this.model.preferences.groups.length ?
-        this.model.chatNotice : this.model.chatNotice || 'No chats in this workspace yet.' }, parent);
+        this.model.chatNotice : this.model.chatNotice || (codex || showClaude ? 'No chats in this workspace yet.' : undefined) }, parent);
     const ranks = new Map(sortChats([...rows.values()], this.model.preferences).map((r, i) => [r.id, i]));
     const render = (node, group = '') => {
       const item = tree.getTreeItem(node, rows);
@@ -679,7 +711,7 @@ class SidebarView {
         '" aria-label="' + esc([item.accessibilityInformation?.label || item.label, lockText, archiveHint].filter(Boolean).join(', ')) + '"' +
         (isGroup ? ' aria-expanded="true"' : chat?.archived ? '' : claude ? ' data-claude="true" data-movable="true"' : ' data-movable="true"') +
         '>' + icon + title + '<span class="meta">' +
-        pin + (claude ? this.claudeProviderMark() : chat ? providerMark : '') + esc(item.description) + '</span>' + (item.contextValue === 'customGroup' ? groupButtons : chat && !chat.archived ? (pending ? pendingActions : writer ? lockedActions : rowActions) : '') + '</div>';
+        pin + (claude && providerMark ? this.claudeProviderMark() : chat ? providerMark : '') + esc(item.description) + '</span>' + (item.contextValue === 'customGroup' ? groupButtons : chat && !chat.archived ? (pending ? pendingActions : writer ? lockedActions : rowActions) : '') + '</div>';
       return isGroup ? '<div class="chat-group" role="presentation">' + row + '<div role="group">' +
         children(node).map((child) => render(child, node.id)).join('') + '</div></div>' : row;
     };

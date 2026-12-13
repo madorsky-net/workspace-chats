@@ -68,6 +68,44 @@ try {
   ({ markerImages } = require('../src/markers'));
 } finally { Module._load = resolver; }
 
+test('provider selection respects settings and installed extensions independently', () => {
+  const { providerSelection } = require('../src/extension');
+  const options = values => ({ get: (key, fallback) => values[key] ?? fallback });
+  const defaults = providerSelection(options({}), true, true);
+  assert.equal(defaults.codex, true);
+  assert.equal(defaults.claude, false);
+  for (const codex of [true, false]) for (const claude of [true, false]) {
+    const settings = options({ enableCodex: codex, enableClaude: claude });
+    for (const installed of [true, false]) {
+      const mode = providerSelection(settings, installed, !installed);
+      assert.equal(mode.codex, codex && installed);
+      assert.equal(mode.claude, claude && !installed);
+      assert.equal(mode.missingCodex, codex && !installed);
+      assert.equal(mode.missingClaude, claude && installed);
+    }
+    const both = providerSelection(settings, true, true);
+    assert.equal(both.codex, codex);
+    assert.equal(both.claude, claude);
+  }
+});
+
+test('Claude-only bypasses Codex usage, history, pending archives, group sync and new drafts', async () => {
+  const model = Object.create(Sidebar.prototype);
+  const calls = [];
+  model.providers = { codex: false, claude: true };
+  model.scope = { folders: [project] };
+  model.startupPhase = 'ready';
+  model.sessions = { renderUsage() {}, refreshClaude: () => calls.push('refresh'), handleAction: m => calls.push(m) };
+  model.refreshUsage = model.load = model.sectionsEnabled = () => assert.fail('Codex path called');
+  await model.refresh(true);
+  await model.refreshHistory();
+  await model.syncGroups();
+  await model.newChat();
+  await model.newChat('group');
+  assert.deepEqual(calls, ['refresh', { type: 'toolbar', command: 'newClaude' }, { type: 'newGroupClaude', id: 'group' }]);
+  assert.throws(() => model.backend(), /Enable Codex/);
+});
+
 test('Claude totals isolate workspaces and count repeated assistant messages once', async t => {
   const { loadClaude } = require('../src/claude');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'workspace-claude-'));

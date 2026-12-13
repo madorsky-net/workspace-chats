@@ -20,13 +20,25 @@ const { startupPanelTimeout } = require('./startupRecovery');
 const archiveReleaseWaitMs = 20000;
 const defaults = () => ({ groups: [], assignments: {}, pins: [], sort: 'updated', archived: false, seen: {} });
 
-function workspaceScope() {
+function providerSelection(settings, codexInstalled, claudeInstalled) {
+  const codex = settings.get('enableCodex', true);
+  const claude = settings.get('enableClaude', false);
+  return { codex: codex && codexInstalled, claude: claude && claudeInstalled,
+    codexInstalled, claudeInstalled, missingCodex: codex && !codexInstalled, missingClaude: claude && !claudeInstalled };
+}
+
+function providers() {
+  return providerSelection(vscode.workspace.getConfiguration('codexChats'),
+    !!vscode.extensions.getExtension('openai.chatgpt'), !!vscode.extensions.getExtension('anthropic.claude-code'));
+}
+
+function workspaceScope(useCodex = true) {
   const folders = vscode.workspace.workspaceFolders || [];
   if (!vscode.workspace.isTrusted) return { folders: [], message: 'Trust this workspace to browse its chats.' };
-  if (!folders.length) return { folders: [], message: 'Open a folder to see its Codex chats.' };
-  const wsl = process.platform === 'win32' && vscode.workspace.getConfiguration('chatgpt').get('runCodexInWindowsSubsystemForLinux');
+  if (!folders.length) return { folders: [], message: 'Open a folder to see its chats.' };
+  const wsl = useCodex && process.platform === 'win32' && vscode.workspace.getConfiguration('chatgpt').get('runCodexInWindowsSubsystemForLinux');
   if (vscode.env.remoteName || wsl || folders.some((f) => f.uri.scheme !== 'file')) {
-    return { folders: [], message: 'Workspace Chats supports local VS Code folders with local Codex.' };
+    return { folders: [], message: 'Workspace Chats requires local folders and local providers.' };
   }
   return { folders: folders.map((f) => f.uri.fsPath) };
 }
@@ -53,6 +65,10 @@ class Sidebar {
       else if (this.scope?.folders.length && Object.keys(this.preferences.pendingArchives || {}).length) void this.refreshHistory();
     };
     const syncTab = () => {
+      if (!this.providers.codex) {
+        if (this.providers.claude) this.tree.event.fire();
+        return;
+      }
       const ids = openChatIds(vscode.window.tabGroups.all);
       for (const id of ids) if (this.preferences.pendingArchives?.[id]) void this.cancelArchive(id);
       const active = activeChat(false);
@@ -73,20 +89,24 @@ class Sidebar {
       vscode.workspace.onDidChangeWorkspaceFolders(() => this.changeScope()),
       vscode.workspace.onDidGrantWorkspaceTrust(() => this.changeScope()),
       vscode.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration('chatgpt.runCodexInWindowsSubsystemForLinux')) this.changeScope();
+        if (e.affectsConfiguration('chatgpt.runCodexInWindowsSubsystemForLinux') ||
+            e.affectsConfiguration('codexChats.enableCodex') || e.affectsConfiguration('codexChats.enableClaude')) {
+          this.changeScope();
+          return;
+        }
         if (e.affectsConfiguration('codexChats.syncWorkspaceGroups') || e.affectsConfiguration('codexChats.autoTitleEmoji')) {
           this.sessions.renderFirstUse();
           refreshVisible();
         }
-        if (e.affectsConfiguration('codexChats.enableClaude')) {
-          this.sessions.renderProviders();
-          void this.sessions.refreshClaude();
-          this.sessions.renderChats();
-        }
+
         if (e.affectsConfiguration('codexChats.titleEmojiRules')) this.sessions.renderChats();
         if (e.affectsConfiguration('codexChats.usagePosition')) this.renderUsage();
         if (e.affectsConfiguration('codexChats.chatRowWrapWidth')) this.sessions.renderRowLayout();
         if (e.affectsConfiguration('claudeCode.newLook')) syncLook();
+      }),
+      vscode.extensions.onDidChange(() => {
+        const next = providers();
+        if (next.codexInstalled !== this.providers.codexInstalled || next.claudeInstalled !== this.providers.claudeInstalled) this.changeScope();
       }),
       vscode.window.onDidChangeActiveColorTheme(syncLook),
       vscode.window.tabGroups.onDidChangeTabs(syncTab), vscode.window.tabGroups.onDidChangeTabGroups(syncTab),
@@ -95,7 +115,7 @@ class Sidebar {
     this.poll = setInterval(refreshVisible, 7000);
     this.changeScope();
     const restored = vscode.window.tabGroups.all.flatMap(group => group.tabs.filter(tabChatId));
-    void this.startEditors(restored);
+    if (this.providers.codex) void this.startEditors(restored);
   }
 
   async rememberChat(id) {
@@ -233,12 +253,19 @@ class Sidebar {
     this.nextUsage = 0;
     this.accountLabel = undefined;
     this.closeDetails();
-    this.scope = workspaceScope();
-    this.startupPhase = this.scope.folders.length ? 'loading' : 'unavailable';
+    this.providers = providers();
+    const { codex, claude } = this.providers;
+    void vscode.commands.executeCommand('setContext', 'workspaceChats.codexEnabled', codex);
+    this.scope = workspaceScope(codex);
+    this.openIds = codex ? openChatIds(vscode.window.tabGroups.all) : new Set();
+    this.editorChatId = codex ? activeChat(false) : undefined;
+    this.hasChatSnapshot = !codex && !!this.scope.folders.length;
+    this.startupPhase = !this.scope.folders.length ? 'unavailable' : codex ? 'loading' : 'ready';
+    if (!claude) void this.sessions.refreshClaude();
     this.startupMessage = this.scope.message;
     this.sectionWarning = undefined;
     this.usageRows = [{ label: 'Loading usage…' }];
-    this.chatNotice = this.scope.message || 'Loading workspace chats…';
+    this.chatNotice = this.scope.message || (codex ? 'Loading workspace chats…' : undefined);
     this.sessions.title = 'Workspace Chats';
     this.sessions.renderStartup();
     this.renderUsage();
@@ -247,6 +274,7 @@ class Sidebar {
   }
 
   backend() {
+    if (this.providers?.codex === false) throw new Error('Enable Codex in Workspace Chats settings and install the OpenAI Codex extension.');
     if (this.client && !this.client.closed) return this.client;
     const official = vscode.extensions.getExtension('openai.chatgpt');
     if (!official) throw new Error('The official OpenAI Codex extension is required.');
@@ -287,6 +315,10 @@ class Sidebar {
   }
 
   async usageDetails() {
+    if (this.providers?.codex === false) {
+      await vscode.commands.executeCommand('workspaceChats.sessions.focus');
+      return this.sessions.showClaudeDetails();
+    }
     if (!this.scope.folders.length) throw new Error(this.scope.message);
     await vscode.commands.executeCommand('workspaceChats.sessions.focus');
     if (!this.detailsBusy) await this.loadDetails();
@@ -401,18 +433,20 @@ class Sidebar {
       this.sessions.renderStartup();
     }
     this.renderUsage();
+    if (this.providers?.codex === false) return this.sessions.refreshClaude();
     void this.sessions?.refreshClaude?.();
     const usage = this.refreshUsage(force);
     await Promise.all([this.refreshHistory(), usage]);
   }
 
   refreshHistory() {
+    if (this.providers?.codex === false) return Promise.resolve();
     if (!this.inFlight) {
       const task = this.load(this.epoch).catch((error) => {
         if (this.inFlight === task) {
           this.chatNotice = 'Could not refresh workspace chats. ' + error.message;
           if (this.startupPhase === 'loading') {
-            this.startupPhase = 'error';
+            this.startupPhase = this.providers?.claude ? 'ready' : 'error';
             this.startupMessage = 'Could not load Codex chats. ' + error.message;
             this.sessions.renderStartup();
           }
@@ -529,11 +563,14 @@ class Sidebar {
     return this.preferences.sectionSync ?? vscode.workspace.getConfiguration('codexChats').get('syncWorkspaceGroups');
   }
 
-  async saveFirstUse(emoji, sections) {
+  async saveFirstUse(emoji, sections, codex, claude) {
     if (!this.scope.folders.length || this.context.globalState.get('workspaceChats.setupComplete') ||
         typeof emoji !== 'boolean' || typeof sections !== 'boolean') return;
     const settings = vscode.workspace.getConfiguration('codexChats');
-    for (const [key, value] of [['autoTitleEmoji', emoji], ['syncWorkspaceGroups', sections]]) {
+    if (typeof codex !== 'boolean' || typeof claude !== 'boolean' || !(codex || claude)) return;
+    const choices = [['enableCodex', codex], ['enableClaude', claude], ['autoTitleEmoji', emoji]];
+    if (codex) choices.push(['syncWorkspaceGroups', sections]);
+    for (const [key, value] of choices) {
       const current = settings.inspect(key);
       if (value !== (current.globalValue ?? current.defaultValue)) {
         await settings.update(key, value, vscode.ConfigurationTarget.Global);
@@ -546,7 +583,7 @@ class Sidebar {
 
   async syncGroups(draft) {
     const prefs = this.preferences;
-    if (!this.scope?.folders.length || !this.sectionsEnabled() ||
+    if (this.providers?.codex === false || !this.scope?.folders.length || !this.sectionsEnabled() ||
         (!prefs.groups.length && !Object.keys(prefs.sectionMoves || {}).length)) return;
     const epoch = this.epoch;
     const current = () => this.epoch === epoch && this.sectionsEnabled();
@@ -662,6 +699,7 @@ class Sidebar {
   }
 
   async member(id, archived) {
+    if (this.providers?.codex === false) return;
     if (!validId(id) || !this.scope.folders.length) return;
     const epoch = this.epoch;
     const [row] = await this.backend().list(this.scope.folders, archived, id);
@@ -749,6 +787,11 @@ class Sidebar {
   }
 
   async newChat(groupId) {
+    if (this.providers?.codex === false) {
+      if (!this.providers.claude) throw new Error('Choose a chat provider in Workspace Chats settings.');
+      return this.sessions.handleAction(groupId === undefined ? { type: 'toolbar', command: 'newClaude' } :
+        { type: 'newGroupClaude', id: groupId });
+    }
     if (!this.scope.folders.length) throw new Error(this.scope.message);
     const epoch = this.epoch;
     if (this.startupPhase !== 'ready') {
@@ -777,6 +820,7 @@ class Sidebar {
   }
 
   async chooseModelDefaults() {
+    if (this.providers?.codex === false) return;
     if (!this.scope.folders.length) throw new Error(this.scope.message);
     await vscode.commands.executeCommand('workspaceChats.sessions.focus');
     this.sessions.openModelDefaults();
@@ -1091,4 +1135,4 @@ function activate(context) {
     }));
   }
 }
-module.exports = { activate, Sidebar, workspaceScope };
+module.exports = { activate, Sidebar, workspaceScope, providerSelection };
