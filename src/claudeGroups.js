@@ -66,10 +66,11 @@ function importGroups(prefs, rows, groups) {
     }
     for (const session of native.sessionIds) if (validId(session)) members.set('claude:' + session, group);
   }
-  // Import only native changes. A delayed refresh must not undo a local drag.
+  // Native membership also repairs local-only moves from earlier builds.
+  // Leave an unlinked local group alone if Claude has never assigned the chat.
   for (const id of rows.keys()) {
     const target = members.get(id);
-    if (target?.nativeClaudeId === before[id]) continue;
+    if (target?.nativeClaudeId === before[id] && (!target || prefs.assignments[id] === target.id)) continue;
     if (target) {
       next[id] = target.nativeClaudeId;
       prefs.assignments[id] = target.id;

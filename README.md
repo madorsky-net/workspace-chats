@@ -290,7 +290,11 @@ Drag chats into shared groups or **Ungrouped**. To open one by dragging, drop it
 
 Use the row menu to rename, pin, mark as read or unread, copy the session ID, reopen, or archive. **Show archived chats** lets you restore a chat to its group. Claude names, emoji, read markers and archiving apply to this workspace’s sidebar.
 
-Workspace Chats reads Claude Code’s saved groups for the first workspace folder from the current VS Code profile (read-only). Native group changes appear on refresh. After moving a chat here, click **Choose in Claude** and select the matching group or **New group** in Claude Code. Dismissing the notification keeps the change local. To ungroup, rename or delete a group in both views, make the change in Claude Code first. Shared workspace groups keep their local names. If the profile format is unavailable, grouping here still works locally. Claude Code keeps its original history and tab titles.
+Workspace Chats reads Claude Code’s saved groups for the first workspace folder from the current VS Code profile (read-only). Native group changes appear on refresh. Drag a Claude chat onto a group to open Claude Code’s group picker. Select the destination there, or choose **New group** and enter the same name if it only exists in Workspace Chats. The row moves when Claude confirms the change. Press Escape to cancel. To ungroup, rename or delete a group in both views, make the change in Claude Code first. Shared workspace groups keep their local names. If the profile format is unavailable, check membership in Claude Code. Claude Code keeps its original history and tab titles.
+
+![Claude Code picker listing the current group and the destination](docs/screenshots/v0.20.19/claude-picker.png)
+
+**Figure: Select Project to move the chat from Native planning, or press Escape to cancel.**
 
 ![Claude session working in an imported group](docs/screenshots/v0.20.19/claude-groups.png)
 

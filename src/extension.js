@@ -879,14 +879,20 @@ class Sidebar {
       if (validId(id) && this.rows.get(id)?.archived === false) {
         this.preferences.sectionMoves[id] = {};
         sync = true;
-      } else if (this.sessions?.claudeRow(id)?.archived !== false) continue;
-      else claude.push(id);
+      } else {
+        if (this.sessions?.claudeRow(id)?.archived !== false) continue;
+        const native = this.preferences.claudeMembership?.[id];
+        const target = this.preferences.groups.find(g => g.id === group);
+        if (target ? !native || target.nativeClaudeId !== native : native) {
+          claude.push(id);
+          continue; // Only an observed native assignment may commit this move.
+        }
+      }
       if (group === ':ungrouped') delete this.preferences.assignments[id];
       else this.preferences.assignments[id] = group;
     }
     await this.save();
-    if (claude.length) void this.sessions.offerClaudeGroup?.(claude, group).catch(() =>
-      vscode.window.showWarningMessage('Local move saved. Open Claude Code to finish grouping this chat.'));
+    if (claude.length) await this.sessions.moveClaudeChats(claude, group);
     if (sync) await this.syncGroups();
   }
 

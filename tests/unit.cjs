@@ -21,7 +21,7 @@ test('Claude activity does not require a matching editor title', () => {
   }
 });
 
-test('Claude profile group import isolates folders, respects local moves and tracks native changes', t => {
+test('Claude profile group import isolates folders, repairs local drift and tracks native changes', t => {
   const { readGroups, importGroups } = require('../src/claudeGroups');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'group-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -46,8 +46,9 @@ test('Claude profile group import isolates folders, respects local moves and tra
   assert.equal(prefs.assignments[other], 'shared');
   assert.equal(prefs.assignments['claude:' + other], undefined);
   prefs.assignments[chat] = 'shared';
+  assert.ok(sync(data)); // reconcile a local-only move made by an older build
+  assert.equal(prefs.assignments[chat], prefs.groups[1].id);
   assert.equal(sync(data), false);
-  assert.equal(prefs.assignments[chat], 'shared');
   assert.ok(sync([{ ...group, name: 'QA' }]));
   assert.equal(prefs.groups[1].label, 'QA');
   assert.ok(sync([{ ...group, sessionIds: [] }, { ...group, id: randomUUID(), name: 'work' }]));
@@ -234,8 +235,8 @@ test('Claude organization survives refresh and never enters the Codex section qu
   vs.workspace = { getConfiguration: () => ({ get: key => key === 'autoTitleEmoji' ? true : '🧪 Otherwise' }) };
   const originalWindow = vs.window;
   t.after(() => { vs.window = originalWindow; });
-  const prompts = [];
-  vs.window = { ...originalWindow, showInformationMessage: async text => { prompts.push(text); } };
+  const moves = [];
+  view.moveClaudeChats = async (...args) => moves.push(args);
   model.preferences = { pins: [], groups: [{ id: 'work', label: 'Work' }], sectionMoves: {}, assignments: {} };
   model.rows = new Map([[ids[0], { archived: false }]]);
   let sync = 0;
@@ -244,7 +245,11 @@ test('Claude organization survives refresh and never enters the Codex section qu
   const action = command => view.handleAction({ type: 'rowCommand', command, id });
   assert.equal(view.claudeRow(id).title, '🧪 Fix tests');
   await view.handleAction({ type: 'move', ids: [id, ids[0]], group: 'work' });
-  assert.match(prompts[0], /Work.*Claude Code/);
+  assert.deepEqual(moves, [[[id], 'work']]);
+  assert.equal(model.preferences.assignments[id], undefined);
+  const { importGroups } = require('../src/claudeGroups');
+  const native = { id: randomUUID(), name: 'Work', sessionIds: [row.sessionId] };
+  importGroups(model.preferences, view.claudeRows, [native]);
   assert.deepEqual(model.preferences.assignments, { [id]: 'work', [ids[0]]: 'work' });
   assert.deepEqual(Object.keys(model.preferences.sectionMoves), [ids[0]]);
   await action('pin');
@@ -265,6 +270,8 @@ test('Claude organization survives refresh and never enters the Codex section qu
   await action('unpin');
   await model.assignChats([id], ':ungrouped');
   assert.equal(sync, 1);
+  assert.equal(model.preferences.assignments[id], 'work');
+  importGroups(model.preferences, view.claudeRows, []);
   assert.equal(model.preferences.assignments[id], undefined);
   assert.deepEqual(model.preferences.pins, []);
   model.scope = { folders: [neighbor] };

@@ -269,42 +269,67 @@ class SidebarView {
       const row = matches[0];
       if (draft.known.has(row.id) || row.created < draft.start) continue;
       this.groupDrafts.delete(tab);
-      if (!this.model.preferences.assignments[row.id]) await this.model.assignChats([row.id], draft.group);
+      if (!this.model.preferences.assignments[row.id]) {
+        // The picker can stay open while the first turn runs. Keep status polling alive.
+        void this.model.assignChats([row.id], draft.group).catch(() =>
+          vscode.window.showWarningMessage('Choose a group in Claude Code for the new session.'));
+      }
     }
   }
 
-  async offerClaudeGroup(ids, destination) {
-    const scope = this.model.scope;
-    const prefs = this.model.preferences;
-    const group = prefs.groups.find(g => g.id === destination);
-    const pending = ids.filter(id => group ? !group.nativeClaudeId ||
-      prefs.claudeMembership?.[id] !== group.nativeClaudeId : prefs.claudeMembership?.[id]);
-    if (!pending.length) return;
-    if (!group) {
-      await vscode.window.showInformationMessage('Moved to Ungrouped here. To ungroup in Claude Code, remove the chat from its group there too.');
+  async moveClaudeChats(ids, destination) {
+    if (destination === ':ungrouped') {
+      void vscode.window.showInformationMessage('Remove the chat from its group in Claude Code. Workspace Chats will follow that change.');
       return;
     }
-    for (const id of pending) {
-      const row = this.claudeRow(id);
-      if (!row || scope !== this.model.scope || prefs.assignments[id] !== destination) continue;
-      const action = 'Choose in Claude';
-      const step = group.nativeClaudeId ? 'Select' : 'Select or create';
-      if (await vscode.window.showInformationMessage(
-        'Moved “' + row.title + '” here. ' + step + ' “' + group.label + '” in Claude Code too.', action) !== action) return;
-      if (scope !== this.model.scope || prefs.assignments[id] !== destination || !this.claudeRow(id)) return;
-      await this.handleAction({ type: 'openClaude', id });
-      const source = this.claudeRows.get(id);
-      for (let n = 0; n < 25; n++) {
-        const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
-        if (scope !== this.model.scope || !this.claudeEnabled() || prefs.assignments[id] !== destination) return;
-        if (source && tab?.input?.viewType?.endsWith('claudeVSCodePanel') && tab.label === source.title &&
-            [...this.claudeRows.values()].filter(r => r.title === source.title).length === 1) {
-          await vscode.commands.executeCommand('claude-vscode.addSessionTabToGroup');
-          break;
+    const scope = this.model.scope;
+    const current = id => scope === this.model.scope && this.claudeRow(id)?.archived === false &&
+      this.model.preferences.groups.some(g => g.id === destination);
+    if (this.movingClaude) {
+      void vscode.window.showInformationMessage('Finish the current Claude group selection first.');
+      return;
+    }
+    this.movingClaude = true;
+    try {
+      for (const id of new Set(ids)) {
+        if (!current(id)) return;
+        const source = this.claudeRows.get(id);
+        const previous = this.model.preferences.claudeMembership?.[id];
+        await this.handleAction({ type: 'openClaude', id });
+        // Claude's command acts on the active tab and accepts no destination.
+        // A duplicate or temporary caption is insufficient evidence to move it.
+        const matches = () => {
+          const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
+          return tab?.input?.viewType?.endsWith('claudeVSCodePanel') && tab.label === source.title &&
+            [...this.claudeRows.values()].filter(r => r.title === source.title).length === 1;
+        };
+        for (let n = 0; n < 25 && current(id) && !matches(); n++) {
+          await new Promise(resolve => setTimeout(resolve, 100));
         }
-        if (n === 24) throw new Error('Could not uniquely identify the Claude tab.');
-        await new Promise(resolve => setTimeout(resolve, 100));
+        if (!current(id)) return;
+        if (!matches()) throw new Error('Cannot identify this tab uniquely. Move the chat in Claude Code.');
+        await vscode.commands.executeCommand('claude-vscode.addSessionTabToGroup');
+        // Cancellation also resolves the command. Wait for the profile write,
+        // accepting the actual selected group even if different from the drop.
+        for (let n = 0; n < 12; n++) {
+          if (!current(id)) return;
+          const native = readGroups(this.model.context?.globalStorageUri?.fsPath, scope.folders[0]);
+          const selected = native?.find(g => g.sessionIds.includes(source.sessionId));
+          if (selected && selected.id !== previous) {
+            if (importGroups(this.model.preferences, this.claudeRows, native)) await this.model.save();
+            break;
+          }
+          if (n === 11) {
+            void vscode.window.showInformationMessage('No group change confirmed by Claude Code. The list will refresh if a change arrives.');
+            return;
+          }
+          await new Promise(resolve => setTimeout(resolve, 250));
+        }
       }
+    } catch (error) {
+      void vscode.window.showWarningMessage('Claude group move could not be confirmed. ' + error.message);
+    } finally {
+      this.movingClaude = false;
     }
   }
 

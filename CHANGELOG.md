@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Moving a Claude chat opens the native group picker directly. The sidebar waits for saved membership, so cancelling keeps the previous group. Local build 0.20.108, issue #100, PR #99.
+
 - Import Claude Code groups, offer the native group picker after sidebar moves and show the working marker even while a Claude tab title changes. Local build 0.20.107, issue #100, PR #99.
 
 - Workspace Chats for Codex and Claude supports either provider independently. Choose providers at setup or in settings. Install the official extensions you use separately. Local build 0.20.106, issue #101, PR #99.
