@@ -288,7 +288,13 @@ In VS Code Settings, turn on **Enable Claude** and turn off **Enable Codex** for
 
 Drag chats into shared groups or **Ungrouped**. To open one by dragging, drop it on the **Open in active editor group** target that appears over the sidebar toolbar. The Claude plus on a group associates the new chat after its saved title uniquely matches the new tab. If several chats share that title, move the chat manually.
 
-Use the row menu to rename, pin, mark as read or unread, copy the session ID, reopen, or archive. **Show archived chats** lets you restore a chat to its group. Claude names, emoji, groups, read markers and archiving apply to this workspace’s sidebar. Claude Code keeps its original history and tab titles.
+Use the row menu to rename, pin, mark as read or unread, copy the session ID, reopen, or archive. **Show archived chats** lets you restore a chat to its group. Claude names, emoji, read markers and archiving apply to this workspace’s sidebar.
+
+Workspace Chats reads Claude Code’s saved groups for the first workspace folder from the current VS Code profile (read-only). Native group changes appear on refresh. After moving a chat here, click **Choose in Claude** and select the matching group or **New group** in Claude Code. Dismissing the notification keeps the change local. To ungroup, rename or delete a group in both views, make the change in Claude Code first. Shared workspace groups keep their local names. If the profile format is unavailable, grouping here still works locally. Claude Code keeps its original history and tab titles.
+
+![Claude session working in an imported group](docs/screenshots/v0.20.19/claude-groups.png)
+
+**Figure: The sample chat moved from Project to Native planning in Claude Code. Three dots indicate work in progress.**
 
 Working and waiting markers use Claude Code’s local session status when available. The extension checks the process ID and workspace and reads the last saved response for completion. Open-tab detection depends on unique native tab titles. Ambiguous titles or missing status data can leave indicators unavailable.
 

@@ -30,6 +30,8 @@ async function syncSections({ client, prefs, folders, namespace, current, persis
   const bySection = new Map();
   for (const group of [...prefs.groups]) {
     if (!current() || !prefs.groups.includes(group)) return;
+    if (group.fromClaude && !group.sectionId &&
+        !Object.entries(prefs.assignments).some(([id, target]) => validId(id) && target === group.id)) continue;
     const desired = 'Chats | ' + namespace + ' | ' + group.label;
     let section = sections.get(group.sectionId);
     if (!section && group.sectionId) {

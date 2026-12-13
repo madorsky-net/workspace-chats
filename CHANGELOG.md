@@ -4,9 +4,11 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Import Claude Code groups, offer the native group picker after sidebar moves and show the working marker even while a Claude tab title changes. Local build 0.20.107, issue #100, PR #99.
+
 - Workspace Chats for Codex and Claude supports either provider independently. Choose providers at setup or in settings. Install the official extensions you use separately. Local build 0.20.106, issue #101, PR #99.
 
-- Claude chats share group moves, pins, title emoji, read markers, filters and the archive with Codex chats. Claude organization stays local to the workspace. Drag a chat onto the toolbar to open it. Local build 0.20.105, issue #100, PR #99.
+- Claude chats share group moves, pins, title emoji, read markers, filters and the archive with Codex chats. Drag a chat onto the toolbar to open it. Local build 0.20.105, issue #100, PR #99.
 
 - Selecting a saved Claude conversation opens a native Claude Code tab in the active editor group. The plus button still starts a new chat. Local build 0.20.104, issue #98, PR #99.
 

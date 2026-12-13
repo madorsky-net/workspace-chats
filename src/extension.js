@@ -843,7 +843,7 @@ class Sidebar {
     if (input === undefined || epoch !== this.epoch) return;
     const error = typeof input === 'string' ? validate(input) : 'Enter a group name.';
     if (error) throw new Error(error);
-    if (group) group.label = input.trim();
+    if (group) { group.label = input.trim(); delete group.fromClaude; }
     else this.preferences.groups.push({ id: randomUUID(), label: input.trim() });
     if (this.chatNotice === 'No Codex chats in this workspace yet.') this.chatNotice = undefined;
     await this.save();
@@ -874,15 +874,19 @@ class Sidebar {
   async assignChats(ids, group) {
     if (group !== ':ungrouped' && !this.preferences.groups.some((g) => g.id === group)) return;
     let sync = false;
+    const claude = [];
     for (const id of ids) {
       if (validId(id) && this.rows.get(id)?.archived === false) {
         this.preferences.sectionMoves[id] = {};
         sync = true;
       } else if (this.sessions?.claudeRow(id)?.archived !== false) continue;
+      else claude.push(id);
       if (group === ':ungrouped') delete this.preferences.assignments[id];
       else this.preferences.assignments[id] = group;
     }
     await this.save();
+    if (claude.length) void this.sessions.offerClaudeGroup?.(claude, group).catch(() =>
+      vscode.window.showWarningMessage('Local move saved. Open Claude Code to finish grouping this chat.'));
     if (sync) await this.syncGroups();
   }
 

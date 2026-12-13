@@ -10,6 +10,7 @@ const { detailsHtml, dashboard } = require('./usageDetails');
 const { sortChats, sortOptions, compactTokens, plain } = require('./catalog');
 const { Codex } = require('./rpc');
 const claudeUsage = require('./claudeUsage');
+const { readGroups, importGroups } = require('./claudeGroups');
 const { loadClaude } = require('./claude');
 const { treeNodes } = require('./views');
 const { prefixedTitle } = require('./titleEmoji');
@@ -269,6 +270,41 @@ class SidebarView {
       if (draft.known.has(row.id) || row.created < draft.start) continue;
       this.groupDrafts.delete(tab);
       if (!this.model.preferences.assignments[row.id]) await this.model.assignChats([row.id], draft.group);
+    }
+  }
+
+  async offerClaudeGroup(ids, destination) {
+    const scope = this.model.scope;
+    const prefs = this.model.preferences;
+    const group = prefs.groups.find(g => g.id === destination);
+    const pending = ids.filter(id => group ? !group.nativeClaudeId ||
+      prefs.claudeMembership?.[id] !== group.nativeClaudeId : prefs.claudeMembership?.[id]);
+    if (!pending.length) return;
+    if (!group) {
+      await vscode.window.showInformationMessage('Moved to Ungrouped here. To ungroup in Claude Code, remove the chat from its group there too.');
+      return;
+    }
+    for (const id of pending) {
+      const row = this.claudeRow(id);
+      if (!row || scope !== this.model.scope || prefs.assignments[id] !== destination) continue;
+      const action = 'Choose in Claude';
+      const step = group.nativeClaudeId ? 'Select' : 'Select or create';
+      if (await vscode.window.showInformationMessage(
+        'Moved “' + row.title + '” here. ' + step + ' “' + group.label + '” in Claude Code too.', action) !== action) return;
+      if (scope !== this.model.scope || prefs.assignments[id] !== destination || !this.claudeRow(id)) return;
+      await this.handleAction({ type: 'openClaude', id });
+      const source = this.claudeRows.get(id);
+      for (let n = 0; n < 25; n++) {
+        const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
+        if (scope !== this.model.scope || !this.claudeEnabled() || prefs.assignments[id] !== destination) return;
+        if (source && tab?.input?.viewType?.endsWith('claudeVSCodePanel') && tab.label === source.title &&
+            [...this.claudeRows.values()].filter(r => r.title === source.title).length === 1) {
+          await vscode.commands.executeCommand('claude-vscode.addSessionTabToGroup');
+          break;
+        }
+        if (n === 24) throw new Error('Could not uniquely identify the Claude tab.');
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
     }
   }
 
@@ -554,6 +590,9 @@ class SidebarView {
       this.claudeRows = rows;
       this.claudeScope = scope;
       this.claudeFailed = failed;
+      const native = readGroups(this.model.context?.globalStorageUri?.fsPath, scope.folders[0]);
+      if (importGroups(this.model.preferences, rows, native)) await this.model.save();
+      if (scope !== this.model.scope || !this.claudeEnabled()) return;
       if (this.groupDrafts.size) await this.assignClaudeDrafts();
       for (const row of finished) {
         const tab = vscode.window.tabGroups.activeTabGroup.activeTab;

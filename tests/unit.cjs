@@ -13,6 +13,52 @@ const { Activity, reconcileWriter } = require('../src/activity');
 const { usageHtml } = require('../src/usage');
 const { pathKey, workspaceChat, validId, plain, displayState, sessionStatus, sortChats, usageRows } = require('../src/catalog');
 
+test('Claude activity does not require a matching editor title', () => {
+  for (const [display, mark] of [['running', 'working'], ['waiting', 'waiting']]) {
+    const row = { provider: 'Claude', display, observation: { owner: 'present' } };
+    assert.equal(sessionStatus(row, false).mark, mark);
+    assert.equal(sessionStatus(row, true).mark, mark);
+  }
+});
+
+test('Claude profile group import isolates folders, respects local moves and tracks native changes', t => {
+  const { readGroups, importGroups } = require('../src/claudeGroups');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'group-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const storage = path.join(dir, 'workspace-chats');
+  const db = new DatabaseSync(path.join(dir, 'state.vscdb'));
+  db.exec('CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value BLOB)');
+  const sid = randomUUID(), chat = 'claude:' + sid, other = randomUUID();
+  const group = { id: randomUUID(), name: 'Planning', sessionIds: [sid, other] };
+  const root = fs.realpathSync(dir);
+  const key = process.platform === 'win32' ? root.toLowerCase() : root;
+  db.prepare('INSERT INTO ItemTable VALUES (?,?)').run('Anthropic.claude-code',
+    Buffer.from(JSON.stringify({ ['sessionGroups:' + key]: [group] })));
+  db.close();
+  assert.equal(readGroups(storage, os.tmpdir()), undefined);
+  const data = readGroups(storage, dir);
+  assert.deepEqual(data, [group]);
+  const prefs = { groups: [{ id: 'shared', label: 'Work' }], assignments: { [other]: 'shared' } };
+  const rows = new Map([[chat, {}]]);
+  const sync = groups => importGroups(prefs, rows, groups);
+  assert.ok(sync(data));
+  assert.equal(prefs.assignments[chat], prefs.groups[1].id);
+  assert.equal(prefs.assignments[other], 'shared');
+  assert.equal(prefs.assignments['claude:' + other], undefined);
+  prefs.assignments[chat] = 'shared';
+  assert.equal(sync(data), false);
+  assert.equal(prefs.assignments[chat], 'shared');
+  assert.ok(sync([{ ...group, name: 'QA' }]));
+  assert.equal(prefs.groups[1].label, 'QA');
+  assert.ok(sync([{ ...group, sessionIds: [] }, { ...group, id: randomUUID(), name: 'work' }]));
+  assert.equal(prefs.groups.length, 2);
+  assert.equal(prefs.assignments[chat], 'shared');
+  assert.equal(sync(undefined), false);
+  assert.ok(sync([]));
+  assert.equal(prefs.assignments[chat], undefined);
+  assert.deepEqual(prefs.groups, [{ id: 'shared', label: 'Work' }]);
+});
+
 test('Claude CLI limits use only labeled usage, with a separate reset per window', () => {
   const { parseUsage, meters } = require('../src/claudeUsage');
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -186,7 +232,11 @@ test('Claude organization survives refresh and never enters the Codex section qu
   const original = vs.workspace;
   t.after(() => { vs.workspace = original; });
   vs.workspace = { getConfiguration: () => ({ get: key => key === 'autoTitleEmoji' ? true : '🧪 Otherwise' }) };
-  model.preferences = { pins: [], groups: [{ id: 'work' }], sectionMoves: {}, assignments: {} };
+  const originalWindow = vs.window;
+  t.after(() => { vs.window = originalWindow; });
+  const prompts = [];
+  vs.window = { ...originalWindow, showInformationMessage: async text => { prompts.push(text); } };
+  model.preferences = { pins: [], groups: [{ id: 'work', label: 'Work' }], sectionMoves: {}, assignments: {} };
   model.rows = new Map([[ids[0], { archived: false }]]);
   let sync = 0;
   model.syncGroups = async () => { sync++; };
@@ -194,6 +244,7 @@ test('Claude organization survives refresh and never enters the Codex section qu
   const action = command => view.handleAction({ type: 'rowCommand', command, id });
   assert.equal(view.claudeRow(id).title, '🧪 Fix tests');
   await view.handleAction({ type: 'move', ids: [id, ids[0]], group: 'work' });
+  assert.match(prompts[0], /Work.*Claude Code/);
   assert.deepEqual(model.preferences.assignments, { [id]: 'work', [ids[0]]: 'work' });
   assert.deepEqual(Object.keys(model.preferences.sectionMoves), [ids[0]]);
   await action('pin');

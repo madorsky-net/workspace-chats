@@ -78,7 +78,7 @@ class ChatTree {
     const status = sessionStatus(row, open);
     if (row.provider === 'Claude') {
       status.detail = row.archived ? 'Archived in Workspace Chats' :
-        status.detail.replace('Codex', 'Claude Code') + '\nClaude organization stays in Workspace Chats.';
+        status.detail.replace('Codex', 'Claude Code');
     }
     const pinned = this.model.preferences.pins.includes(row.id);
     const item = new vscode.TreeItem(row.title);

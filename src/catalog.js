@@ -86,6 +86,11 @@ function sessionStatus(row, open) {
   let mark = state.mark;
   if (!mark && row.receipt?.firstUnread) mark = 'unread';
   if (!mark) mark = open ? 'open' : 'closed';
+  // A Claude process record confirms work, but cannot identify its VS Code window.
+  // A temporary or abbreviated tab title is not evidence of a different window.
+  if (row.provider === 'Claude' && (mark === 'working' || mark === 'waiting')) {
+    return { mark, label: markerLabels[mark], location: open ? 'Open in this window' : 'Active Claude session', detail: state.detail };
+  }
   if (!open && (mark === 'waiting' || mark === 'working') && row.observation?.owner === 'present') mark += 'Elsewhere';
   return { mark, label: markerLabels[mark], location: open ? 'Open in this window' : 'Closed in this window', detail: state.detail };
 }
