@@ -481,6 +481,12 @@ tree.addEventListener('pointerdown', (event) => {
   if (!row || query.value.trim() || event.button !== 0 || event.pointerType === 'touch') return;
   gesture = { pointer: event.pointerId, startX: event.clientX, startY: event.clientY, id: row.dataset.id };
 });
+// Provide a visible editor target inside the webview, where VS Code delivers pointerup.
+function editorDrop(point) {
+  const target = document.getElementById('browse').getBoundingClientRect();
+  return gesture?.ids?.length === 1 && point.clientX >= 0 && point.clientX < innerWidth &&
+    point.clientY >= target.top && point.clientY < target.bottom;
+}
 function destination(event) {
   const element = document.elementFromPoint(event.clientX, event.clientY);
   if (!element || !tree.contains(element)) return;
@@ -492,18 +498,20 @@ function destination(event) {
 }
 function showDestination(point) {
   const target = destination(point);
+  document.body.classList.toggle('drop-editor', !!editorDrop(point));
   const last = tree.querySelector('.drop');
   if (last !== target?.section) {
     last?.classList.remove('drop');
     target?.section.classList.add('drop');
   }
-  preview.lastElementChild.textContent = target ? 'Move to ' + target.label : '';
+  preview.lastElementChild.textContent = target ? 'Move to ' + target.label : editorDrop(point) ? 'Open in active editor group' : '';
   const x = Math.max(4, Math.min(point.clientX + 12, innerWidth - preview.offsetWidth - 4));
   const y = point.clientY + preview.offsetHeight + 12 <= innerHeight ? point.clientY + 12 : Math.max(4, point.clientY - preview.offsetHeight - 8);
   preview.style.transform = 'translate(' + x + 'px,' + y + 'px)';
 }
 window.addEventListener('pointermove', (event) => {
   if (!gesture || gesture.pointer !== event.pointerId) return;
+  if (!(event.buttons & 1)) { cancelMove(); return; }
   if (!gesture.ids) {
     if (Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY) < 5) return;
     const moving = rows().filter((r) => r.dataset.movable && (selected.has(gesture.id) ? selected.has(r.dataset.id) : r.dataset.id === gesture.id));
@@ -515,6 +523,7 @@ window.addEventListener('pointermove', (event) => {
     preview.firstElementChild.textContent = source.querySelector('.label').textContent + (moving.length > 1 ? ' (+' + (moving.length - 1) + ')' : '');
     preview.hidden = false;
     tree.classList.add('dragging');
+    if (moving.length === 1) document.body.classList.add('editor-target');
     tree.setPointerCapture(event.pointerId);
   }
   event.preventDefault();
@@ -527,16 +536,21 @@ window.addEventListener('pointermove', (event) => {
 function endMove(event) {
   if (!gesture || gesture.pointer !== event.pointerId) return;
   const ids = gesture.ids;
+  const open = event.type === 'pointerup' && editorDrop(event);
   const target = ids && event.type === 'pointerup' ? destination(event) : undefined;
   gesture = undefined;
   preview.hidden = true;
+  document.body.classList.remove('drop-editor', 'editor-target');
   tree.classList.remove('dragging');
   tree.querySelectorAll('.moving').forEach((row) => row.classList.remove('moving'));
   tree.querySelector('.drop')?.classList.remove('drop');
   if (!ids) return;
   suppressClick = true;
   if (tree.hasPointerCapture(event.pointerId)) tree.releasePointerCapture(event.pointerId);
-  if (target) api.postMessage({ type: 'move', ids, group: target.group });
+  if (open) {
+    const source = rows().find(row => row.dataset.movable && row.dataset.id === ids[0]);
+    if (source) activate(source);
+  } else if (target) api.postMessage({ type: 'move', ids, group: target.group });
 }
 function cancelMove() { if (gesture) endMove({ pointerId: gesture.pointer, type: 'cancel' }); }
 window.addEventListener('blur', cancelMove);

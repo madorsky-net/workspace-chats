@@ -35,7 +35,7 @@ class Sidebar {
   constructor(context) {
     this.context = context;
     this.preferences = Object.assign(defaults(), context.workspaceState.get(stateKey));
-    this.preferences.sectionMoves ??= Object.fromEntries(Object.keys(this.preferences.assignments)
+    this.preferences.sectionMoves ??= Object.fromEntries(Object.keys(this.preferences.assignments).filter(validId)
       .map(id => [id, { migrate: true }]));
     this.tree = new ChatTree(this);
     this.icons = loadMarkers();
@@ -57,7 +57,7 @@ class Sidebar {
       for (const id of ids) if (this.preferences.pendingArchives?.[id]) void this.cancelArchive(id);
       const active = activeChat(false);
       for (const id of this.openIds) if (!ids.has(id)) this.newTitleTabs.delete(id);
-      if (active !== this.editorChatId || ids.size !== this.openIds.size || [...ids].some((id) => !this.openIds.has(id))) {
+      if (this.sessions.claudeRows.size || active !== this.editorChatId || ids.size !== this.openIds.size || [...ids].some((id) => !this.openIds.has(id))) {
         this.editorChatId = active;
         this.openIds = ids;
         this.tree.event.fire();
@@ -83,6 +83,7 @@ class Sidebar {
           void this.sessions.refreshClaude();
           this.sessions.renderChats();
         }
+        if (e.affectsConfiguration('codexChats.titleEmojiRules')) this.sessions.renderChats();
         if (e.affectsConfiguration('codexChats.usagePosition')) this.renderUsage();
         if (e.affectsConfiguration('codexChats.chatRowWrapWidth')) this.sessions.renderRowLayout();
         if (e.affectsConfiguration('claudeCode.newLook')) syncLook();
@@ -500,10 +501,7 @@ class Sidebar {
     }
     this.hasChatSnapshot = true;
     for (const id of this.fallback.keys()) if (!rows.has(id)) this.fallback.delete(id);
-    // VS Code merges a lone view into its container and hides its title description.
-    const title = active.length + (active.length === 1 ? ' chat' : ' chats');
-    if (this.sessions.title !== title) this.sessions.title = title;
-    this.chatNotice = active.length || showArchive || this.preferences.groups.length ? undefined : 'No Codex chats in this workspace yet.';
+    this.chatNotice = undefined;
     this.tree.event.fire();
     void this.recordActive();
     this.updateTabTitleOffer();
@@ -814,7 +812,7 @@ class Sidebar {
     this.preferences.groups = this.preferences.groups.filter((g) => g.id !== node.id);
     for (const [id, group] of Object.entries(this.preferences.assignments)) if (group === node.id) {
       delete this.preferences.assignments[id];
-      if (removed.sectionId) this.preferences.sectionMoves[id] = { from: removed.sectionId };
+      if (removed.sectionId && validId(id)) this.preferences.sectionMoves[id] = { from: removed.sectionId };
       else delete this.preferences.sectionMoves[id];
     }
     await this.save();
@@ -823,7 +821,7 @@ class Sidebar {
 
   async move(node) {
     const epoch = this.epoch;
-    if (!this.rows.has(node?.id)) return;
+    if (!this.rows.has(node?.id) && this.sessions.claudeRow(node?.id)?.archived !== false) return;
     const options = [{ label: 'Ungrouped', id: '' }, ...this.preferences.groups];
     const destination = await vscode.window.showQuickPick(options, { title: 'Move chat to group' });
     if (destination && epoch === this.epoch) await this.assignChats([node.id], destination.id || ':ungrouped');
@@ -831,14 +829,17 @@ class Sidebar {
 
   async assignChats(ids, group) {
     if (group !== ':ungrouped' && !this.preferences.groups.some((g) => g.id === group)) return;
+    let sync = false;
     for (const id of ids) {
-      if (!validId(id) || this.rows.get(id)?.archived !== false) continue;
-      this.preferences.sectionMoves[id] = {};
+      if (validId(id) && this.rows.get(id)?.archived === false) {
+        this.preferences.sectionMoves[id] = {};
+        sync = true;
+      } else if (this.sessions?.claudeRow(id)?.archived !== false) continue;
       if (group === ':ungrouped') delete this.preferences.assignments[id];
       else this.preferences.assignments[id] = group;
     }
     await this.save();
-    await this.syncGroups();
+    if (sync) await this.syncGroups();
   }
 
   async mark(node, type) {
@@ -871,7 +872,9 @@ class Sidebar {
   }
 
   async pin(node, pin) {
-    if (!await this.member(node?.id, false)) return;
+    if (validId(node?.id)) {
+      if (!await this.member(node.id, false)) return;
+    } else if (this.sessions?.claudeRow(node?.id)?.archived !== false) return;
     this.preferences.pins = this.preferences.pins.filter((id) => id !== node.id);
     if (pin) this.preferences.pins.push(node.id);
     await this.save();
@@ -879,7 +882,7 @@ class Sidebar {
 
   async sort() {
     const epoch = this.epoch;
-    const selection = await vscode.window.showQuickPick(sortOptions, { title: 'Sort Codex chats' });
+    const selection = await vscode.window.showQuickPick(sortOptions, { title: 'Sort chats' });
     if (selection && epoch === this.epoch) { this.preferences.sort = selection.sort; await this.save(); }
   }
 

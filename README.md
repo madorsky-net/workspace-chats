@@ -280,11 +280,23 @@ Click **Save**, then run **Developer: Reload Window**. The shortlist is a snapsh
 
 ## Open a Claude Code editor
 
-In VS Code Settings, turn on **Codex Chats: Enable Claude**. Use the **Workspace** settings tab to enable it for one workspace. In dual-provider mode, the monochrome Codex icon appears next to each Codex chat’s token count. The plus with the orange Claude icon opens a native Claude Code editor. Select a saved Claude chat to resume it in a Claude Code tab in the active editor group. Selecting the same chat again focuses its existing tab. The sidebar reads local Claude session files for open project folders and totals recorded input, output, cache creation and cache reads. In a trusted local workspace, the sidebar checks the official Claude Code CLI’s `/usage` screen in a temporary terminal when visible, then about every 15 minutes. Codex, Claude and credit meters share the same width, with the amount spent aligned under the percentages. Both providers show the percentage used for time windows. Claude spending meters show the amount spent against the allowance. Only the bar changes color near a limit. Fable and spend limits appear only when the CLI reports recognized figures. The reader depends on the English CLI display and VS Code’s bundled terminal library. If limits are unavailable, use **View details → Open usage online**. **View details** also shows workspace tokens and a **Refresh** button. The extension keeps the reported limits in memory. If Claude Code is missing, the button opens its official extension listing.
+In VS Code Settings, turn on **Codex Chats: Enable Claude**. Use the **Workspace** settings tab to enable it for one workspace. In dual-provider mode, the monochrome Codex icon appears next to each Codex chat’s token count. The plus with the orange Claude icon opens a native Claude Code editor. Select a saved Claude chat to resume it in a Claude Code tab in the active editor group. Selecting the same chat again focuses its existing tab.
+
+Drag chats into shared groups or **Ungrouped**. To open one by dragging, drop it on the **Open in active editor group** target that appears over the sidebar toolbar. The Claude plus on a group associates the new chat after its saved title uniquely matches the new tab. If several chats share that title, move the chat manually.
+
+Use the row menu to rename, pin, mark as read or unread, copy the session ID, reopen, or archive. **Show archived chats** lets you restore a chat to its group. Claude names, emoji, groups, read markers and archiving apply to this workspace’s sidebar. Claude Code keeps its original history and tab titles.
+
+Working and waiting markers use Claude Code’s local session status when available. The extension checks the process ID and workspace and reads the last saved response for completion. Open-tab detection depends on unique native tab titles. Ambiguous titles or missing status data can leave indicators unavailable.
+
+The sidebar reads local Claude session files for open project folders and totals recorded input, output, cache creation and cache reads. In a trusted local workspace, the sidebar checks the official Claude Code CLI’s `/usage` screen in a temporary terminal when visible, then about every 15 minutes. Codex, Claude and credit meters share the same width, with the amount spent aligned under the percentages. Both providers show the percentage used for time windows. Claude spending meters show the amount spent against the allowance. Only the bar changes color near a limit. Fable and spend limits appear only when the CLI reports recognized figures. The reader depends on the English CLI display and VS Code’s bundled terminal library. If limits are unavailable, use **View details → Open usage online**. **View details** also shows workspace tokens and a **Refresh** button. The extension keeps the reported limits in memory. If Claude Code is missing, the button opens its official extension listing.
 
 ![Saved Claude session open in a native editor beside the chat list](docs/screenshots/v0.20.19/claude-resume.png)
 
-**Figure: Selecting a saved Claude chat opens the conversation and its message history in an editor tab.**
+**Figure: A pinned Claude conversation opens alongside an existing tab in the same editor group.**
+
+![Claude working marker and both new chat buttons in a shared group](docs/screenshots/v0.20.19/claude-working.png)
+
+**Figure: The working marker appears on the left. Each provider has a new chat button on the group.**
 
 ![Workspace Chats toolbar with separate Codex and Claude create actions](docs/screenshots/v0.20.19/provider-toolbar.png)
 

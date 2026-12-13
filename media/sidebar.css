@@ -76,6 +76,11 @@ input.sidebar-checkbox:focus, #browse [role=checkbox]:focus { outline: none }
 .chat-group.drop { background: var(--vscode-list-dropBackground); outline: 2px dashed var(--vscode-focusBorder); outline-offset: -2px }
 .chat-group.drop [role=treeitem]:hover { background: transparent }
 .moving { opacity: .65; outline: 1px solid var(--vscode-descriptionForeground) }
+.editor-target #browse::after { content: 'Drop to open in active editor group'; position: absolute; inset: 2px 5px;
+  display: grid; place-items: center; background: var(--vscode-sideBar-background);
+  outline: 1px dashed var(--vscode-descriptionForeground); border-radius: var(--sidebar-control-radius) }
+.drop-editor #browse::after { background: var(--vscode-list-dropBackground); outline: 2px dashed var(--vscode-focusBorder) }
+.editor-target .browse-tools { visibility: hidden }
 #chats.dragging, #chats.dragging [role=treeitem] { cursor: grabbing }
 #drag-preview { position: fixed; z-index: 10; top: 0; left: 0; pointer-events: none;
   max-width: calc(100vw - 8px); padding: 5px 9px; border-radius: 5px;
@@ -268,3 +273,7 @@ a:hover, a:focus { color: var(--vscode-textLink-activeForeground) }
 #first-use button { justify-self: start; background: var(--vscode-button-background); color: var(--vscode-button-foreground);
   border: 1px solid var(--vscode-button-border, transparent); border-radius: 2px; padding: 3px 9px; font: inherit; cursor: pointer }
 #first-use button:hover { background: var(--vscode-button-hoverBackground) }
+
+.dual [data-kind=group]:has(.row-actions):is(:hover,:focus-within):not(.renaming) { padding-right: 82px }
+.dual .row-actions button[data-action^=newGroup] { position: relative; padding: 4px 5px 0 0 }
+.dual .row-actions button img { position: absolute; width: 10px; height: 10px; top: 0; right: 0; pointer-events: none }
