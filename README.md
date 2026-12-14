@@ -23,6 +23,10 @@ Search both providers by title, or use the filter to see which chats need a repl
 
 Create a group with the folder button. Click **+** on the group to start a conversation there, or drag an existing chat onto it. For Claude, Workspace Chats briefly focuses the chat and makes the move in Claude Code’s own group picker. The row shows **Moving to …** with a spinner, and a notification shows progress until Claude confirms. Keep the window focused during the move. To remove a Claude chat from its group, use Claude Code.
 
+![Workspace Chats sidebar with a Claude chat showing a spinner and Moving to Charts while Claude Code applies the move](docs/screenshots/v0.20.19/claude-moving.png)
+
+**Figure: Plan the sample report shows Moving to Charts until Claude Code confirms the new group.**
+
 ![Compare build times dragged from Ungrouped over Infrastructure](docs/screenshots/v0.20.19/move.png)
 
 **Figure: The dashed outline shows where the chat will land when you release it.**
@@ -63,9 +67,9 @@ With both providers enabled, open **… → Model configuration (Codex)**. With 
 
 Open **… → Settings**. Choose **User** for all projects or **Workspace** for just this one. You can switch providers, add topic emojis, move usage below the list or adjust when chat rows wrap.
 
-![All 11 Workspace Chats settings in VS Code, including providers, titles, groups and usage position](docs/screenshots/v0.20.19/all-settings.png)
+![All 10 Workspace Chats settings in VS Code, including providers, titles, groups and usage position](docs/screenshots/v0.20.19/all-settings-10.png)
 
-**Figure: All 11 settings appear together when you search for `@ext:madorsky-net.workspace-chats`.**
+**Figure: All 10 settings appear together when you search for `@ext:madorsky-net.workspace-chats`.**
 
 ## Privacy and compatibility
 

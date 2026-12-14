@@ -307,7 +307,7 @@ class SidebarView {
   async runClaudeMoves(ids, target) {
     const scope = this.model.scope;
     const live = () => scope === this.model.scope && this.claudeEnabled() && this.model.preferences.groups.includes(target);
-    const progress = { location: vscode.ProgressLocation.Notification, title: 'Moving to “' + target.label + '” in Claude Code' };
+    const progress = { location: vscode.ProgressLocation.Notification, title: 'Moving to “' + target.label + '”' };
     const failures = [];
     await vscode.window.withProgress({ location: { viewId: 'workspaceChats.sessions' } }, () =>
       vscode.window.withProgress(progress, async report => {
@@ -317,7 +317,7 @@ class SidebarView {
           this.pendingClaudeMoves.set(id, { label: target.label });
           this.renderChats();
           const count = ids.length > 1 ? ' (' + (n + 1) + ' of ' + ids.length + ')' : '';
-          report.report({ message: '“' + row.title + '”' + count + '. Keep this window focused until it finishes.' });
+          report.report({ message: 'Keep this window focused. Claude Code is moving “' + row.title + '”' + count + '.' });
           try {
             const outcome = await this.moveClaudeChat(row, target, live, message => report.report({ message }));
             if (outcome) failures.push(outcome);
@@ -366,14 +366,18 @@ class SidebarView {
       let picker = await drive();
       if (!picker.opened && live() && active()) { await wait(1200); picker = await drive(); }
       if (!picker.opened) return '“' + row.title + '”: Claude Code did not open its group picker.';
-      for (let n = 0; n < 32; n++) {
+      let finished = false;
+      void picker.command.then(() => { finished = true; });
+      for (let n = 0, idle = 0; n < 32; n++) {
         const group = landedGroup(read(), row.sessionId);
         if (landedOnTarget(group, plan)) { await confirm(); return; }
         if (group && group.id !== landedGroup(before, row.sessionId)?.id) {
           await confirm();
           return '“' + row.title + '” moved to “' + group.name + '” instead.';
         }
-        if (n === 12 && !picker.settled) {
+        // Claude finished without a change: the picker was cancelled.
+        if (finished && ++idle > 6) return '“' + row.title + '” stayed in its group because the Claude Code picker was closed.';
+        if (n === 12 && !finished) {
           // The picker opened late. Leave it to the user instead of guessing.
           say('Choose “' + target.label + '” in Claude Code’s picker for “' + row.title + '”.');
           await Promise.race([picker.command, wait(60000)]);
