@@ -14,15 +14,18 @@ class LockOwners {
       return this.query(directory, ids);
     }
     if (Date.now() < (this.retryAt || 0)) return {};
-    if (!this.child) {
+    const coldStart = !this.child;
+    this.diagnostic = coldStart ? 'starting Windows helper' : 'waiting for owner lookup';
+    if (coldStart) {
       const exe = path.join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe');
       const child = spawn(exe, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'RemoteSigned',
         '-File', path.join(__dirname, 'lockOwners.ps1')], {
         cwd: path.dirname(exe), windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
       });
       this.child = child;
-      const failed = () => {
+      const failed = (reason) => {
         if (this.child !== child) return;
+        this.diagnostic = 'helper failed: ' + reason;
         this.retryAt = Date.now() + 60000;
         this.close();
       };
@@ -31,14 +34,20 @@ class LockOwners {
       child.once('exit', failed);
       readline.createInterface({ input: child.stdout }).on('line', line => {
         if (this.child !== child || !this.pending) return;
-        try { this.pending(JSON.parse(line)); } catch { failed(); }
+        if (line === 'ready') { this.diagnostic = 'waiting for owner lookup'; return; }
+        try {
+          const owners = JSON.parse(line);
+          this.diagnostic = Object.keys(owners).length ? 'owner identified' : 'lookup returned no verified owner';
+          this.pending(owners);
+        } catch { failed('invalid response'); }
       });
     }
     this.response = new Promise(resolve => {
       const timer = setTimeout(() => {
+        this.diagnostic += ' (timed out)';
         this.retryAt = Date.now() + 60000;
         this.close();
-      }, 12000);
+      }, coldStart ? 35000 : 12000);
       this.pending = owners => {
         clearTimeout(timer);
         this.pending = undefined;

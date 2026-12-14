@@ -12,7 +12,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { Activity } = require('../src/activity');
 
-test('Windows distinguishes a local writer from the same lock seen by a different host', { skip: process.platform !== 'win32', timeout: 45000 }, async () => {
+test('Windows distinguishes a local writer from the same lock seen by a different host', { skip: process.platform !== 'win32', timeout: 150000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'workspace-chats-writer-'));
   const locks = path.join(dir, 'thread-writer-locks');
   const id = randomUUID(), file = path.join(locks, id + '.lock');
@@ -28,13 +28,13 @@ test('Windows distinguishes a local writer from the same lock seen by a differen
     env: { ...process.env, WORKSPACE_CHATS_TEST_LOCK: file }, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
   });
   const exit = once(child, 'exit');
-  const timer = setTimeout(() => child.kill(), 40000);
+  const timer = setTimeout(() => child.kill(), 140000);
   try {
     const ready = await Promise.race([once(child.stdout, 'data').then(([data]) => data.toString().trim()), exit.then(() => 'exited')]);
     assert.equal(ready, 'locked');
     assert.equal(history.writer(id), 'present');
     const owner = (await history.writerOwners([{ id }], new Set([id])))[id];
-    assert.equal(owner?.pid, child.pid);
+    assert.equal(owner?.pid, child.pid, `Expected writer PID ${child.pid}; ${history.lockOwners.diagnostic}; lock=${history.writer(id)}`);
     assert.equal(owner.local, true);
     assert.deepEqual(await history.externalWriters([{ id }], new Set([id])), {});
     // A sibling process sees this writer outside its own host tree.

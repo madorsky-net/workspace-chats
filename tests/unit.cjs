@@ -13,6 +13,43 @@ const { Activity, reconcileWriter } = require('../src/activity');
 const { usageHtml } = require('../src/usage');
 const { pathKey, workspaceChat, validId, plain, displayState, sessionStatus, sortChats, usageRows } = require('../src/catalog');
 
+test('Claude CLI limits use only labeled usage, with a separate reset per window', () => {
+  const { parseUsage, meters } = require('../src/claudeUsage');
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const now = +new Date(2026, 11, 30, 22);
+  const rows = parseUsage('Crrent session\x1b[32m██ 12% used Resets 1am (' + tz + ')' +
+    'Current week (all models) 33% used Resets Jan 2, 2:30pm (' + tz + ')' +
+    'Current week (Fable) 75% left Last 24h 99% used', now);
+  assert.deepEqual(rows.map(r=>r.used), [12,33,25]);
+  assert.equal(rows[0].reset, +new Date(2026,11,31,1));
+  assert.equal(rows[1].reset, +new Date(2027,0,2,14,30));
+  assert.match(meters(rows), />12%<.*>33%<.*>25%</);
+  assert.doesNotMatch(meters(rows), /left/);
+  assert.deepEqual(parseUsage('Usage credits are off. 40% used'), []);
+});
+
+test('Claude currency meters preserve the cap and zero remaining without extrapolating from tokens', () => {
+  const { parseUsage, meters } = require('../src/claudeUsage');
+  for (const text of ['Usage credits $0/$0', 'Usage credits $30', 'Extra usage $20/€80']) assert.deepEqual(parseUsage(text), []);
+  for (const [spent, percent, warn] of [[0, 0, false], [100, 40, false], [225, 90, true], [250, 100, true], [260, 100, true]]) {
+    const html = meters(parseUsage('Usage credits $' + spent + ' / $250'));
+    assert.equal(html.replace(/<[^>]+>/g, ''), 'Usage credits$' + spent + ' / $250');
+    assert.ok(html.includes('value="' + percent + '"'));
+    assert.equal(html.includes('class="near-limit"'), warn);
+    assert.doesNotMatch(html, /%|left|Near limit|Limit reached/);
+  }
+  assert.ok(meters(parseUsage('Extra usage $3.25 of $150')).includes('>$3.25 / $150<'));
+});
+
+test('Codex balances without an allowance appear only in details', () => {
+  const { detailsHtml } = require('../src/usageDetails');
+  for (const balance of ['0', '12.50', undefined]) {
+    const limits = { rateLimits: { credits: { balance, hasCredits: true, unlimited: false } } };
+    assert.equal(detailsHtml({ limits, checked: Date.now() }).includes('12.50 credits'), balance === '12.50');
+    assert.doesNotMatch(usageHtml(usageRows(limits)), /credits|progress/);
+  }
+});
+
 const project = path.resolve('project'), neighbor = project + '-old';
 const ids = [randomUUID(), randomUUID(), randomUUID()];
 const input = (id = ids[0], cwd = project) => ({ id, cwd, name: 'Session', updatedAt: 200, createdAt: 100,
@@ -30,6 +67,47 @@ try {
   ({ treeNodes, openChatIds } = require('../src/views'));
   ({ markerImages } = require('../src/markers'));
 } finally { Module._load = resolver; }
+
+test('Claude totals isolate workspaces and count repeated assistant messages once', async t => {
+  const { loadClaude } = require('../src/claude');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'workspace-claude-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const dir = path.join(home, 'projects', project.replace(/[^a-zA-Z0-9]/g, '-'));
+  fs.mkdirSync(dir, { recursive: true });
+  for (const [sessionId, cwd] of [[ids[0], project], [ids[1], neighbor]]) {
+    const event = { sessionId, cwd, type: 'assistant', message: { id: 'same', usage: { output_tokens: 100, cache_read_input_tokens: 20 } } };
+    const lines = [event, event, { type: 'ai-title', sessionId, aiTitle: 'Test workspace' }];
+    fs.writeFileSync(path.join(dir, sessionId + '.jsonl'), lines.map(x => JSON.stringify(x)).join('\n') + '\n{');
+  }
+  const cache = new Map();
+  const { rows } = await loadClaude([project], cache, home);
+  assert.equal(rows.size, 1);
+  const row = rows.get('claude:' + ids[0]);
+  assert.equal(row.tokens, 120);
+  assert.equal(row.title, 'Test workspace');
+  assert.equal((await loadClaude([], cache, home)).rows.size, 0);
+  assert.equal(cache.size, 0);
+});
+
+test('Claude create uses the official extension only when the user enables it', async () => {
+  const { SidebarView } = require('../src/sidebar');
+  const view = Object.create(SidebarView.prototype);
+  const calls = [];
+  const previousCommands = vs.commands, previousExtensions = vs.extensions;
+  vs.commands = { executeCommand: (...args) => calls.push(args) };
+  try {
+    view.claudeEnabled = () => false;
+    await view.handleAction({ type: 'toolbar', command: 'newClaude' });
+    assert.deepEqual(calls, []);
+    view.claudeEnabled = () => true;
+    vs.extensions = { getExtension: () => undefined };
+    await view.handleAction({ type: 'toolbar', command: 'newClaude' });
+    assert.deepEqual(calls.pop(), ['workbench.extensions.search', '@id:anthropic.claude-code']);
+    vs.extensions.getExtension = id => ({ activate: async () => calls.push([id]) });
+    await view.handleAction({ type: 'toolbar', command: 'newClaude' });
+    assert.deepEqual(calls, [['anthropic.claude-code'], ['claude-vscode.editor.open']]);
+  } finally { vs.commands = previousCommands; vs.extensions = previousExtensions; }
+});
 
 test('exact normalized roots, Windows namespaced drive and UNC, POSIX case and neighboring folders', () => {
   assert.equal(pathKey('\\\\?\\D:\\Case\\Dir\\', 'win32'), pathKey('d:/case/DIR', 'win32'));
@@ -338,6 +416,25 @@ test('Claude session priority, gray open and empty closed markers, and tab membe
   assert.equal((classic.working.match(/<circle/g) || []).length, 1);
   assert.match(modern.waiting, /#609dff/);
   assert.match(modern.unread, /#d97757/);
+});
+
+test('Claude and Codex show the same countdown and day-first local tooltip in both views', () => {
+  const { resetHtml } = require('../src/usage');
+  const { meters } = require('../src/claudeUsage');
+  const { detailsHtml } = require('../src/usageDetails');
+  const reset = +new Date(2026, 11, 13, 19, 30, 45);
+  const now = reset - 7200000;
+  const time = resetHtml(reset, now);
+  assert.match(time, /aria-description="Sun, 13 Dec, 7:30 PM">in 2h 0m<\/time>/);
+  const limits = { rateLimits: { primary: { windowDurationMins: 300, usedPercent: 42, resetsAt: reset / 1000 } } };
+  for (const html of [usageHtml(usageRows(limits), '', true, now), detailsHtml({ limits, checked: now }, now),
+    meters([{ label: 'Weekly limit', used: 42, reset }], now)]) {
+    assert.ok(html.includes(time));
+    assert.doesNotMatch(html.replace(/<[^>]*>/g, ''), /Sun,|7:30|13 Dec/);
+  }
+  assert.match(resetHtml(+new Date(2026, 11, 14), now), /Mon, 14 Dec, 12:00 AM/);
+  assert.match(resetHtml(+new Date(2026, 8, 1, 12), now), /Tue, 1 Sep, 12:00 PM/);
+  assert.equal(resetHtml(undefined, now), '');
 });
 
 test('usage renders only the account windows actually returned', () => {

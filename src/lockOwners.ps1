@@ -68,6 +68,7 @@ function Get-WriterOwner($holder, $hostPid) {
     if ($recognized) { return @{ pid = $holder; name = $leaf.Name; startedAt = $startedAt } }
 }
 
+[Console]::WriteLine('ready')
 while ($null -ne ($line = [Console]::ReadLine())) {
     $owners = @{}
     try {

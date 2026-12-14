@@ -129,8 +129,24 @@ jobs:
             throw "Expected VS Code $env:EDITOR_VERSION, downloaded $actual."
           }
           "WORKSPACE_CHATS_EXPECTED_VSCODE=$actual" >> $env:GITHUB_ENV
-          & $cli.FullName --install-extension openai.chatgpt
-          if ($LASTEXITCODE) { throw 'Could not install the official extension.' }
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            $installLog = & $cli.FullName --install-extension openai.chatgpt 2>&1
+            $installExit = $LASTEXITCODE
+            $installLog | ForEach-Object { Write-Host $_ }
+            if ($installExit -eq 0) { break }
+            if (($installLog -join [Environment]::NewLine) -notmatch '(?i)\b(429|502|503|504|ETIMEDOUT|ECONNRESET)\b') { throw 'Codex installation failed without a retryable service error.' }
+            if ($attempt -eq 3) { throw 'Could not install the official extension after three attempts.' }
+            Write-Warning "Codex installation failed on attempt $attempt. Retrying."
+            Start-Sleep -Seconds (5 * $attempt)
+          }
+      - name: Repeat Windows writer check on previously failing runners
+        if: matrix.editor == '1.144.1' || matrix.editor == '1.150.0'
+        shell: pwsh
+        run: |
+          1..2 | ForEach-Object {
+            node --test tests/writer.cjs
+            if ($LASTEXITCODE) { throw 'Repeated writer check failed.' }
+          }
       - name: Test the exact VSIX in a disposable workspace
         shell: pwsh
         run: ./tests/run-workspace.ps1 -PackagePath ./candidate.vsix
