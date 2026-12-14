@@ -20,6 +20,8 @@ const prices = new Map([
   ['claude-sonnet-5-5', [2, 10, .1, 2.5, 4]],
   ['claude-sonnet-5', [2, 10, .1, 2.5, 4]],
   ['claude-sonnet-4-6', [3, 15, .3, 3.75, 6]],
+  ['claude-haiku-5-5', [.1, .5, .01, .125, .2]],
+  ['claude-haiku-5-5:long', [.5, 2.5, .05, .625, 1]],
   ['claude-haiku-4-5', [1, 5, .1, 1.25, 2]],
 ]);
 for (const version of ['5', '4-8', '4-7', '4-6', '4-5']) {
@@ -38,18 +40,13 @@ function sample(model, effort, usage, codex = false) {
   const input = count(usage.input_tokens) + (codex ? 0 : read + write);
   const output = count(usage.output_tokens);
   const ordinary = input - read - write;
-  const rates = id === 'claude-haiku-5-5'
-    ? (input > 100000 ? [.5, 2.5, .05, .625, 1] : [.1, .5, .01, .125, .2])
-    : prices.get(id);
-  let usd;
-  if (rates && ordinary >= 0 && long <= write && usage.input_tokens === count(usage.input_tokens) &&
-      usage.output_tokens === output) {
-    usd = (ordinary * rates[0] + output * rates[1] + read * rates[2] +
-      (write - long) * rates[3] + long * rates[4]) / 1e6;
-  }
+  const priceId = id === 'claude-haiku-5-5' && input > 100000 ? id + ':long' : id;
+  const complete = ordinary >= 0 && long <= write && usage.input_tokens === count(usage.input_tokens) &&
+    usage.output_tokens === output;
+  const quantities = complete ? [ordinary, output, read, write - long, long] : undefined;
   const level = plain(effort, 24);
   return { id, advisor: usage.type === 'advisor_message', effort: level && level[0].toUpperCase() + level.slice(1),
-    input, output, usd };
+    input, output, priceId, quantities };
 }
 
 function claudeSamples(event) {
@@ -64,14 +61,35 @@ function claudeSamples(event) {
 }
 
 function bucket(label) {
-  return { label, input: 0, output: 0, calls: 0, usd: 0 };
+  return { label, input: 0, output: 0, calls: 0, quantities: new Map() };
 }
 
 function add(group, entry) {
   group.input += entry.input;
   group.output += entry.output;
   group.calls++;
-  group.usd = group.usd == null || entry.usd == null ? undefined : group.usd + entry.usd;
+  if (!group.quantities || !entry.quantities) {
+    group.quantities = undefined;
+    return;
+  }
+  // Preserve token categories so cached chats can be repriced without reading history again.
+  const amounts = group.quantities.get(entry.priceId) || [0, 0, 0, 0, 0];
+  entry.quantities.forEach((amount, index) => { amounts[index] += amount; });
+  group.quantities.set(entry.priceId, amounts);
+}
+
+function costUsd(group, models) {
+  if (!group.quantities) return;
+  let cost = 0;
+  for (const [id, amounts] of group.quantities) {
+    const rates = models?.[id] || prices.get(id);
+    for (const [index, amount] of amounts.entries()) {
+      if (!amount) continue;
+      if (!Number.isFinite(rates?.[index])) return;
+      cost += amount * rates[index];
+    }
+  }
+  return cost / 1e6;
 }
 
 function modelName(id) {
@@ -94,7 +112,7 @@ function summarize(samples) {
     add(group, entry);
     add(total, entry);
   }
-  if (groups.size) return { tokens: total.input + total.output, usd: total.usd, groups: [...groups.values()] };
+  if (groups.size) return { tokens: total.input + total.output, quantities: total.quantities, groups: [...groups.values()] };
 }
 
 async function readCodex(file, id) {
@@ -133,4 +151,4 @@ async function readCodex(file, id) {
   } finally { stream.destroy(); }
 }
 
-module.exports = { claudeSamples, summarize, readCodex };
+module.exports = { costUsd, claudeSamples, summarize, readCodex };

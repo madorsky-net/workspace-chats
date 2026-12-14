@@ -1284,14 +1284,14 @@ test('Claude advisor and main costs stay separate across efforts and cache write
   assert.equal(usage.tokens, 1000000);
   assert.equal(usage.groups.length, 2);
   assert.equal(usage.groups[1].calls, 2);
-  assert.equal(usage.usd.toFixed(2), '10.40');
+  assert.equal(require('../src/chatUsage').costUsd(usage).toFixed(2), '10.40');
   const hover = chatHover({ usage }, 'USD');
   assert.equal(hover.price, '$10.4');
   assert.match(hover.text, /Fable 5.2 · Main 80%.*High In 550K Out 50K 60%/);
   assert.match(hover.text, /Medium In 190K Out 10K 20%/);
   assert.match(hover.text, /Advisor 20%.*2 calls In 180K Out 20K/);
   assert.equal(chatHover({ usage }, 'AUD').price, '$15.9');
-  assert.doesNotMatch(chatHover({ usage }, 'None').html, /\$|Cost|ECB/);
+  assert.doesNotMatch(chatHover({ usage }, 'None').html, /\$|Cost|Exchange rate/);
 });
 
 test('Codex uses cumulative deltas once and separates models without adding reasoning twice', async t => {
@@ -1315,7 +1315,7 @@ test('Codex uses cumulative deltas once and separates models without adding reas
   fs.writeFileSync(file, events.map(event => JSON.stringify(event)).join('\n'));
   const summary = await readCodex(file, id);
   assert.equal(summary.tokens, 300000);
-  assert.equal(summary.usd.toFixed(2), '1.50');
+  assert.equal(require('../src/chatUsage').costUsd(summary).toFixed(2), '1.50');
   assert.equal(summary.groups[1].input, 80000);
   assert.equal(await readCodex(file, randomUUID()), undefined);
   events[3] = { type: 'turn_context', payload: { model: '<unknown>' } };
@@ -1325,4 +1325,69 @@ test('Codex uses cumulative deltas once and separates models without adding reas
   assert.equal(hover.price, '');
   assert.match(hover.html, /Cost unavailable/);
   assert.match(hover.html, /&lt;unknown&gt;/);
+});
+
+test('daily feeds reprice saved usage, persist separately and skip requests when disabled', async t => {
+  const { DailyRates } = require('../src/dailyRates');
+  const { claudeSamples, summarize } = require('../src/chatUsage');
+  const { chatHover } = require('../src/chatHover');
+  const usage = summarize(claudeSamples({ message: { model: 'claude-opus-5-5',
+    usage: { input_tokens: 1000000, output_tokens: 0 } } }));
+  const saved = new Map();
+  const storage = { get: key => saved.get(key), update: (key, value) => saved.set(key, value) };
+  const calls = [];
+  let price = 15;
+  let offline = false;
+  const request = async url => {
+    calls.push(url);
+    if (url.includes('models.dev')) {
+      const cost = { input: price, output: 20, cache_read: .1, cache_write: 5 };
+      return { anthropic: { models: { 'claude-opus-5-5': { cost } } }, openai: { models: { 'gpt-example': { cost } } } };
+    }
+    if (offline) throw new Error('offline');
+    return ['AUD','CAD','CNY','EUR','GBP','JPY','RUB'].map(quote =>
+      ({ base: 'USD', quote, rate: quote === 'RUB' ? 80 : 7, date: '2026-12-15' }));
+  };
+  const rates = new DailyRates(storage, () => {}, request);
+  t.after(() => rates.dispose());
+  await rates.configure('None');
+  assert.equal(calls.length, 0);
+  assert.equal(chatHover({ usage }, 'USD', rates).price, '$4.0');
+  await Promise.all([rates.configure('RUB'), rates.configure('CNY')]);
+  assert.equal(calls.length, 2);
+  assert.equal(chatHover({ usage }, 'RUB', rates).price, '₽1.2K');
+  assert.match(chatHover({ usage }, 'CNY', rates).html, /CNY ¥105\.0/);
+  assert.match(chatHover({ usage }, 'JPY', rates).html, /JPY ¥105\.0/);
+  rates.configure('None');
+  const reopened = new DailyRates(storage, () => {}, request);
+  t.after(() => reopened.dispose());
+  await reopened.configure('RUB');
+  assert.equal(calls.length, 2);
+  assert.equal(chatHover({ usage }, 'RUB', reopened).price, '₽1.2K');
+  reopened.dispose();
+  for (const record of saved.values()) record.updated -= 86400001;
+  price = 25;
+  offline = true;
+  await reopened.configure('RUB');
+  assert.equal(calls.length, 4);
+  assert.equal(chatHover({ usage }, 'RUB', reopened).price, '₽2.0K');
+  reopened.dispose();
+  await reopened.configure('CNY');
+  assert.equal(calls.length, 5);
+  assert.match(calls.at(-1), /frankfurter/);
+});
+
+test('disabling pricing cancels active requests and ignores late results', async () => {
+  const { DailyRates } = require('../src/dailyRates');
+  const signals = [];
+  const rates = new DailyRates({ get: () => undefined }, () => assert.fail('late render'), async (_, signal) => {
+    signals.push(signal);
+    return {};
+  });
+  const pending = rates.configure('USD');
+  rates.configure('None');
+  await pending;
+  assert.equal(signals.length, 2);
+  assert.ok(signals.every(signal => signal.aborted));
+  assert.equal(rates.timer, undefined);
 });

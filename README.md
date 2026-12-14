@@ -43,7 +43,9 @@ An orange animation means work is in progress. A blue ring means the chat needs 
 
 Hover over a chat to see input and output by model and reasoning effort. Each bar shows a share of the whole chat. Advisor calls appear separately when Claude records their usage. **Open** means the chat has a tab in this window.
 
-Choose **Workspace Chats → API Cost Currency** in Settings to see an estimated token cost beside each chat. **None** hides prices. The estimate uses bundled standard API rates, including cache pricing, and [ECB exchange rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) from 11 December 2026. Actual charges depend on your plan, service tier and tools. Older chats may only have a token total.
+In Settings, set **Workspace Chats → API Cost Currency** to USD, AUD, CAD, EUR, GBP, JPY, RUB or CNY to see an estimated token cost beside each chat. Large amounts use compact notation such as ₽1.2K. The hover identifies the currency and shows the exchange rate date.
+
+While pricing is enabled, Workspace Chats checks [Models.dev](https://models.dev/) for standard token prices and [Frankfurter](https://frankfurter.dev/) for exchange rates every 24 hours. Both requests use fixed URLs and send no chat content, model selections or account details. Each successful update is cached locally. Offline, the extension uses the last saved rates or bundled defaults. The default **None** hides prices and stops both requests. Actual charges depend on your plan, service tier and tools. Older chats may only have a token total.
 
 ![Chat hover showing input, output, token shares and cost by effort and advisor](docs/screenshots/v0.20.20/chat-usage-410.png)
 

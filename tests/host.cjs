@@ -292,6 +292,8 @@ exports.run = async function () {
     assert.ok(openItem.accessibilityInformation.label.includes('10.5K total tokens'));
     await wait(() => sidebar.rows.get(fixture.ids[0])?.usage?.tokens === 10532, 'Usage should load from the local rollout');
     assert.equal(setting.get('apiCostCurrency'), 'None');
+    // Keep the disposable workflow independent of public rate services.
+    sidebar.rates.request = async () => { throw new Error('Offline fixture'); };
     await setting.update('apiCostCurrency', 'USD', vscode.ConfigurationTarget.Global);
     await wait(() => JSON.parse(sidebar.sessions.last.chats).html.includes('Cost unavailable'),
       'A historical chat without a model must not acquire an invented price');

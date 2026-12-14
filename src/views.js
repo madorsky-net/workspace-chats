@@ -92,7 +92,7 @@ class ChatTree {
     const tokenLabel = row.tokens == null ? '—' : compactTokens.format(row.tokens);
     const tokenDetail = row.tokens == null ? 'No token total recorded' : tokenLabel + ' total tokens used by this chat';
     const currency = vscode.workspace.getConfiguration('workspaceChats').get('apiCostCurrency');
-    const hover = chatHover(row, currency);
+    const hover = chatHover(row, currency, this.model.rates);
     item.description = [tokenLabel, hover.price, row.updated && age].filter(Boolean).join(' · ');
     const summary = [pinned && 'Pinned', attention && status.label, status.location].filter(Boolean).join(' · ');
     const workspace = row.cwd && 'Workspace: ' + row.cwd;
