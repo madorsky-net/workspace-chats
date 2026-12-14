@@ -978,6 +978,38 @@ test('workspace groups survive storage, ignore cancelled input and keep chats af
   assert.equal(written[0].groups[0].label, 'Repairs');
 });
 
+test('A group that still exists in Claude Code is deleted there, not re-imported after a local delete', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'remove-'));
+  const db = new DatabaseSync(path.join(dir, 'state.vscdb'));
+  t.after(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  db.exec('CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value BLOB)');
+  const key = 'sessionGroups:' + fs.realpathSync(dir).replace(/^[A-Z]:/, d => d.toLowerCase());
+  const save = groups => db.prepare('INSERT OR REPLACE INTO ItemTable VALUES (?,?)').run('Anthropic.claude-code', Buffer.from(JSON.stringify({ [key]: groups })));
+  save([{ id: 'native', name: 'Claude work', collapsed: false, sessionIds: [ids[0]] }]);
+  const m = Object.create(Sidebar.prototype);
+  m.scope = { folders: [dir] };
+  m.context = { globalStorageUri: { fsPath: path.join(dir, 'workspace-chats') } };
+  m.preferences = { groups: [{ id: 'local', label: 'Claude work', nativeClaudeId: 'native' }], assignments: { ['claude:' + ids[0]]: 'local' }, sectionMoves: {} };
+  let saved = 0, synced = 0;
+  m.save = async () => { saved++; }; m.syncGroups = async () => { synced++; };
+  const original = vs.window, commands = vs.commands;
+  t.after(() => { vs.window = original; vs.commands = commands; });
+  const shown = [], ran = [];
+  vs.window = { ...original, showInformationMessage: async (message, options, action) => { shown.push([message, options.detail]); return action; } };
+  vs.commands = { ...commands, executeCommand: async command => { ran.push(command); } };
+  await m.removeGroup({ id: 'local' });
+  assert.equal(m.preferences.groups.length, 1);
+  assert.equal(m.preferences.assignments['claude:' + ids[0]], 'local');
+  assert.equal(saved + synced, 0);
+  assert.match(shown[0][0], /also a Claude Code group/);
+  assert.match(shown[0][1], /Delete it in Claude Code/);
+  assert.deepEqual(ran, ['claudeVSCodeSessionsList.focus']);
+  save([]);
+  await m.removeGroup({ id: 'local' });
+  assert.equal(m.preferences.groups.length, 0);
+  assert.deepEqual(m.preferences.assignments, {});
+});
+
 test('a workspace switch drops in-flight membership checks before opening or archiving', async () => {
   const m = Object.create(Sidebar.prototype); m.scope = { folders: [project] }; m.epoch = 0;
   let resume, mutations = 0;

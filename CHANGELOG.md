@@ -6,6 +6,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 - Claude group moves appear in Claude Code immediately. Workspace Chats makes each move in Claude’s own group picker and shows **Moving to …** in the row and a progress notification until Claude confirms. Replaces the experimental direct setting, which needed a VS Code restart. Local build 0.20.113, issue #100, PR #112.
 
+- Deleting a group that also exists in Claude Code explains how to delete it there instead of letting the next refresh restore it. Local build 0.20.114, issue #100, PR #112.
+
 - Rename and Archive clear when the pointer leaves a chat after pinning or unpinning it. Issue #108, PR #109.
 
 - Refresh Model configuration to discover models in the installed Codex catalog and its local cache while keeping your shortlist and default. Development build 0.20.18, issue #92, PR #94.
