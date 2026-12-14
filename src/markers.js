@@ -46,10 +46,10 @@ function loadMarkers() {
 const key = [
   ['open', 'Open', 'An open, idle chat in this VS Code window.'],
   ['closed', 'Closed', 'A read chat with no open session tab here. Its marker space is empty.'],
-  ['working', 'Working', 'Codex is working on the current turn.'],
+  ['working', 'Working', 'The provider is working on the current turn.'],
   ['waiting', 'Needs input', 'Open the chat to answer a question or review a permission request.'],
   ['unread', 'Unread', 'A finished result needs reading, or the chat was manually marked unread.'],
-  ['workingElsewhere', 'Working outside a listed tab', 'Codex has a live writer for this chat and no identified session tab here.'],
+  ['workingElsewhere', 'Working outside a listed tab', 'The provider reports activity without an identified session tab here.'],
   ['waitingElsewhere', 'Needs input outside a listed tab', 'The live chat is waiting for input outside an identified session tab here.'],
 ];
 

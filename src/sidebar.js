@@ -7,12 +7,14 @@ const { randomBytes } = require('node:crypto');
 const { escapeHtml: esc, usageHtml } = require('./usage');
 
 const { detailsHtml, dashboard } = require('./usageDetails');
-const { sortChats, sortOptions } = require('./catalog');
+const { sortChats, sortOptions, compactTokens, plain } = require('./catalog');
 const { Codex } = require('./rpc');
 const claudeUsage = require('./claudeUsage');
+const { planMove, writeGroups } = require('./claudeMoves');
+const { readGroups, importGroups, readPanels, matchPanels } = require('./claudeGroups');
 const { loadClaude } = require('./claude');
 const { treeNodes } = require('./views');
-const { compactTokens } = require('./catalog');
+const { prefixedTitle } = require('./titleEmoji');
 
 const toolbarActions = [
   ['new', 'New chat', 'M8 2v12M2 8h12'],
@@ -38,11 +40,17 @@ const actionIcon = (path) => `<svg viewBox="0 0 16 16" aria-hidden="true" focusa
 const toolsHtml = toolbarActions.map(([id, label, path]) =>
   `<button data-command="${id}"${id === 'newClaude' ? ' hidden' : ''} aria-label="${label}" data-tooltip>${actionIcon(path)}</button>`).join('');
 
-const actionButtons = (actions) => '<span class="row-actions">' + actions.map(([action, label, path]) =>
+const actionButtons = (actions) => '<span class="row-actions">' + actions.map(([action, label, path, badge = '']) =>
   '<button type="button" data-action="' + action + '" aria-label="' + label +
-  '"><svg viewBox="0 0 16 16" aria-hidden="true">' + path + '</svg></button>').join('') + '</span>';
+  '"><svg viewBox="0 0 16 16" aria-hidden="true">' + path + '</svg>' + badge + '</button>').join('') + '</span>';
 const renameIcon = `<path d="${renamePath}"/>`;
 const groupActions = actionButtons([['newGroupChat', 'New chat in group', '<path d="M8 2v12M2 8h12"/>'], ['rename', 'Rename group', renameIcon]]);
+const claudeGroupActions = actionButtons([['newGroupClaude', 'New Claude chat in group', '<path d="M8 2v12M2 8h12"/>'], ['rename', 'Rename group', renameIcon]]);
+const providerGroupActions = (codex, claude) => actionButtons([
+  ['newGroupChat', 'New Codex chat in group', '<path d="M8 2v12M2 8h12"/>', codex],
+  ['newGroupClaude', 'New Claude chat in group', '<path d="M8 2v12M2 8h12"/>', claude],
+  ['rename', 'Rename group', renameIcon],
+]);
 const renameAction = ['rename', 'Rename session', renameIcon];
 const lockedActions = actionButtons([renameAction]);
 const cancelPath = 'M3 3l10 10M13 3L3 13';
@@ -63,8 +71,7 @@ const menuIcons = {
   reopen: refreshPath, removeGroup: 'M2 4h5l1 2h6v7H2zM6 9h4',
 };
 
-function rowCommands(model, id) {
-  const chat = model.rows.get(id);
+function rowCommands(model, id, chat = model.rows.get(id)) {
   if (!chat) return model.preferences.groups.some(g => g.id === id) ? ['renameGroup', 'removeGroup'] : [];
   if (chat.archived) return ['restore'];
   const commands = [...chatCommands];
@@ -88,6 +95,7 @@ class SidebarView {
     this.model = model;
     this.claudeRows = new Map();
     this.claudeCache = new Map();
+    this.groupDrafts = new Map();
     this.media = vscode.Uri.joinPath(extensionUri, 'media');
     this.title = 'Workspace Chats';
   }
@@ -109,7 +117,7 @@ class SidebarView {
           this.ready = true;
           this.last = {};
           this.renderStartup();
-          if (this.model.startupPhase === 'loading') void this.model.refresh();
+          if (this.model.startupPhase === 'loading' || this.claudeEnabled()) void this.model.refresh();
           this.renderDetails();
           this.renderChats();
           this.renderUsage();
@@ -144,7 +152,7 @@ class SidebarView {
       <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src ${web.cspSource}; script-src 'nonce-${nonce}'">
       <meta name="viewport" content="width=device-width, initial-scale=1">
       <link rel="stylesheet" href="${asset('sidebar.css')}"></head><body data-startup="loading">
-      <div id="startup"><span role="status" id="startup-message">Loading Codex…</span><button type="button" id="startup-retry" hidden>Retry</button></div>
+      <div id="startup"><span role="status" id="startup-message">Loading workspace chats…</span><button type="button" id="startup-retry" hidden>Retry</button></div>
       <div id="browse">
         <div class="browse-tools">
           ${toolsHtml}
@@ -161,13 +169,21 @@ class SidebarView {
         <div id="filter-panel" role="group" aria-label="Chat filters" hidden>${filterFields}<button id="reset-filters" disabled>Clear filters</button></div>
       </div>
       <form id="first-use" hidden aria-labelledby="first-use-title">
-        <strong id="first-use-title">Choose your Codex defaults</strong>
+        <strong id="first-use-title">Which chats do you use?</strong>
+        <label><input id="setup-codex" class="sidebar-checkbox" type="checkbox">Codex</label>
+        <label><input id="setup-claude" class="sidebar-checkbox" type="checkbox">Claude Code</label>
         <label><input id="setup-emoji" class="sidebar-checkbox" type="checkbox">Add topic emojis to saved chat titles</label>
         <label><input id="setup-sections" class="sidebar-checkbox" type="checkbox">Sync groups to sections in the Codex app</label>
-        <button>Save choices</button>
+        <button type="submit">Save choices</button>
       </form>
+      <div id="provider-help" hidden>
+        <span id="provider-hint"></span>
+        <button data-provider="codex" hidden>Find Codex</button>
+        <button data-provider="claude" hidden>Find Claude Code</button>
+        <button data-provider="settings">Settings</button>
+      </div>
       <div id="no-matches" role="status" hidden>No matching chats</div>
-      <div id="chats" role="tree" tabindex="0" aria-label="Codex chats" aria-multiselectable="true"></div>
+      <div id="chats" role="tree" tabindex="0" aria-label="Workspace chats" aria-multiselectable="true"></div>
       <details id="usage" open><summary>Codex usage</summary><div id="meters"></div></details>
       <dialog id="section-dialog" aria-labelledby="section-title">
         <form id="section-form">
@@ -215,16 +231,202 @@ class SidebarView {
     if (!this.searchPending) void this.view.webview.postMessage({ type: 'focusSearch' });
   }
 
+  claudeRow(id) {
+    const row = this.claudeRows?.get(id);
+    if (!row || !this.claudeEnabled() || this.claudeScope !== this.model.scope ||
+        !this.model.scope.folders.includes(row.cwd)) return;
+    const local = this.model.preferences.claude?.[id];
+    const settings = vscode.workspace.getConfiguration('workspaceChats', vscode.Uri.file(row.cwd));
+    const emoji = !local?.title && !/^(?:\p{Extended_Pictographic}|\p{Regional_Indicator})/u.test(row.title) &&
+      settings.get('autoTitleEmoji') &&
+      prefixedTitle(row.title, '', settings.get('titleEmojiRules'));
+    return { ...row, title: local?.title || emoji || row.title,
+      completed: row.display === 'finished' && !local?.archived, archived: !!local?.archived,
+      display: local?.archived ? 'archived' :
+        ['waiting', 'running'].includes(row.display) ? row.display : local?.unread ? 'unread' : row.display };
+  }
+
+  async changeClaude(id, changes) {
+    const row = this.claudeRow(id);
+    if (!row || row.archived && changes.archived !== false) throw new Error('This Claude chat is no longer available.');
+    const local = this.model.preferences.claude ??= {};
+    local[id] = { ...local[id], ...changes };
+    await this.model.save();
+  }
+
+  // Only attach a new session when the tab we opened and its saved title
+  // match uniquely. Never assign the next unrelated transcript by recency.
+  claudeTabs(refresh = false) {
+    if (refresh) this.claudePanels = readPanels(this.model.context?.storageUri?.fsPath);
+    return matchPanels(this.claudeRows, vscode.window.tabGroups.all.flatMap(g => g.tabs), this.claudePanels);
+  }
+
+  async assignClaudeDrafts() {
+    if (!this.groupDrafts.size) return;
+    const tabs = vscode.window.tabGroups.all.flatMap(g => g.tabs);
+    for (const [tab, draft] of this.groupDrafts) {
+      if (!tabs.includes(tab) || draft.scope !== this.model.scope ||
+          !this.model.preferences.groups.some(g => g.id === draft.group)) {
+        this.groupDrafts.delete(tab);
+        continue;
+      }
+      const row = this.claudeRows.get(this.claudeTabs().get(tab));
+      if (!row) continue;
+      if (draft.known.has(row.id) || row.created < draft.start) continue;
+      this.groupDrafts.delete(tab);
+      if (!this.model.preferences.assignments[row.id]) {
+        // The picker can stay open while the first turn runs. Keep status polling alive.
+        void this.model.assignChats([row.id], draft.group).catch(() =>
+          vscode.window.showWarningMessage('Choose a group in Claude Code for the new session.'));
+      }
+    }
+  }
+
+  directMovesEnabled() {
+    return vscode.workspace.isTrusted && this.claudeEnabled() &&
+      vscode.workspace.getConfiguration('workspaceChats').get('experimentalDirectClaudeGroupMoves') === true;
+  }
+
+  async directClaudeMove(ids, destination) {
+    const { scope, preferences, context } = this.model;
+    const folder = scope.folders[0];
+    const storage = context.globalStorageUri.fsPath;
+    const target = preferences.groups.find(g => g.id === destination);
+    const current = () => this.model.scope === scope && this.directMovesEnabled() &&
+      ids.every(id => this.claudeRow(id)?.archived === false);
+    if (!current() || (!target && destination !== ':ungrouped')) return;
+    const before = readGroups(storage, folder);
+    const sessions = ids.map(id => this.claudeRow(id).sessionId);
+    const after = planMove(before ?? [], sessions, target, preferences.claudeMembership);
+    const snapshot = { folder, before, after };
+    await context.workspaceState.update('lastDirectClaudeMove', snapshot);
+    if (!current() || target && !preferences.groups.includes(target)) return;
+    writeGroups(storage, folder, before, after);
+    this.directMove = snapshot;
+    importGroups(preferences, this.claudeRows, after);
+    await this.model.save();
+    void vscode.window.showInformationMessage(
+      'Saved Claude group move. Restart VS Code before editing in Claude Code or it may overwrite the move.', 'Undo'
+    ).then(async choice => {
+      if (choice !== 'Undo') return;
+      if (this.directMove !== snapshot || !current()) {
+        void vscode.window.showWarningMessage('The workspace or groups changed. Undo skipped.');
+        return;
+      }
+      writeGroups(storage, folder, after, before);
+      this.directMove = undefined;
+      importGroups(preferences, this.claudeRows, before ?? []);
+      await this.model.save();
+    }).catch(() => vscode.window.showWarningMessage('Could not undo the Claude move. Refresh and check the current groups.'));
+  }
+
+  async moveClaudeChats(ids, destination) {
+    if (this.directMovesEnabled()) {
+      try { await this.directClaudeMove(ids, destination); }
+      catch {
+        void vscode.window.showWarningMessage('Direct Claude move could not be confirmed. Refresh the list or disable experimental direct moves to use the picker.');
+      }
+      return;
+    }
+    if (destination === ':ungrouped') {
+      void vscode.window.showInformationMessage('Remove the chat from its group in Claude Code. Workspace Chats will follow that change.');
+      return;
+    }
+    const scope = this.model.scope;
+    const current = id => scope === this.model.scope && this.claudeRow(id)?.archived === false &&
+      this.model.preferences.groups.some(g => g.id === destination);
+    if (this.movingClaude) {
+      void vscode.window.showInformationMessage('Finish the current Claude group selection first.');
+      return;
+    }
+    this.movingClaude = true;
+    try {
+      for (const id of new Set(ids)) {
+        if (!current(id)) return;
+        const source = this.claudeRows.get(id);
+        const previous = this.model.preferences.claudeMembership?.[id];
+        const active = () => vscode.window.tabGroups.activeTabGroup.activeTab;
+        const matches = () => this.claudeTabs(true).get(active()) === id;
+        if (!matches()) {
+          const action = 'Focus chat and choose group';
+          const choice = await vscode.window.showInformationMessage(
+            'Claude Code needs the chat active to change its group.',
+            { modal: true, detail: 'Open or focus “' + source.title + '” and choose its group in Claude Code.' }, action);
+          if (choice !== action || !current(id)) return;
+          if (!matches()) await this.handleAction({ type: 'openClaude', id });
+          for (let n = 0; n < 25 && current(id) && !matches(); n++) {
+            await new Promise(resolve => setTimeout(resolve, 150));
+          }
+        }
+        if (!current(id)) return;
+        if (!matches()) throw new Error('The active tab does not identify this session. Select it in Claude Code and try again.');
+        await vscode.commands.executeCommand('claude-vscode.addSessionTabToGroup');
+        // Cancellation also resolves the command. Wait for the profile write,
+        // accepting the actual selected group even if different from the drop.
+        for (let n = 0; n < 12; n++) {
+          if (!current(id)) return;
+          const native = readGroups(this.model.context?.globalStorageUri?.fsPath, scope.folders[0]);
+          const selected = native?.find(g => g.sessionIds.includes(source.sessionId));
+          if (selected && selected.id !== previous) {
+            if (importGroups(this.model.preferences, this.claudeRows, native)) await this.model.save();
+            break;
+          }
+          if (n === 11) {
+            void vscode.window.showInformationMessage('No group change confirmed by Claude Code. The list will refresh if a change arrives.');
+            return;
+          }
+          await new Promise(resolve => setTimeout(resolve, 250));
+        }
+      }
+    } catch (error) {
+      void vscode.window.showWarningMessage('Claude group move could not be confirmed. ' + error.message);
+    } finally {
+      this.movingClaude = false;
+    }
+  }
+
+  async claudeCommand(row, command) {
+    const { id } = row;
+    if (!rowCommands(this.model, id, row).includes(command)) return;
+    switch (command) {
+      case 'reopen': {
+        const tabs = [...this.claudeTabs(true)].filter(([, session]) => session === id).map(([tab]) => tab);
+        if (tabs.length === 1) {
+          const tab = tabs[0];
+          if (tab.isDirty || ['running', 'waiting'].includes(row.display)) throw new Error('Finish the current Claude turn and save any draft before reopening.');
+          const choice = await vscode.window.showWarningMessage('Reopen this Claude tab? Copy any unsent draft first.', { modal: true }, 'Reopen');
+          const current = this.claudeRow(id);
+          if (choice !== 'Reopen' || !current || current.archived || ['running', 'waiting'].includes(current.display) ||
+              this.claudeTabs(true).get(tab) !== id ||
+              tab.isDirty || !await vscode.window.tabGroups.close(tab, true)) return;
+        }
+        return this.handleAction({ type: 'openClaude', id });
+      }
+      case 'rename': return this.beginRename(id);
+      case 'move': return this.model.move({ id });
+      case 'pin': case 'unpin': return this.model.pin({ id }, command === 'pin');
+      case 'markRead': case 'markUnread': return this.changeClaude(id, { unread: command === 'markUnread' });
+      case 'archive': case 'restore': return this.changeClaude(id, { archived: command === 'archive' });
+      case 'copyId': return vscode.env.clipboard.writeText(row.sessionId);
+    }
+  }
+
   beginRename(id) {
-    if (this.model.rows.get(id)?.archived === false || this.model.preferences.groups.some((g) => g.id === id)) {
+    if (this.claudeRow(id)?.archived === false || this.model.rows.get(id)?.archived === false || this.model.preferences.groups.some((g) => g.id === id)) {
       return this.view?.webview.postMessage({ type: 'beginRename', id });
     }
   }
 
   async handleAction(message) {
+    if (message.type === 'findProvider') {
+      const id = message.provider === 'claude' ? 'anthropic.claude-code' : message.provider === 'codex' ? 'openai.chatgpt' : undefined;
+      if (id) return vscode.commands.executeCommand('workbench.extensions.search', '@id:' + id);
+      return;
+    }
+    if (this.model.providers?.codex === false && ['saveSections', 'saveModel', 'loadModels', 'redeemReset'].includes(message.type)) return;
     if (message.type === 'refreshClaudeUsage') return this.checkClaudeUsage(true);
     if (message.type === 'toolbar' && message.command === 'refresh') void this.checkClaudeUsage(true);
-    if (message.type === 'saveFirstUse') return this.model.saveFirstUse(message.emoji, message.sections);
+    if (message.type === 'saveFirstUse') return this.model.saveFirstUse(message.emoji, message.sections, message.codex, message.claude);
     if (message.type === 'usagePeriod' && ['recent', 'month', 'cycle'].includes(message.period)) {
       this.usagePeriod = message.period;
       return this.renderDetails();
@@ -232,29 +434,61 @@ class SidebarView {
     if (message.type === 'toolbar' && message.command === 'settings') {
       return vscode.commands.executeCommand('workbench.action.openSettings', '@ext:' + this.model.context.extension.id);
     }
-    if (message.type === 'toolbar' && message.command === 'newClaude') {
+    if (message.type === 'newGroupClaude' || (message.type === 'toolbar' && message.command === 'newClaude')) {
+      const grouped = message.type === 'newGroupClaude';
+      if (grouped && !this.model.preferences.groups.some(g => g.id === message.id)) return;
       if (!this.claudeEnabled()) return;
       const claude = vscode.extensions.getExtension('anthropic.claude-code');
       if (!claude) {
         return vscode.commands.executeCommand('workbench.extensions.search', '@id:anthropic.claude-code');
       }
+      const scope = this.model.scope;
       await claude.activate();
-      return vscode.commands.executeCommand('claude-vscode.editor.open');
+      if (!this.claudeEnabled() || scope !== this.model.scope) return;
+      const open = () => vscode.commands.executeCommand('claude-vscode.editor.open', undefined, undefined, vscode.ViewColumn.Active);
+      if (!grouped) return open();
+      const draft = { group: message.id, known: new Set(this.claudeRows.keys()), scope, start: Date.now() / 1000 };
+      // Native tab events can arrive after the command resolves.
+      let notify, timeout;
+      const opened = new Promise(resolve => { notify = resolve; });
+      const listener = vscode.window.tabGroups.onDidChangeTabs(event => {
+        const tab = event.opened.find(t => t.input?.viewType?.endsWith('claudeVSCodePanel'));
+        if (tab) notify(tab);
+      });
+      try {
+        await open();
+        timeout = setTimeout(notify, 5000);
+        const tab = await opened;
+        if (scope !== this.model.scope || !this.claudeEnabled()) return;
+        if (tab) this.groupDrafts.set(tab, draft);
+        else throw new Error('Could not identify the new Claude tab. Drag the saved conversation into its group.');
+      } finally {
+        clearTimeout(timeout);
+        listener.dispose();
+      }
+      return;
     }
     if (message.type === 'openClaude' && this.claudeEnabled()) {
-      const row = this.claudeRows.get(message.id);
-      if (!row || !this.model.scope.folders.includes(row.cwd)) return;
+      const row = this.claudeRow(message.id);
+      if (!row || row.archived) return;
       const extension = vscode.extensions.getExtension('anthropic.claude-code');
       if (!extension) return vscode.commands.executeCommand('workbench.extensions.search', '@id:anthropic.claude-code');
-      const binary = path.join(extension.extensionPath, 'resources', 'native-binary', process.platform === 'win32' ? 'claude.exe' : 'claude');
-      if (!fs.existsSync(binary)) throw new Error('The Claude Code runtime is unavailable. Update Claude Code to resume this chat.');
-      vscode.window.createTerminal({ name: 'Claude Code', cwd: row.cwd, shellPath: binary,
-        shellArgs: ['--resume', row.sessionId] }).show();
+      try {
+        await extension.activate();
+        const current = this.claudeRow(message.id);
+        if (current?.sessionId !== row.sessionId || current.archived) return;
+        await vscode.commands.executeCommand('claude-vscode.editor.open', row.sessionId, undefined, vscode.ViewColumn.Active);
+      } catch {
+        throw new Error('Could not open this conversation in Claude Code. Update Claude Code or select the chat from its Session History.');
+      }
+      if (this.model.preferences.claude?.[message.id]?.unread) await this.changeClaude(message.id, { unread: false });
       return;
     }
     if (message.type === 'retryStartup') return this.model.refresh(true);
     if (message.type === 'refreshTabTitle') return this.model.refreshTabTitle(message);
     if (message.type === 'rowCommand') {
+      const claude = this.claudeRow(message.id);
+      if (claude) return this.claudeCommand(claude, message.command);
       if (rowCommands(this.model, message.id).includes(message.command)) {
         return vscode.commands.executeCommand('workspaceChats.' + message.command, { id: message.id });
       }
@@ -282,11 +516,18 @@ class SidebarView {
         if (message.type === 'saveGroupRename') {
           if (!this.model.preferences.groups.some((g) => g.id === message.id) || typeof message.name !== 'string') throw new Error('Invalid group.');
           await this.model.groupName(message.id, message.name);
+        } else if (this.claudeRow(message.id)) {
+          const name = message.name;
+          if (typeof name !== 'string' || !name.trim() || plain(name) !== name.trim()) {
+            throw new Error('Enter a single-line title of up to 180 characters, with one space between words.');
+          }
+          await this.changeClaude(message.id, { title: name.trim() });
         } else await this.model.rename(message.id, message.name);
       }
       catch (cause) { error = cause.message; }
       return web?.postMessage({ type: 'renameResult', id: message.id, error });
     }
+    if (message.type === 'archive' && this.claudeRow(message.id)) return this.changeClaude(message.id, { archived: true });
     if (message.type === 'cancelArchive' && this.model.preferences.pendingArchives?.[message.id]) {
       await this.model.cancelArchive(message.id);
     } else if (message.type === 'archive' && this.model.rows.get(message.id)?.archived === false) {
@@ -363,21 +604,31 @@ class SidebarView {
     const { scope, usageRows, accountLabel } = this.model;
     const enabled = scope.folders.length > 0;
     this.publish('usage', usageHtml(enabled ? usageRows : [{ label: scope.message }], accountLabel, enabled),
-      { top: vscode.workspace.getConfiguration('codexChats').get('usagePosition') === 'top' });
+      { top: vscode.workspace.getConfiguration('workspaceChats').get('usagePosition') === 'top' });
   }
 
   renderFirstUse() {
-    const settings = vscode.workspace.getConfiguration('codexChats');
+    const settings = vscode.workspace.getConfiguration('workspaceChats');
     const userValue = key => {
       const value = settings.inspect(key);
       return value.globalValue ?? value.defaultValue;
     };
+    const { codexInstalled, claudeInstalled } = this.model.providers;
+    const suggestClaude = !codexInstalled &&
+      settings.inspect('enableClaude').globalValue === undefined && settings.inspect('enableCodex').globalValue === undefined;
     this.publish('firstUse', '', { show: !this.model.context.globalState.get('workspaceChats.setupComplete'),
+      codex: !suggestClaude && userValue('enableCodex'), claude: (suggestClaude && claudeInstalled) || userValue('enableClaude'),
       emoji: userValue('autoTitleEmoji'), sections: userValue('syncWorkspaceGroups') });
   }
 
   claudeEnabled() {
-    return vscode.workspace.getConfiguration('codexChats').get('enableClaude', false);
+    return this.model.providers.claude;
+  }
+
+  showClaudeDetails() {
+    if (!this.claudeEnabled()) return;
+    if (this.ready && this.visible) return this.view.webview.postMessage({ type: 'openClaudeDetails' });
+    this.claudeDetailsPending = true;
   }
 
   codexProviderMark() {
@@ -398,6 +649,7 @@ class SidebarView {
     if (!this.claudeEnabled() || !scope.folders.length) {
       this.claudeCache = new Map();
       this.claudeRows.clear();
+      this.groupDrafts.clear();
       this.claudeFlight = undefined;
       return;
     }
@@ -407,9 +659,28 @@ class SidebarView {
     try {
       const { rows, failed } = await loadClaude(scope.folders, cache);
       if (scope !== this.model.scope || cache !== this.claudeCache || !this.claudeEnabled()) return;
+      const finished = [...rows.values()].filter(row => row.display === 'finished' &&
+        ['running', 'waiting'].includes(this.claudeRows.get(row.id)?.display) &&
+        !this.model.preferences.claude?.[row.id]?.archived);
       this.claudeRows = rows;
+      this.claudePanels = readPanels(this.model.context?.storageUri?.fsPath);
       this.claudeScope = scope;
       this.claudeFailed = failed;
+      const native = readGroups(this.model.context?.globalStorageUri?.fsPath, scope.folders[0]);
+      if (this.directMove && this.directMove.folder === scope.folders[0] && native &&
+          JSON.stringify(native) !== JSON.stringify(this.directMove.after)) {
+        this.directMove = undefined;
+        void vscode.window.showWarningMessage('Claude Code changed the saved groups. Check the latest move before continuing.');
+      }
+      if (importGroups(this.model.preferences, rows, native)) await this.model.save();
+      if (scope !== this.model.scope || !this.claudeEnabled()) return;
+      if (this.groupDrafts.size) await this.assignClaudeDrafts();
+      for (const row of finished) {
+        const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
+        if (!vscode.window.state.focused || !tab?.input?.viewType?.endsWith('claudeVSCodePanel') || this.claudeTabs().get(tab) !== row.id) {
+          void this.changeClaude(row.id, { unread: true }).catch(() => {});
+        }
+      }
       void this.checkClaudeUsage();
       this.renderProviders();
       this.renderChats();
@@ -461,33 +732,64 @@ class SidebarView {
     const status = this.usageCheck ? 'Checking limits…' : this.checkedClaude ?
       'Checked ' + new Date(this.checkedClaude).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) :
       'Plan limits unavailable';
-    this.publish('providers', claudeUsage.meters(windows), { claude, total, status,
-      checking: !!this.usageCheck, codexMark: claude && this.codexProviderMark(), claudeMark: claude && this.claudeProviderMark() });
+    this.publish('providers', claudeUsage.meters(windows), { ...this.model.providers, total, status,
+      checking: !!this.usageCheck, codexMark: claude && this.model.providers.codex && this.codexProviderMark(), claudeMark: claude && this.model.providers.codex && this.claudeProviderMark() });
   }
 
   renderStartup() {
     this.renderProviders();
     this.renderRowLayout();
     this.renderFirstUse();
-    this.publish('startup', '', { phase: this.model.startupPhase, message: this.model.startupMessage });
+    this.publish('startup', '', { phase: this.model.startupPhase, message: this.model.startupMessage ||
+      (this.model.providers.codex && !this.model.providers.claude ? 'Loading Codex…' : undefined) });
+    if (this.claudeDetailsPending && this.ready && this.visible) {
+      this.claudeDetailsPending = false;
+      this.showClaudeDetails();
+    }
   }
 
   renderRowLayout() {
-    const width = vscode.workspace.getConfiguration('codexChats').get('chatRowWrapWidth');
+    const width = vscode.workspace.getConfiguration('workspaceChats').get('chatRowWrapWidth');
     this.publish('rowLayout', '', { width: Number.isSafeInteger(width) && width >= 0 ? width : 350 });
   }
 
   renderChats() {
+    if (this.model.hasChatSnapshot) {
+      let count = [...this.model.rows.values()].filter(row => !row.archived).length;
+      if (this.claudeScope === this.model.scope && this.claudeEnabled()) {
+        for (const id of this.claudeRows.keys()) if (!this.model.preferences.claude?.[id]?.archived) count++;
+      }
+      const title = count + (count === 1 ? ' chat' : ' chats');
+      if (this.title !== title) this.title = title;
+    }
     if (!this.ready || !this.visible) return;
     this.renderTitleRefresh();
     const tree = this.model.tree;
-    const providerMark = this.claudeEnabled() ? this.codexProviderMark() : '';
+    const { codex, claude: showClaude } = this.model.providers;
+    const providerMark = showClaude && codex ? this.codexProviderMark() : '';
     const rows = new Map(this.model.rows);
-    if (providerMark && this.claudeScope === this.model.scope) {
-      for (const [id, row] of this.claudeRows) rows.set(id, row);
+    if (showClaude && this.claudeScope === this.model.scope) {
+      const matches = this.claudeTabs();
+      for (const id of this.claudeRows.keys()) {
+        const row = this.claudeRow(id);
+        if (row && (!row.archived || this.model.preferences.archived)) rows.set(id, row);
+      }
+      for (const group of vscode.window.tabGroups.all) {
+        for (const tab of group.tabs) {
+          if (!tab.input?.viewType?.endsWith('claudeVSCodePanel')) continue;
+          const row = rows.get(matches.get(tab));
+          if (row) {
+            row.open = true;
+            row.active = group.isActive && tab.isActive;
+          }
+        }
+      }
     }
+    const groupButtons = providerMark ? providerGroupActions(providerMark, this.claudeProviderMark()) :
+      codex ? groupActions : showClaude ? claudeGroupActions : actionButtons([['rename', 'Rename group', renameIcon]]);
     const children = parent => treeNodes({ rows, preferences: this.model.preferences,
-      chatNotice: this.model.chatNotice }, parent);
+      chatNotice: rows.size || this.model.preferences.archived || this.model.preferences.groups.length ?
+        this.model.chatNotice : this.model.chatNotice || (codex || showClaude ? 'No chats in this workspace yet.' : undefined) }, parent);
     const ranks = new Map(sortChats([...rows.values()], this.model.preferences).map((r, i) => [r.id, i]));
     const render = (node, group = '') => {
       const item = tree.getTreeItem(node, rows);
@@ -502,9 +804,9 @@ class SidebarView {
         let status = '';
         if (waiting) status = 'waiting';
         else if (state === 'running') status = 'working';
-        else if (state === 'finished' || state === 'unseen' || chat.observation?.status === 'completed') status = 'completed';
+        else if (state === 'finished' || state === 'unseen' || chat.completed || chat.observation?.status === 'completed') status = 'completed';
         facets = (state === 'unread' || state === 'unseen' ? ' data-unread' : '') +
-          ' data-status="' + status + '" data-tab="' + (this.model.openIds.has(node.id) ? 'open' : 'closed') +
+          ' data-status="' + status + '" data-tab="' + (chat.open || this.model.openIds.has(node.id) ? 'open' : 'closed') +
           '" data-rank="' + ranks.get(node.id) + '"';
       }
       const id = esc(node.id);
@@ -513,7 +815,7 @@ class SidebarView {
       const writer = chat?.externalWriter;
       const pending = !!this.model.preferences.pendingArchives?.[node.id];
       const archiveHint = pending ? 'Archive queued until Codex releases the chat.' : '';
-      const commands = rowCommands(this.model, node.id).join(' ');
+      const commands = rowCommands(this.model, node.id, chat).join(' ');
       const icon = isGroup ? `<span class="caret"></span><svg class="group-icon" aria-hidden="true" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" d="${node.id === ':archived' ? archivePath : folderPath}"/></svg>` :
         '<img width="16" height="16" alt="" src="' + esc(item.iconPath.toString(true)) + '">';
       const lockText = writer?.name ? 'Locked by another process (' + writer.name + ', PID ' + writer.pid + ').' : writer ? 'Locked by another process.' : '';
@@ -525,16 +827,16 @@ class SidebarView {
         '" data-kind="' + node.kind + '" data-id="' + id + '" data-group="' + esc(group) +
         '"' + facets + ' data-commands="' + commands + '" data-tooltip="' + esc([item.tooltip || item.label, archiveHint].filter(Boolean).join('\n')) +
         '" aria-label="' + esc([item.accessibilityInformation?.label || item.label, lockText, archiveHint].filter(Boolean).join(', ')) + '"' +
-        (isGroup ? ' aria-expanded="true"' : claude ? ' data-claude="true"' : item.contextValue !== 'archivedChat' ? ' data-movable="true"' : '') +
+        (isGroup ? ' aria-expanded="true"' : chat?.archived ? '' : claude ? ' data-claude="true" data-movable="true"' : ' data-movable="true"') +
         '>' + icon + title + '<span class="meta">' +
-        pin + (claude ? this.claudeProviderMark() : chat ? providerMark : '') + esc(item.description) + '</span>' + (item.contextValue === 'customGroup' ? groupActions : chat && !claude && !chat.archived ? (pending ? pendingActions : writer ? lockedActions : rowActions) : '') + '</div>';
+        pin + (claude && providerMark ? this.claudeProviderMark() : chat ? providerMark : '') + esc(item.description) + '</span>' + (item.contextValue === 'customGroup' ? groupButtons : chat && !chat.archived ? (pending ? pendingActions : writer ? lockedActions : rowActions) : '') + '</div>';
       return isGroup ? '<div class="chat-group" role="presentation">' + row + '<div role="group">' +
         children(node).map((child) => render(child, node.id)).join('') + '</div></div>' : row;
     };
-    const active = this.model.editorChatId;
+    const active = [...rows.values()].find(row => row.provider === 'Claude' && row.active && !row.archived)?.id ?? this.model.editorChatId;
     const { sort, archived } = this.model.preferences;
     this.publish('chats', children().map((node) => render(node)).join(''), {
-      title: this.title, activeChatId: this.model.rows.has(active) ? active : null,
+      title: this.title, activeChatId: rows.has(active) ? active : null,
       sortLabel: (sortOptions.find((option) => option.sort === sort) || sortOptions[0]).label,
       showArchived: !!archived,
     });

@@ -13,6 +13,137 @@ const { Activity, reconcileWriter } = require('../src/activity');
 const { usageHtml } = require('../src/usage');
 const { pathKey, workspaceChat, validId, plain, displayState, sessionStatus, sortChats, usageRows } = require('../src/catalog');
 
+test('Workspace Chats settings migrate once at each scope and respect newer choices', async t => {
+  const { migrateSettings } = require('../src/extension');
+  const old = { workspace: vs.workspace, ConfigurationTarget: vs.ConfigurationTarget };
+  t.after(() => Object.assign(vs, old));
+  const globalValue = { 'codexChats.enableCodex': false, 'codexChats.chatRowWrapWidth': 300 };
+  const workspaceValue = { 'codexChats.chatRowWrapWidth': 320, 'workspaceChats.chatRowWrapWidth': 400 };
+  const workspaceFolderValue = { 'codexChats.autoTitleEmoji': false };
+  const scopes = { globalValue, workspaceValue, workspaceFolderValue };
+  vs.ConfigurationTarget = { Global: 'globalValue', Workspace: 'workspaceValue', WorkspaceFolder: 'workspaceFolderValue' };
+  vs.workspace = { workspaceFile: {}, workspaceFolders: [{ uri: 'sample' }],
+    getConfiguration: (_, uri) => ({
+      inspect: key => ({ globalValue: globalValue[key], workspaceValue: workspaceValue[key],
+        workspaceFolderValue: uri && workspaceFolderValue[key] }),
+      update: (key, value, target) => {
+        if (target === 'workspaceFolderValue') assert.equal(uri, 'sample');
+        if (value === undefined) delete scopes[target][key];
+        else scopes[target][key] = value;
+      },
+    }) };
+  await migrateSettings();
+  assert.deepEqual(globalValue, { 'workspaceChats.enableCodex': false, 'workspaceChats.chatRowWrapWidth': 300 });
+  assert.deepEqual(workspaceValue, { 'workspaceChats.chatRowWrapWidth': 400 });
+  assert.deepEqual(workspaceFolderValue, { 'workspaceChats.autoTitleEmoji': false });
+  delete workspaceValue['workspaceChats.chatRowWrapWidth'];
+  await migrateSettings();
+  assert.deepEqual(workspaceValue, {});
+});
+
+test('Direct Claude writes are opt-in, scoped, reversible and reject conflicting edits', t => {
+  const { planMove, writeGroups } = require('../src/claudeMoves');
+  const { readGroups } = require('../src/claudeGroups');
+  assert.equal(require('../package.json').contributes.configuration.properties['workspaceChats.experimentalDirectClaudeGroupMoves'].default, false);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'direct-'));
+  const storage = path.join(dir, 'workspace-chats');
+  const db = new DatabaseSync(path.join(dir, 'state.vscdb'));
+  t.after(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  db.exec('CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value BLOB)');
+  const load = () => db.prepare('SELECT value FROM ItemTable').get().value;
+  const sid = randomUUID(), other = randomUUID();
+  const unrelated = { 'sessionGroups:elsewhere': [{ name: 'Keep' }], untouched: { x: 12 } };
+  db.prepare('INSERT INTO ItemTable VALUES (?,?)').run('Anthropic.claude-code', Buffer.from(JSON.stringify(unrelated)));
+  const a = planMove([], [sid, other], { label: 'Project' }, {});
+  writeGroups(storage, dir, undefined, a);
+  assert.deepEqual(readGroups(storage, dir), a);
+  const membership = { ['claude:' + sid]: a[0].id };
+  assert.throws(() => planMove(a, [sid], { label: 'New' }, {}));
+  const b = planMove(a, [sid], { label: 'New' }, membership);
+  assert.deepEqual(b.map(g => g.sessionIds), [[other], [sid]]);
+  writeGroups(storage, dir, a, b);
+  const saved = load();
+  assert.throws(() => writeGroups(storage, dir, a, []));
+  assert.deepEqual(load(), saved);
+  const free = planMove(b, [sid], undefined, { ['claude:' + sid]: b[1].id });
+  assert.deepEqual(free.map(g => g.sessionIds), [[other], []]);
+  assert.deepEqual(planMove(free, [sid], { label: 'New', nativeClaudeId: b[1].id }, {}), b);
+  writeGroups(storage, dir, b, a);
+  writeGroups(storage, dir, a, undefined);
+  assert.deepEqual(Buffer.from(load()), Buffer.from(JSON.stringify(unrelated)));
+});
+
+test('Claude shortened labels follow saved IDs and reject ambiguous or inferred tabs', t => {
+  const { readPanels, matchPanels } = require('../src/claudeGroups');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'panels-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const title = 'Check sample charts in the monthly report';
+  const tab = { input: { viewType: 'claudeVSCodePanel' }, label: title.slice(0, 24) + '…' };
+  const sessionId = randomUUID(), id = 'claude:' + sessionId;
+  const rows = new Map([[id, { sessionId, title }]]);
+  assert.equal(matchPanels(rows, [tab]).get(tab), id);
+  rows.set('other', { sessionId: randomUUID(), title });
+  assert.equal(matchPanels(rows, [tab]).size, 0);
+  const db = new DatabaseSync(path.join(dir, 'state.vscdb'));
+  db.exec('CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value BLOB)');
+  const binding = { title: tab.label, sessionId };
+  db.prepare('INSERT INTO ItemTable VALUES (?,?)').run('Anthropic.claude-code',
+    Buffer.from(JSON.stringify({ panelTabSessions: [binding] })));
+  db.close();
+  const saved = readPanels(path.join(dir, 'workspace-chats'));
+  assert.equal(matchPanels(rows, [tab], saved).get(tab), id);
+  assert.equal(matchPanels(rows, [tab, { ...tab }], saved).size, 0);
+  assert.equal(matchPanels(rows, [tab], [{ ...binding, inferred: true }]).size, 0);
+  assert.equal(matchPanels(rows, [tab], [{ ...binding, sessionId: randomUUID() }]).size, 0);
+});
+
+test('Claude activity does not require a matching editor title', () => {
+  for (const [display, mark] of [['running', 'working'], ['waiting', 'waiting']]) {
+    const row = { provider: 'Claude', display, observation: { owner: 'present' } };
+    assert.equal(sessionStatus(row, false).mark, mark);
+    assert.equal(sessionStatus(row, true).mark, mark);
+  }
+});
+
+test('Claude profile group import isolates folders, repairs local drift and tracks native changes', t => {
+  const { readGroups, importGroups } = require('../src/claudeGroups');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'group-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const storage = path.join(dir, 'workspace-chats');
+  const db = new DatabaseSync(path.join(dir, 'state.vscdb'));
+  db.exec('CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value BLOB)');
+  const sid = randomUUID(), chat = 'claude:' + sid, other = randomUUID();
+  const group = { id: randomUUID(), name: 'Planning', sessionIds: [sid, other] };
+  const root = fs.realpathSync(dir);
+  const key = process.platform === 'win32' ? root.toLowerCase() : root;
+  db.prepare('INSERT INTO ItemTable VALUES (?,?)').run('Anthropic.claude-code',
+    Buffer.from(JSON.stringify({ ['sessionGroups:' + key]: [group] })));
+  db.close();
+  assert.equal(readGroups(storage, os.tmpdir()), undefined);
+  const data = readGroups(storage, dir);
+  assert.deepEqual(data, [group]);
+  const prefs = { groups: [{ id: 'shared', label: 'Work' }], assignments: { [other]: 'shared' } };
+  const rows = new Map([[chat, {}]]);
+  const sync = groups => importGroups(prefs, rows, groups);
+  assert.ok(sync(data));
+  assert.equal(prefs.assignments[chat], prefs.groups[1].id);
+  assert.equal(prefs.assignments[other], 'shared');
+  assert.equal(prefs.assignments['claude:' + other], undefined);
+  prefs.assignments[chat] = 'shared';
+  assert.ok(sync(data)); // reconcile a local-only move made by an older build
+  assert.equal(prefs.assignments[chat], prefs.groups[1].id);
+  assert.equal(sync(data), false);
+  assert.ok(sync([{ ...group, name: 'QA' }]));
+  assert.equal(prefs.groups[1].label, 'QA');
+  assert.ok(sync([{ ...group, sessionIds: [] }, { ...group, id: randomUUID(), name: 'work' }]));
+  assert.equal(prefs.groups.length, 2);
+  assert.equal(prefs.assignments[chat], 'shared');
+  assert.equal(sync(undefined), false);
+  assert.ok(sync([]));
+  assert.equal(prefs.assignments[chat], undefined);
+  assert.deepEqual(prefs.groups, [{ id: 'shared', label: 'Work' }]);
+});
+
 test('Claude CLI limits use only labeled usage, with a separate reset per window', () => {
   const { parseUsage, meters } = require('../src/claudeUsage');
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -56,7 +187,7 @@ const input = (id = ids[0], cwd = project) => ({ id, cwd, name: 'Session', updat
   status: { type: 'notLoaded' } });
 const root = new Set([pathKey(project)]);
 const row = () => workspaceChat(input(), { revision: '1', firstUnread: null }, root, false);
-const vs = { window: {}, workspace: { getConfiguration: () => ({ get: () => false }) }, env: {} };
+const vs = { Uri: { file: path => ({ fsPath: path }) }, ViewColumn: { Active: -1 }, window: {}, workspace: { getConfiguration: () => ({ get: () => false }) }, env: {} };
 const resolver = Module._load;
 let Sidebar, workspaceScope, treeNodes, openChatIds, markerImages;
 try {
@@ -67,6 +198,44 @@ try {
   ({ treeNodes, openChatIds } = require('../src/views'));
   ({ markerImages } = require('../src/markers'));
 } finally { Module._load = resolver; }
+
+test('provider selection respects settings and installed extensions independently', () => {
+  const { providerSelection } = require('../src/extension');
+  const options = values => ({ get: (key, fallback) => values[key] ?? fallback });
+  const defaults = providerSelection(options({}), true, true);
+  assert.equal(defaults.codex, true);
+  assert.equal(defaults.claude, false);
+  for (const codex of [true, false]) for (const claude of [true, false]) {
+    const settings = options({ enableCodex: codex, enableClaude: claude });
+    for (const installed of [true, false]) {
+      const mode = providerSelection(settings, installed, !installed);
+      assert.equal(mode.codex, codex && installed);
+      assert.equal(mode.claude, claude && !installed);
+      assert.equal(mode.missingCodex, codex && !installed);
+      assert.equal(mode.missingClaude, claude && installed);
+    }
+    const both = providerSelection(settings, true, true);
+    assert.equal(both.codex, codex);
+    assert.equal(both.claude, claude);
+  }
+});
+
+test('Claude-only bypasses Codex usage, history, pending archives, group sync and new drafts', async () => {
+  const model = Object.create(Sidebar.prototype);
+  const calls = [];
+  model.providers = { codex: false, claude: true };
+  model.scope = { folders: [project] };
+  model.startupPhase = 'ready';
+  model.sessions = { renderUsage() {}, refreshClaude: () => calls.push('refresh'), handleAction: m => calls.push(m) };
+  model.refreshUsage = model.load = model.sectionsEnabled = () => assert.fail('Codex path called');
+  await model.refresh(true);
+  await model.refreshHistory();
+  await model.syncGroups();
+  await model.newChat();
+  await model.newChat('group');
+  assert.deepEqual(calls, ['refresh', { type: 'toolbar', command: 'newClaude' }, { type: 'newGroupClaude', id: 'group' }]);
+  assert.throws(() => model.backend(), /Enable Codex/);
+});
 
 test('Claude totals isolate workspaces and count repeated assistant messages once', async t => {
   const { loadClaude } = require('../src/claude');
@@ -85,14 +254,145 @@ test('Claude totals isolate workspaces and count repeated assistant messages onc
   const row = rows.get('claude:' + ids[0]);
   assert.equal(row.tokens, 120);
   assert.equal(row.title, 'Test workspace');
+  const sessions = path.join(home, 'sessions');
+  fs.mkdirSync(sessions);
+  const live = path.join(sessions, process.pid + '.json');
+  for (const [status, expected] of [['busy', 'running'], ['waiting', 'waiting'], ['idle', 'idle']]) {
+    fs.writeFileSync(live, JSON.stringify({ pid: process.pid, sessionId: ids[0], cwd: project, status }));
+    const current = (await loadClaude([project], cache, home)).rows.get(row.id);
+    assert.equal(current.display, expected);
+    if (status === 'waiting') assert.equal(sessionStatus(current, true).mark, 'waiting');
+  }
+  fs.writeFileSync(live, JSON.stringify({ pid: process.pid, sessionId: ids[0], cwd: neighbor, status: 'busy' }));
+  assert.equal((await loadClaude([project], cache, home)).rows.get(row.id).display, 'unknown');
+  fs.unlinkSync(live);
+  assert.equal((await loadClaude([project], cache, home)).rows.get(row.id).display, 'unknown');
   assert.equal((await loadClaude([], cache, home)).rows.size, 0);
   assert.equal(cache.size, 0);
+});
+
+test('Claude row selection resumes the exact session in the native editor only', async t => {
+  const { SidebarView } = require('../src/sidebar');
+  const view = Object.create(SidebarView.prototype);
+  const calls = [], row = { cwd: project, sessionId: ids[0] };
+  const action = { type: 'openClaude', id: 'claude:' + ids[0] };
+  const saved = { commands: vs.commands, extensions: vs.extensions };
+  t.after(() => Object.assign(vs, saved));
+  view.model = { scope: { folders: [project] } };
+  view.claudeScope = view.model.scope;
+  view.model.preferences = {};
+  view.claudeRows = new Map([[action.id, row]]);
+  vs.commands = { executeCommand: (...args) => calls.push(args) };
+  vs.extensions = { getExtension: () => undefined };
+  view.claudeEnabled = () => false;
+  await view.handleAction(action);
+  view.claudeEnabled = () => true;
+  await view.handleAction({ ...action, id: 'unknown' });
+  assert.deepEqual(calls, []);
+  await view.handleAction(action);
+  assert.deepEqual(calls.pop(), ['workbench.extensions.search', '@id:anthropic.claude-code']);
+  vs.extensions.getExtension = () => ({ activate: async () => {} });
+  await view.handleAction(action);
+  assert.deepEqual(calls.pop(), ['claude-vscode.editor.open', row.sessionId, undefined, vs.ViewColumn.Active]);
+  vs.extensions.getExtension = () => ({ activate: async () => { view.model.scope.folders = [neighbor]; } });
+  await view.handleAction(action);
+  assert.deepEqual(calls, []);
+  view.model.scope.folders = [project];
+  vs.extensions.getExtension = () => ({ activate: async () => {} });
+  vs.commands.executeCommand = async () => { throw Error('unsupported'); };
+  await assert.rejects(view.handleAction(action), /Session History/);
+});
+
+test('Claude organization survives refresh and never enters the Codex section queue', async t => {
+  const { Sidebar } = require('../src/extension');
+  const { SidebarView } = require('../src/sidebar');
+  const model = Object.create(Sidebar.prototype);
+  const view = model.sessions = Object.create(SidebarView.prototype);
+  const id = 'claude:' + ids[0];
+  view.model = model;
+  view.claudeScope = model.scope = { folders: [project] };
+  view.claudeEnabled = () => true;
+  const row = { id, provider: 'Claude', sessionId: ids[0], cwd: project, title: 'Fix tests' };
+  view.claudeRows = new Map([[id, row]]);
+  const original = vs.workspace;
+  t.after(() => { vs.workspace = original; });
+  vs.workspace = { getConfiguration: () => ({ get: key => key === 'autoTitleEmoji' ? true : '🧪 Otherwise' }) };
+  const originalWindow = vs.window;
+  t.after(() => { vs.window = originalWindow; });
+  const moves = [];
+  view.moveClaudeChats = async (...args) => moves.push(args);
+  model.preferences = { pins: [], groups: [{ id: 'work', label: 'Work' }], sectionMoves: {}, assignments: {} };
+  model.rows = new Map([[ids[0], { archived: false }]]);
+  let sync = 0;
+  model.syncGroups = async () => { sync++; };
+  model.save = async () => { model.preferences = structuredClone(model.preferences); };
+  const action = command => view.handleAction({ type: 'rowCommand', command, id });
+  assert.equal(view.claudeRow(id).title, '🧪 Fix tests');
+  await view.handleAction({ type: 'move', ids: [id, ids[0]], group: 'work' });
+  assert.deepEqual(moves, [[[id], 'work']]);
+  assert.equal(model.preferences.assignments[id], undefined);
+  const { importGroups } = require('../src/claudeGroups');
+  const native = { id: randomUUID(), name: 'Work', sessionIds: [row.sessionId] };
+  importGroups(model.preferences, view.claudeRows, [native]);
+  assert.deepEqual(model.preferences.assignments, { [id]: 'work', [ids[0]]: 'work' });
+  assert.deepEqual(Object.keys(model.preferences.sectionMoves), [ids[0]]);
+  await action('pin');
+  assert.deepEqual(model.preferences.pins, [id]);
+  await action('markUnread');
+  assert.equal(view.claudeRow(id).display, 'unread');
+  await action('markRead');
+  assert.equal(view.claudeRow(id).display, undefined);
+  await view.handleAction({ type: 'saveRename', id, name: 'Manual title' });
+  await view.handleAction({ type: 'archive', id });
+  view.claudeRows.set(id, { ...row, title: 'Updated elsewhere' });
+  assert.equal(view.claudeRow(id).archived, true);
+  await model.assignChats([id], ':ungrouped');
+  assert.equal(model.preferences.assignments[id], 'work');
+  await action('restore');
+  assert.equal(view.claudeRow(id).archived, false);
+  assert.equal(view.claudeRow(id).title, 'Manual title');
+  await action('unpin');
+  await model.assignChats([id], ':ungrouped');
+  assert.equal(sync, 1);
+  assert.equal(model.preferences.assignments[id], 'work');
+  importGroups(model.preferences, view.claudeRows, []);
+  assert.equal(model.preferences.assignments[id], undefined);
+  assert.deepEqual(model.preferences.pins, []);
+  model.scope = { folders: [neighbor] };
+  assert.equal(view.claudeRow(id), undefined);
+  assert.equal(row.title, 'Fix tests');
+});
+
+test('Claude group drafts require a new session and an unambiguous matching editor', async t => {
+  const { SidebarView } = require('../src/sidebar');
+  const view = Object.create(SidebarView.prototype);
+  const tab = { label: 'Project work', input: { viewType: 'claudeVSCodePanel' } };
+  const previous = vs.window.tabGroups;
+  t.after(() => { vs.window.tabGroups = previous; });
+  vs.window.tabGroups = { all: [{ tabs: [tab] }] };
+  const scope = { folders: [project] };
+  const calls = [];
+  view.model = { scope, preferences: { groups: [{ id: 'work' }], assignments: {} },
+    assignChats: async (...args) => calls.push(args) };
+  const id = 'claude:' + ids[0];
+  view.groupDrafts = new Map([[tab, { scope, group: 'work', known: new Set(), start: 100 }]]);
+  view.claudeRows = new Map([[id, { id, title: tab.label, created: 80 }]]);
+  await view.assignClaudeDrafts();
+  view.claudeRows.set(id, { id, title: tab.label, created: 120 });
+  view.claudeRows.set('duplicate', { title: tab.label });
+  await view.assignClaudeDrafts();
+  assert.deepEqual(calls, []);
+  view.claudeRows.delete('duplicate');
+  await view.assignClaudeDrafts();
+  assert.deepEqual(calls, [[[id], 'work']]);
+  assert.equal(view.groupDrafts.size, 0);
 });
 
 test('Claude create uses the official extension only when the user enables it', async () => {
   const { SidebarView } = require('../src/sidebar');
   const view = Object.create(SidebarView.prototype);
   const calls = [];
+  view.model = { scope: {} };
   const previousCommands = vs.commands, previousExtensions = vs.extensions;
   vs.commands = { executeCommand: (...args) => calls.push(args) };
   try {
@@ -105,7 +405,7 @@ test('Claude create uses the official extension only when the user enables it', 
     assert.deepEqual(calls.pop(), ['workbench.extensions.search', '@id:anthropic.claude-code']);
     vs.extensions.getExtension = id => ({ activate: async () => calls.push([id]) });
     await view.handleAction({ type: 'toolbar', command: 'newClaude' });
-    assert.deepEqual(calls, [['anthropic.claude-code'], ['claude-vscode.editor.open']]);
+    assert.deepEqual(calls, [['anthropic.claude-code'], ['claude-vscode.editor.open', undefined, undefined, vs.ViewColumn.Active]]);
   } finally { vs.commands = previousCommands; vs.extensions = previousExtensions; }
 });
 
