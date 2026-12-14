@@ -4,7 +4,7 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
-- Claude group moves appear in Claude Code immediately. Workspace Chats makes each move in Claude’s own group picker and shows **Moving to …** in the row and a progress notification until Claude confirms. Replaces the experimental direct setting, which needed a VS Code restart. Local build 0.20.113, issue #100.
+- Claude group moves appear in Claude Code immediately. Workspace Chats makes each move in Claude’s own group picker and shows **Moving to …** in the row and a progress notification until Claude confirms. Replaces the experimental direct setting, which needed a VS Code restart. Local build 0.20.113, issue #100, PR #112.
 
 - Rename and Archive clear when the pointer leaves a chat after pinning or unpinning it. Issue #108, PR #109.
 
