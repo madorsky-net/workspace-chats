@@ -34,29 +34,23 @@ runtime = ["package.json", "README.md", "CHANGELOG.md", "LICENSE.txt", "media/ch
            "src/sidebar.js", "src/titleEmoji.js", "src/modelCatalog.js", "media/sidebar.css", "media/sidebar.js"]
 runtime.extend([icon, "src/claude.js", "src/claudeGroups.js", "src/claudeMoves.js", "src/claudeUsage.js", "src/sections.js", "src/topicTitle.js", "src/startupRecovery.js"])
 readme = (root / "README.md").read_text(encoding="utf-8")
-image_assets = []
-# The Extensions Details webview cannot resolve relative links inside a VSIX.
-# Local review builds point to the public checkout, not an unpublished gallery version.
-if not args.channel:
-    try:
-        revision = subprocess.check_output(
-            ["git", "rev-parse", "--verify", "HEAD"], cwd=root, text=True, stderr=subprocess.DEVNULL
-        ).strip()
-    except (OSError, subprocess.CalledProcessError):
-        revision = "main"
-    local_assets = f"https://raw.githubusercontent.com/madorsky-net/workspace-chats/{revision}"
+# Pin screenshots to the source revision. Declaring each PNG as a separate
+# Marketplace asset exceeds the gallery limit, even before required metadata.
+try:
+    revision = subprocess.check_output(
+        ["git", "rev-parse", "--verify", "HEAD"], cwd=root, text=True, stderr=subprocess.DEVNULL
+    ).strip()
+except (OSError, subprocess.CalledProcessError):
+    if args.channel:
+        raise ValueError("Marketplace builds require a Git revision for README images")
+    revision = "main"
+image_base = f"https://raw.githubusercontent.com/madorsky-net/workspace-chats/{revision}"
 
 gallery = f"https://{publisher}.gallery.vsassets.io/_apis/public/gallery/publisher/{publisher}/extension/{identity}/{version}/assetbyname"
 for image in dict.fromkeys(re.findall(r"!\[[^\]]*\]\(([^)]+)\)", readme)):
     if not re.fullmatch(r"docs/screenshots/v\d+\.\d+\.\d+/[\w-]+\.png", image):
         raise ValueError(f"README screenshot must be a local versioned PNG: {image}")
-    runtime.append(image)
-    if args.channel:
-        asset_type = "WorkspaceChats.Screenshots." + Path(image).stem
-        image_assets.append(f'<Asset Type="{asset_type}" Path="extension/{image}" Addressable="true" />')
-        url = f"{gallery}/{asset_type}"
-    else:
-        url = f"{local_assets}/{image}"
+    url = f"{image_base}/{image}"
     width = int.from_bytes((root / image).read_bytes()[16:20], "big")
     if width > 800:
         # Settings captures contain small text. Link the reduced display to the full PNG.
@@ -96,7 +90,6 @@ manifest = f"""<?xml version="1.0" encoding="utf-8"?>
   <Installation><InstallationTarget Id="Microsoft.VisualStudio.Code" /></Installation>
   <Dependencies />
   <Assets>
-    {chr(10).join(image_assets)}
     <Asset Type="Microsoft.VisualStudio.Code.Manifest" Path="extension/package.json" Addressable="true" />
     <Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="extension/{icon}" Addressable="true" />
     <Asset Type="Microsoft.VisualStudio.Services.Content.Details" Path="extension/README.md" Addressable="true" />
@@ -127,6 +120,8 @@ if args.channel or args.version:
 entries["extension/README.md"] = readme.encode()
 if re.search(r'!\[[^\]]*\]\((?!https://)|<img src="(?!https://)', readme):
     raise ValueError("Packaged README images must have absolute HTTPS URLs")
+if len(entries) > 50 or len(ElementTree.fromstring(manifest).findall(".//{*}Asset")) > 50:
+    raise ValueError("Marketplace limit exceeded (50 files or assets)")
 with ZipFile(output, "w") as archive:
     for name, data in entries.items():
         entry = ZipInfo(name, (2020, 1, 1, 0, 0, 0))
