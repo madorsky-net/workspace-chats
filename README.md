@@ -21,7 +21,7 @@ Search both providers by title, or use the filter to see which chats need a repl
 | ![More menu open below the three dots next to the search field](docs/screenshots/v0.20.19/toolbar.png) | ![Context menu open beside Add keyboard shortcuts in the Release group](docs/screenshots/v0.20.19/actions.png) |
 | **Figure: Use the toolbar to change sorting or show archived chats.** | **Figure: Right-click a chat to pin it within its group or reopen its editor.** |
 
-Create a group with the folder button. Click **+** on the group to start a conversation there, or drag an existing chat onto it. For Claude, confirm the destination in Claude Code’s group picker.
+Create a group with the folder button. Click **+** on the group to start a conversation there, or drag an existing chat onto it. For Claude, Workspace Chats briefly focuses the chat and makes the move in Claude Code’s own group picker. The row shows **Moving to …** with a spinner, and a notification shows progress until Claude confirms. Keep the window focused during the move. To remove a Claude chat from its group, use Claude Code.
 
 ![Compare build times dragged from Ungrouped over Infrastructure](docs/screenshots/v0.20.19/move.png)
 
@@ -62,8 +62,6 @@ With both providers enabled, open **… → Model configuration (Codex)**. With 
 ## Customize your workspace
 
 Open **… → Settings**. Choose **User** for all projects or **Workspace** for just this one. You can switch providers, add topic emojis, move usage below the list or adjust when chat rows wrap.
-
-The **Experimental direct Claude group moves** setting writes to Claude Code’s saved profile. Leave it off to use the native picker. If you enable it, restart VS Code before editing groups in Claude Code to avoid overwriting a move.
 
 ![All 11 Workspace Chats settings in VS Code, including providers, titles, groups and usage position](docs/screenshots/v0.20.19/all-settings.png)
 

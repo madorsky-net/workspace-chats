@@ -41,36 +41,95 @@ test('Workspace Chats settings migrate once at each scope and respect newer choi
   assert.deepEqual(workspaceValue, {});
 });
 
-test('Direct Claude writes are opt-in, scoped, reversible and reject conflicting edits', t => {
-  const { planMove, writeGroups } = require('../src/claudeMoves');
+test('Claude groups are read without writing the profile', t => {
   const { readGroups } = require('../src/claudeGroups');
-  assert.equal(require('../package.json').contributes.configuration.properties['workspaceChats.experimentalDirectClaudeGroupMoves'].default, false);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'direct-'));
-  const storage = path.join(dir, 'workspace-chats');
+  assert.equal(require('../package.json').contributes.configuration.properties['workspaceChats.experimentalDirectClaudeGroupMoves'], undefined);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'groups-'));
   const db = new DatabaseSync(path.join(dir, 'state.vscdb'));
   t.after(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   db.exec('CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value BLOB)');
-  const load = () => db.prepare('SELECT value FROM ItemTable').get().value;
-  const sid = randomUUID(), other = randomUUID();
-  const unrelated = { 'sessionGroups:elsewhere': [{ name: 'Keep' }], untouched: { x: 12 } };
-  db.prepare('INSERT INTO ItemTable VALUES (?,?)').run('Anthropic.claude-code', Buffer.from(JSON.stringify(unrelated)));
-  const a = planMove([], [sid, other], { label: 'Project' }, {});
-  writeGroups(storage, dir, undefined, a);
-  assert.deepEqual(readGroups(storage, dir), a);
-  const membership = { ['claude:' + sid]: a[0].id };
-  assert.throws(() => planMove(a, [sid], { label: 'New' }, {}));
-  const b = planMove(a, [sid], { label: 'New' }, membership);
-  assert.deepEqual(b.map(g => g.sessionIds), [[other], [sid]]);
-  writeGroups(storage, dir, a, b);
-  const saved = load();
-  assert.throws(() => writeGroups(storage, dir, a, []));
-  assert.deepEqual(load(), saved);
-  const free = planMove(b, [sid], undefined, { ['claude:' + sid]: b[1].id });
-  assert.deepEqual(free.map(g => g.sessionIds), [[other], []]);
-  assert.deepEqual(planMove(free, [sid], { label: 'New', nativeClaudeId: b[1].id }, {}), b);
-  writeGroups(storage, dir, b, a);
-  writeGroups(storage, dir, a, undefined);
-  assert.deepEqual(Buffer.from(load()), Buffer.from(JSON.stringify(unrelated)));
+  const sid = randomUUID();
+  const groups = [{ id: randomUUID(), name: 'Project', collapsed: false, sessionIds: [sid] }];
+  const value = Buffer.from(JSON.stringify({ ['sessionGroups:' + fs.realpathSync(dir).replace(/^[A-Z]:/, d => d.toLowerCase())]: groups, other: 1 }));
+  db.prepare('INSERT INTO ItemTable VALUES (?,?)').run('Anthropic.claude-code', value);
+  assert.deepEqual(readGroups(path.join(dir, 'workspace-chats'), dir), groups);
+  assert.deepEqual(Buffer.from(db.prepare('SELECT value FROM ItemTable').get().value), value);
+});
+
+test('Claude picker plans choose the linked group, an unambiguous name or a new group', () => {
+  const { pickerPlan, landedGroup, landedOnTarget } = require('../src/claudePicker');
+  const sid = randomUUID();
+  const native = [{ id: 'a', name: 'Alpha', sessionIds: [sid] }, { id: 'b', name: 'Beta', sessionIds: [] }];
+  assert.deepEqual(pickerPlan(native, { label: 'Renamed', nativeClaudeId: 'b' }), { position: 1, id: 'b', name: 'Beta' });
+  assert.deepEqual(pickerPlan(native, { label: 'beta' }), { position: 1, id: 'b', name: 'Beta' });
+  assert.deepEqual(pickerPlan(native, { label: 'Gamma' }), { position: 2, create: 'Gamma', name: 'Gamma' });
+  assert.deepEqual(pickerPlan(undefined, { label: 'Gamma' }), { position: 0, create: 'Gamma', name: 'Gamma' });
+  assert.equal(pickerPlan([...native, { id: 'c', name: 'BETA', sessionIds: [] }], { label: 'Beta' }), undefined);
+  assert.equal(landedGroup(native, sid).id, 'a');
+  assert.equal(landedOnTarget(native[0], { id: 'b', name: 'Beta' }), false);
+  assert.equal(landedOnTarget({ id: 'new', name: 'gamma' }, { create: 'Gamma', name: 'Gamma' }), true);
+});
+
+test('Claude picker driving closes other quick inputs, preserves the clipboard and stops when no picker opens', async () => {
+  const { driveGroupPicker, PICKER } = require('../src/claudePicker');
+  const wait = () => new Promise(resolve => setImmediate(resolve));
+  const harness = (settleEarly) => {
+    const calls = [];
+    let clip = 'user text', finish;
+    const execute = command => {
+      calls.push(command);
+      if (command !== PICKER) return Promise.resolve();
+      return settleEarly ? Promise.resolve() : new Promise(resolve => { finish = resolve; });
+    };
+    const clipboard = { readText: async () => clip, writeText: async text => { calls.push('clipboard:' + text); clip = text; } };
+    return { calls, execute, clipboard, finish: () => finish?.(), clip: () => clip };
+  };
+  const existing = harness(false);
+  const pending = driveGroupPicker({ ...existing, wait, plan: { position: 2, id: 'b', name: 'Beta' } });
+  await wait(); await wait(); await wait(); await wait();
+  existing.finish();
+  const result = await pending;
+  assert.equal(result.opened, true);
+  assert.deepEqual(existing.calls, ['workbench.action.closeQuickOpen', PICKER, 'workbench.action.quickOpenSelectNext',
+    'workbench.action.quickOpenSelectNext', 'workbench.action.acceptSelectedQuickOpenItem']);
+  const created = harness(false);
+  const making = driveGroupPicker({ ...created, wait, plan: { position: 1, create: 'Gamma', name: 'Gamma' } });
+  for (let i = 0; i < 10; i++) await wait();
+  created.finish();
+  await making;
+  assert.deepEqual(created.calls.slice(2), ['workbench.action.quickOpenSelectNext', 'workbench.action.acceptSelectedQuickOpenItem',
+    'clipboard:Gamma', 'editor.action.clipboardPasteAction', 'clipboard:user text', 'workbench.action.acceptSelectedQuickOpenItem']);
+  assert.equal(created.calls.includes('editor.action.selectAll'), false);
+  assert.equal(created.clip(), 'user text');
+  const refused = harness(true);
+  assert.equal((await driveGroupPicker({ ...refused, wait, plan: { position: 1, id: 'b', name: 'Beta' } })).opened, false);
+  assert.deepEqual(refused.calls, ['workbench.action.closeQuickOpen', PICKER]);
+});
+
+test('Claude moves show progress in the row, run in order and confirm the intended group', async t => {
+  const { SidebarView } = require('../src/sidebar');
+  const view = Object.create(SidebarView.prototype);
+  const target = { id: 'work', label: 'Work' };
+  view.model = { preferences: { groups: [target] }, scope: {} };
+  const rows = new Map(['claude:1', 'claude:2'].map(id => [id, { id, title: id, archived: false }]));
+  view.claudeRow = id => rows.get(id);
+  const seen = [];
+  view.renderChats = () => seen.push(JSON.stringify([...(view.pendingClaudeMoves ?? new Map())]));
+  const order = [];
+  view.runClaudeMoves = async ids => { order.push(ids); await new Promise(r => setImmediate(r)); };
+  const info = [];
+  const originalWindow = vs.window;
+  t.after(() => { vs.window = originalWindow; });
+  vs.window = { ...originalWindow, showInformationMessage: message => info.push(message) };
+  const first = view.moveClaudeChats(['claude:1'], 'work');
+  const second = view.moveClaudeChats(['claude:2', 'claude:1'], 'work');
+  assert.deepEqual([...view.pendingClaudeMoves.keys()], ['claude:1', 'claude:2']);
+  assert.equal(view.pendingClaudeMoves.get('claude:1').label, 'Work');
+  await Promise.all([first, second]);
+  assert.deepEqual(order, [['claude:1'], ['claude:2']]);
+  assert.equal(view.pendingClaudeMoves.size, 0);
+  await view.moveClaudeChats(['claude:1'], ':ungrouped');
+  assert.match(info[0], /Remove the chat from its group in Claude Code/);
 });
 
 test('Claude shortened labels follow saved IDs and reject ambiguous or inferred tabs', t => {
