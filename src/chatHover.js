@@ -23,8 +23,8 @@ function chatHover(row, currency) {
   let html = '<div class="chat-total"><strong>' + compactTokens.format(usage.tokens) +
     ' tokens</strong><strong>' + esc(cost) + '</strong></div>';
   html += '<div class="token-grid' + (rate ? ' priced' : '') + '">' +
-    '<span>Model / effort</span><span class="share-heading"><span>Token share</span></span>' +
-    (rate ? '<span class="token-price">Cost</span>' : '');
+    '<span class="token-heading">Model / effort</span><span class="token-heading share-heading">Token share</span>' +
+    (rate ? '<span class="token-heading token-price">Cost</span>' : '');
 
   function line(label, item, details, share) {
     const percent = (item.input + item.output) * 100 / usage.tokens;
