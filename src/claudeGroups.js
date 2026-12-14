@@ -1,0 +1,128 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const { validId, plain } = require('./catalog');
+
+// Claude Code keeps the list in its profile memento, scoped to the first folder.
+// Reads never modify the profile. Experimental moves are explicit and guarded.
+function readGroups(storage, folder) {
+  if (!storage || !folder) return;
+  let db;
+  try {
+    const { DatabaseSync } = require('node:sqlite');
+    const root = fs.realpathSync(folder).replace(/[\\/]+$/, '');
+    db = new DatabaseSync(path.join(storage, '..', 'state.vscdb'), { readOnly: true, allowExtension: false });
+    const match = process.platform === 'win32' ? ' COLLATE NOCASE' : '';
+    const entry = db.prepare("SELECT j.value AS groups FROM ItemTable AS t, json_each(CAST(t.value AS TEXT)) AS j " +
+      "WHERE t.key IN ('Anthropic.claude-code','anthropic.claude-code') AND j.key = ?" + match + " AND j.type = 'array'").get('sessionGroups:' + root);
+    if (!entry) return;
+    const groups = JSON.parse(entry.groups);
+    if (groups.every(g => validId(g?.id) && typeof g.name === 'string' && plain(g.name, 60) &&
+      Array.isArray(g.sessionIds) && g.sessionIds.every(s => typeof s === 'string'))) return groups;
+  } catch {
+    // A busy profile or a changed schema must never be treated as an empty list.
+  } finally { db?.close(); }
+}
+
+function importGroups(prefs, rows, groups) {
+  if (!groups) return false;
+  const before = prefs.claudeMembership || {};
+  const next = { ...before };
+  const members = new Map();
+  let changed = false;
+  const ids = new Set(groups.map(g => g.id));
+  for (const group of prefs.groups.slice()) {
+    if (!group.nativeClaudeId || ids.has(group.nativeClaudeId)) continue;
+    const shared = Object.entries(prefs.assignments).some(([id, target]) => target === group.id && before[id] !== group.nativeClaudeId);
+    if (group.fromClaude && !group.sectionId && !shared) {
+      prefs.groups.splice(prefs.groups.indexOf(group), 1);
+    } else {
+      delete group.nativeClaudeId;
+      delete group.fromClaude;
+    }
+    changed = true;
+  }
+  for (const native of groups) {
+    const name = plain(native.name, 60);
+    const sameName = g => g.label.toLowerCase() === name.toLowerCase();
+    let group = prefs.groups.find(g => g.nativeClaudeId === native.id);
+    if (!group) {
+      group = prefs.groups.find(g => !g.nativeClaudeId && sameName(g));
+      if (!group) {
+        let label = name;
+        for (let n = 2; prefs.groups.some(g => g.label.toLowerCase() === label.toLowerCase()); n++) {
+          label = name.slice(0, 50) + ' (' + n + ')';
+        }
+        group = { id: randomUUID(), label, fromClaude: true };
+        prefs.groups.push(group);
+      }
+      group.nativeClaudeId = native.id;
+      changed = true;
+    } else if (group.fromClaude && group.label !== name && !prefs.groups.some(g => g !== group && sameName(g))) {
+      group.label = name;
+      changed = true;
+    }
+    for (const session of native.sessionIds) if (validId(session)) members.set('claude:' + session, group);
+  }
+  // Native membership also repairs local-only moves from earlier builds.
+  // Leave an unlinked local group alone if Claude has never assigned the chat.
+  for (const id of rows.keys()) {
+    const target = members.get(id);
+    if (target?.nativeClaudeId === before[id] && (!target || prefs.assignments[id] === target.id)) continue;
+    if (target) {
+      next[id] = target.nativeClaudeId;
+      prefs.assignments[id] = target.id;
+    } else {
+      delete next[id];
+      delete prefs.assignments[id];
+    }
+    changed = true;
+  }
+  if (changed) prefs.claudeMembership = next;
+  return changed;
+}
+
+// Claude's panel labels may be truncated or padded to distinguish two tabs.
+// Its workspace memento records the exact rendered title with the session ID.
+function readPanels(storage) {
+  if (!storage) return [];
+  let db;
+  try {
+    const { DatabaseSync } = require('node:sqlite');
+    db = new DatabaseSync(path.join(storage, '..', 'state.vscdb'), { readOnly: true, allowExtension: false });
+    const entry = db.prepare("SELECT json_extract(CAST(value AS TEXT), '$.panelTabSessions') AS tabs " +
+      "FROM ItemTable WHERE key IN ('Anthropic.claude-code','anthropic.claude-code')").get();
+    const panels = JSON.parse(entry?.tabs ?? '[]');
+    if (Array.isArray(panels)) return panels.filter(p => validId(p?.sessionId) && typeof p.title === 'string');
+  } catch { /* No saved bindings during startup or in another profile format. */ }
+  finally { db?.close(); }
+  return [];
+}
+
+function matchPanels(rows, tabs, panels = []) {
+  const matches = new Map();
+  const native = tabs.filter(t => t.input?.viewType?.endsWith('claudeVSCodePanel'));
+  for (const tab of native) {
+    const label = tab.label;
+    if (!label || label === 'Claude Code' || native.some(t => t !== tab && t.label === label)) continue;
+    const saved = panels.filter(p => p.title === label);
+    if (saved.length) {
+      if (saved.length !== 1 || saved[0].inferred) continue;
+      const id = 'claude:' + saved[0].sessionId;
+      if (rows.has(id)) matches.set(tab, id);
+      continue;
+    }
+    // Before a profile write, accept only an unambiguous full or native short title.
+    const candidates = [...rows].filter(([, row]) => row.title === label ||
+      (label.length === 25 && label.endsWith('…') && row.title.length > 25 && row.title.startsWith(label.slice(0, 24))));
+    if (candidates.length === 1) {
+      const [id, row] = candidates[0];
+      if (!panels.some(p => p.sessionId === row.sessionId)) matches.set(tab, id);
+    }
+  }
+  return matches;
+}
+
+module.exports = { readGroups, importGroups, readPanels, matchPanels };

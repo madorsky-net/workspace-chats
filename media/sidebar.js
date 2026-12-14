@@ -50,9 +50,31 @@ const moreTools = document.getElementById('more-tools');
 const setup = document.getElementById('first-use');
 const setupEmoji = document.getElementById('setup-emoji');
 const setupSections = document.getElementById('setup-sections');
+const setupCodex = document.getElementById('setup-codex');
+const setupClaude = document.getElementById('setup-claude');
+const help = document.getElementById('provider-help');
+let availability;
+function updateProviders() {
+  if (!availability) return;
+  const noProvider = !availability.codex && !availability.claude;
+  const missingCodex = setup.hidden ? availability.missingCodex : setupCodex.checked && !availability.codexInstalled;
+  const missingClaude = setup.hidden ? availability.missingClaude : setupClaude.checked && !availability.claudeInstalled;
+  setupSections.closest('label').hidden = !setupCodex.checked;
+  setup.querySelector('button').disabled = !setupCodex.checked && !setupClaude.checked;
+  help.hidden = !(missingCodex || missingClaude || (setup.hidden && noProvider));
+  document.getElementById('provider-hint').textContent = missingCodex || missingClaude
+    ? 'Install or enable the selected extension to use its chats.' : 'Enable a chat provider in Settings.';
+  help.querySelector('[data-provider=codex]').hidden = !missingCodex;
+  help.querySelector('[data-provider=claude]').hidden = !missingClaude;
+}
+help.onclick = event => {
+  const provider = event.target.dataset.provider;
+  if (provider) api.postMessage(provider === 'settings' ? { type: 'toolbar', command: 'settings' } : { type: 'findProvider', provider });
+};
+setup.onchange = updateProviders;
 setup.onsubmit = event => {
   event.preventDefault();
-  api.postMessage({ type: 'saveFirstUse', emoji: setupEmoji.checked, sections: setupSections.checked });
+  api.postMessage({ type: 'saveFirstUse', codex: setupCodex.checked, claude: setupClaude.checked, emoji: setupEmoji.checked, sections: setupSections.checked });
 };
 const sectionDialog = document.getElementById('section-dialog');
 const sectionName = document.getElementById('section-workspace');
@@ -249,6 +271,7 @@ function toggle(row) {
 }
 function activate(row) {
   if (row.dataset.kind === 'group') toggle(row);
+  else if (row.dataset.claude) api.postMessage({ type: 'openClaude', id: row.dataset.id });
   else if (row.dataset.movable) api.postMessage({ type: 'open', id: row.dataset.id });
 }
 function finishRename(restoreFocus) {
@@ -480,6 +503,12 @@ tree.addEventListener('pointerdown', (event) => {
   if (!row || query.value.trim() || event.button !== 0 || event.pointerType === 'touch') return;
   gesture = { pointer: event.pointerId, startX: event.clientX, startY: event.clientY, id: row.dataset.id };
 });
+// Provide a visible editor target inside the webview, where VS Code delivers pointerup.
+function editorDrop(point) {
+  const target = document.getElementById('browse').getBoundingClientRect();
+  return gesture?.ids?.length === 1 && point.clientX >= 0 && point.clientX < innerWidth &&
+    point.clientY >= target.top && point.clientY < target.bottom;
+}
 function destination(event) {
   const element = document.elementFromPoint(event.clientX, event.clientY);
   if (!element || !tree.contains(element)) return;
@@ -491,18 +520,20 @@ function destination(event) {
 }
 function showDestination(point) {
   const target = destination(point);
+  document.body.classList.toggle('drop-editor', !!editorDrop(point));
   const last = tree.querySelector('.drop');
   if (last !== target?.section) {
     last?.classList.remove('drop');
     target?.section.classList.add('drop');
   }
-  preview.lastElementChild.textContent = target ? 'Move to ' + target.label : '';
+  preview.lastElementChild.textContent = target ? 'Move to ' + target.label : editorDrop(point) ? 'Open in active editor group' : '';
   const x = Math.max(4, Math.min(point.clientX + 12, innerWidth - preview.offsetWidth - 4));
   const y = point.clientY + preview.offsetHeight + 12 <= innerHeight ? point.clientY + 12 : Math.max(4, point.clientY - preview.offsetHeight - 8);
   preview.style.transform = 'translate(' + x + 'px,' + y + 'px)';
 }
 window.addEventListener('pointermove', (event) => {
   if (!gesture || gesture.pointer !== event.pointerId) return;
+  if (!(event.buttons & 1)) { cancelMove(); return; }
   if (!gesture.ids) {
     if (Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY) < 5) return;
     const moving = rows().filter((r) => r.dataset.movable && (selected.has(gesture.id) ? selected.has(r.dataset.id) : r.dataset.id === gesture.id));
@@ -514,6 +545,7 @@ window.addEventListener('pointermove', (event) => {
     preview.firstElementChild.textContent = source.querySelector('.label').textContent + (moving.length > 1 ? ' (+' + (moving.length - 1) + ')' : '');
     preview.hidden = false;
     tree.classList.add('dragging');
+    if (moving.length === 1) document.body.classList.add('editor-target');
     tree.setPointerCapture(event.pointerId);
   }
   event.preventDefault();
@@ -526,16 +558,21 @@ window.addEventListener('pointermove', (event) => {
 function endMove(event) {
   if (!gesture || gesture.pointer !== event.pointerId) return;
   const ids = gesture.ids;
+  const open = event.type === 'pointerup' && editorDrop(event);
   const target = ids && event.type === 'pointerup' ? destination(event) : undefined;
   gesture = undefined;
   preview.hidden = true;
+  document.body.classList.remove('drop-editor', 'editor-target');
   tree.classList.remove('dragging');
   tree.querySelectorAll('.moving').forEach((row) => row.classList.remove('moving'));
   tree.querySelector('.drop')?.classList.remove('drop');
   if (!ids) return;
   suppressClick = true;
   if (tree.hasPointerCapture(event.pointerId)) tree.releasePointerCapture(event.pointerId);
-  if (target) api.postMessage({ type: 'move', ids, group: target.group });
+  if (open) {
+    const source = rows().find(row => row.dataset.movable && row.dataset.id === ids[0]);
+    if (source) activate(source);
+  } else if (target) api.postMessage({ type: 'move', ids, group: target.group });
 }
 function cancelMove() { if (gesture) endMove({ pointerId: gesture.pointer, type: 'cancel' }); }
 window.addEventListener('blur', cancelMove);
@@ -543,6 +580,10 @@ window.addEventListener('keydown', (event) => { if (event.key === 'Escape' && ge
 window.addEventListener('pointerup', endMove);
 window.addEventListener('pointercancel', endMove);
 tree.addEventListener('lostpointercapture', endMove);
+const claudeDialog = document.getElementById('claude-dialog');
+document.getElementById('claude-details').onclick = () => claudeDialog.showModal();
+document.getElementById('close-claude').onclick = () => claudeDialog.close();
+document.getElementById('refresh-claude').onclick = () => api.postMessage({ type: 'refreshClaudeUsage' });
 const dialog = document.getElementById('usage-dialog');
 const modelDialog = document.getElementById('model-dialog');
 const modelChoice = document.getElementById('model-choice');
@@ -622,6 +663,40 @@ function applyRowLayout() {
 }
 
 window.addEventListener('message', ({ data }) => {
+  if (data.type === 'openClaudeDetails' && !claudeDialog.open) claudeDialog.showModal();
+  if (data.type === 'providers') {
+    availability = data;
+    updateProviders();
+    usage.hidden = !data.codex;
+    if (!data.codex) {
+      modelDialog.close();
+      sectionDialog.close();
+      dialog.close();
+    }
+    moreTools.querySelector('[data-command=modelDefaults]').hidden = !data.codex;
+    moreTools.querySelector('[data-command=sectionSettings]').hidden = !data.codex;
+    document.getElementById('claude-usage').hidden = !data.claude;
+    if (!data.claude && claudeDialog.open) claudeDialog.close();
+    document.getElementById('claude-total').textContent = data.total;
+    document.getElementById('claude-meters').innerHTML = data.html;
+    document.getElementById('claude-limits').innerHTML = data.html;
+    document.getElementById('claude-checked').textContent = data.status;
+    document.getElementById('claude-status').textContent = data.html || data.checking ? data.status :
+      'Claude Code did not report limits. Check /usage in a trusted local workspace or open usage online.';
+    document.getElementById('refresh-claude').disabled = data.checking;
+    const codex = document.querySelector('[data-command=new]');
+    const claude = document.querySelector('[data-command=newClaude]');
+    const dual = data.codex && data.claude;
+    codex.hidden = !data.codex;
+    claude.hidden = !data.claude;
+    document.body.classList.toggle('dual', dual);
+    const plus = codex.querySelector('svg').outerHTML;
+    codex.innerHTML = plus + (dual ? data.codexMark : '');
+    claude.innerHTML = plus + (dual ? data.claudeMark : '');
+    codex.setAttribute('aria-label', dual ? 'New Codex chat' : 'New chat');
+    moreTools.querySelector('[data-command=modelDefaults] span').textContent = dual ? 'Model configuration (Codex)' : 'Model configuration';
+    return;
+  }
   if (data.type === 'rowLayout') {
     rowWrapQuery?.removeEventListener('change', applyRowLayout);
     rowWrapQuery = window.matchMedia(data.width === 0 ? 'not all' : `(max-width: ${data.width}px)`);
@@ -631,12 +706,15 @@ window.addEventListener('message', ({ data }) => {
   }
   if (data.type === 'firstUse') {
     setup.hidden = !data.show;
+    setupCodex.checked = data.codex;
+    setupClaude.checked = data.claude;
+    updateProviders();
     setupEmoji.checked = data.emoji;
     setupSections.checked = data.sections;
   }
   if (data.type === 'startup') {
     document.body.dataset.startup = data.phase;
-    document.getElementById('startup-message').textContent = data.message || 'Loading Codex…';
+    document.getElementById('startup-message').textContent = data.message || 'Loading workspace chats…';
     document.getElementById('startup-retry').hidden = data.phase !== 'error';
     return;
   }

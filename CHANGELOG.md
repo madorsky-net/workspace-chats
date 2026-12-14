@@ -4,9 +4,44 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Local VSIX builds link to versioned screenshots so the VS Code Details view can load them. Local build 0.20.112, issue #103, PR #99.
+
+- VS Code settings now use Workspace Chats labels. Existing preferences migrate to the new keys at the same scope. Local build 0.20.111, issue #102, PR #99.
+
+- Experiment with direct Claude group moves without focusing a tab. Off by default. Restart VS Code before editing groups in Claude Code to avoid losing changes. Local build 0.20.110, issue #100, PR #99.
+
+- Match shortened Claude tabs by saved session ID and ask before opening or switching to another editor for a group move. Local build 0.20.109, issue #100, PR #99.
+
+- Moving a Claude chat opens the native group picker directly. The sidebar waits for saved membership, so cancelling keeps the previous group. Local build 0.20.108, issue #100, PR #99.
+
+- Import Claude Code groups, offer the native group picker after sidebar moves and show the working marker even while a Claude tab title changes. Local build 0.20.107, issue #100, PR #99.
+
+- Workspace Chats for Codex and Claude supports either provider independently. Choose providers at setup or in settings. Install the official extensions you use separately. Local build 0.20.106, issue #101, PR #99.
+
+- Claude chats share group moves, pins, title emoji, read markers, filters and the archive with Codex chats. Drag a chat onto the toolbar to open it. Local build 0.20.105, issue #100, PR #99.
+
+- Selecting a saved Claude conversation opens a native Claude Code tab in the active editor group. The plus button still starts a new chat. Local build 0.20.104, issue #98, PR #99.
+
+## 0.20.102 — Preview — 2026-12-13
+
+- Aligned the credit amount with the percentages above it in the sidebar and Claude usage details. Local build 0.20.101, PR #96, issue #97.
+
+- Reduced the Claude and Codex icons beside chat usage by 15% and centered them with the text. Local build 0.20.100, PR #96, issue #95.
+
+- Aligned Codex, Claude and credit meter tracks across the sidebar, including when a reset time is missing. Local build 0.20.99, PR #96, issue #97.
+
+- Claude and Codex show usage in the same direction. Spending meters show the amount used against the limit. Only the meter fill changes color near a limit. Restored the original chat icons and slightly enlarged the badges on the plus buttons. Local build 0.20.98, PR #96, issues #95 and #97.
+- Hover over a reset countdown to see the local day, date and time. Local build 0.20.97, PR #96, issues #95 and #97.
+- See Claude plan limits and reported credit allowances in the sidebar. Workspace tokens moved to View details. Local build 0.20.96, PR #96, issue #97.
+- Enable Claude in VS Code Settings to open a native Claude editor from the Workspace Chats toolbar alongside Codex. The workspace opt-in adds local Claude history, token totals and square create buttons with a small provider icon above each plus. Issue #95, PR #96.
+
+## 0.20.89 — Preview — 2026-12-12
+
 - Refresh Model configuration to discover models in the installed Codex catalog and its local cache while keeping your shortlist and default. Development build 0.20.18, issue #92, PR #94.
 
 - Windows writer identification allows extra time for cold helper startup. Release checks report missed owner lookups and retry Codex installation failures. Issue #91, PR #93.
+
+## 0.20.86 — Stable — 2026-12-12
 
 - New sidebar chats use keywords from the opening request to keep the subject visible in short titles. Development build 0.20.17, issue #88, PR #89.
 

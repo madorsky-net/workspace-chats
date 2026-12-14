@@ -93,15 +93,17 @@ exports.run = async function () {
     assert.match(footer().html, /in [12]h/);
     sidebar.applyUsage({ rateLimits: { primary: { windowDurationMins: 300, usedPercent: 14 }, secondary: { windowDurationMins: 10080, usedPercent: 31 } } });
     assert.equal((footer().html.match(/<progress /g) || []).length, 2);
-    const setting = vscode.workspace.getConfiguration('codexChats');
+    const setting = vscode.workspace.getConfiguration('workspaceChats');
     assert.equal(setting.inspect('usagePosition').globalValue, undefined);
     assert.equal(footer().top, true, 'Usage should precede the chat list in a fresh profile');
     await setting.update('usagePosition', 'bottom', vscode.ConfigurationTarget.Global);
     await wait(() => !footer().top, 'Usage should follow the chat list');
     await setting.update('usagePosition', undefined, vscode.ConfigurationTarget.Global);
     await wait(() => footer().top, 'Resetting the setting should return usage to the top');
-    assert.equal(candidate.packageJSON.displayName, 'Workspace Chats for Codex');
+    assert.equal(candidate.packageJSON.displayName, 'Workspace Chats for Codex and Claude');
     assert.ok(candidate.packageJSON.keywords.includes('codex'));
+    assert.ok(candidate.packageJSON.keywords.includes('claude'));
+    assert.equal(candidate.packageJSON.extensionDependencies?.length || 0, 0);
     assert.match(sidebar.sessions.view.webview.html, /<summary>Codex usage<\/summary>/);
     const rowCommand = (name, id) => sidebar.sessions.handleAction({ type: 'rowCommand', command: name, id });
     await rowCommand('pin', fixture.ids[2]);
@@ -146,7 +148,7 @@ exports.run = async function () {
     assert.equal(sidebar.rows.get(fixture.ids[1]).savedName, 'Review the load balancer spike');
     await command('open', { id: fixture.ids[0] });
     assert.equal((await sidebar.backend().list([fixture.folders[0]], false, fixture.ids[0]))[0].savedName, 'PAS - Review SSO configuration');
-    await sidebar.sessions.handleAction({ type: 'saveFirstUse', emoji: true, sections: true });
+    await sidebar.sessions.handleAction({ type: 'saveFirstUse', codex: true, claude: false, emoji: true, sections: true });
     assert.equal(sidebar.context.globalState.get('workspaceChats.setupComplete'), true);
     assert.equal(sidebar.sectionsEnabled(), true);
     pass('Fresh profiles keep both native changes off until the first-use choices are saved');
@@ -156,7 +158,7 @@ exports.run = async function () {
     const { Codex } = require(path.join(candidate.extensionPath, 'src/rpc.js'));
     const independent = new Codex(official.extensionPath, candidate.packageJSON.version);
     try {
-      assert.equal(vscode.workspace.getConfiguration('codexChats').get('autoTitleEmoji'), true, 'First-use choice enables automatic title emojis');
+      assert.equal(vscode.workspace.getConfiguration('workspaceChats').get('autoTitleEmoji'), true, 'First-use choice enables automatic title emojis');
       const records = await independent.list([fixture.folders[0]]);
       const sampleTurn = await independent.lastTurn(fixture.ids[0]);
       assert.ok(sampleTurn?.turnId);
@@ -171,7 +173,7 @@ exports.run = async function () {
       assert.equal(changed.find((r) => r.id === fixture.ids[0]).savedName, '🛡️ PAS - Review SSO configuration');
       assert.equal(changed.find((r) => r.id === fixture.ids[1]).title, 'Review the load balancer spike');
       pass('Editing multiline user rules replaced the saved emoji on revisit, verified by a second Codex reader');
-      const scoped = vscode.workspace.getConfiguration('codexChats', vscode.workspace.workspaceFolders[0].uri);
+      const scoped = vscode.workspace.getConfiguration('workspaceChats', vscode.workspace.workspaceFolders[0].uri);
       const workspace = vscode.ConfigurationTarget.Workspace;
       const savedTitle = async () => (await independent.list([fixture.folders[0]], false, fixture.ids[0]))[0].savedName;
       await scoped.update('autoTitleEmoji', false, workspace);
@@ -209,7 +211,7 @@ exports.run = async function () {
     const replaced = vscode.window.tabGroups.onDidChangeTabs(e => {
       for (const t of e.closed) if (restoredTabs.includes(t)) reopened.add(t.input.uri.path);
     });
-    const startupSettings = vscode.workspace.getConfiguration('codexChats');
+    const startupSettings = vscode.workspace.getConfiguration('workspaceChats');
     try {
       await startupSettings.update('reopenRestoredChatsOnStartup', 'always', vscode.ConfigurationTarget.Workspace);
       await sidebar.startEditors(restoredTabs);

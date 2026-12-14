@@ -56,7 +56,7 @@ class ChatTree {
   }
   getChildren(parent) { return treeNodes(this.model, parent); }
 
-  getTreeItem(node) {
+  getTreeItem(node, rows = this.model.rows) {
     if (node.kind === 'notice') {
       const item = new vscode.TreeItem(node.label);
       item.id = 'chat-notice';
@@ -72,10 +72,14 @@ class ChatTree {
       item.description = String(node.count);
       return item;
     }
-    const row = this.model.rows.get(node.id);
+    const row = rows.get(node.id);
     if (!row) return new vscode.TreeItem('Chat list changed');
-    const open = this.model.openIds.has(row.id);
+    const open = row.open || this.model.openIds.has(row.id);
     const status = sessionStatus(row, open);
+    if (row.provider === 'Claude') {
+      status.detail = row.archived ? 'Archived in Workspace Chats' :
+        status.detail.replace('Codex', 'Claude Code');
+    }
     const pinned = this.model.preferences.pins.includes(row.id);
     const item = new vscode.TreeItem(row.title);
     item.id = 'chat/' + row.id;
@@ -90,7 +94,7 @@ class ChatTree {
     item.tooltip = [row.title, summary, tokenDetail, status.detail, row.cwd, row.updated ? 'Last activity: ' + new Date(row.updated * 1000).toLocaleString() : ''].filter(Boolean).join('\n');
     item.accessibilityInformation = { label: [row.title, summary, tokenDetail, status.detail].join(', ') };
     item.iconPath = this.model.icons[status.mark];
-    if (!row.archived) item.command = { command: 'workspaceChats.open', title: 'Open Chat in Editor', arguments: [node] };
+    if (!row.archived && row.provider !== 'Claude') item.command = { command: 'workspaceChats.open', title: 'Open Chat in Editor', arguments: [node] };
     return item;
   }
   dispose() { this.event.dispose(); }

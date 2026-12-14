@@ -1,7 +1,7 @@
 'use strict';
 
-const { usageRows, resetCountdown, compactTokens } = require('./catalog');
-const { escapeHtml: esc } = require('./usage');
+const { usageRows, compactTokens } = require('./catalog');
+const { escapeHtml: esc, resetHtml, progressHtml } = require('./usage');
 
 const dashboard = 'https://chatgpt.com/settings/usage?tab=overview';
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
@@ -126,14 +126,13 @@ function detailsHtml({ limits, activity, baseline, checked, loading, notice, bus
   if (loading) return '<p role="status">Checking account usage…</p>';
   const rows = usageRows(limits);
   const windows = rows.map((r) => {
-    const reset = r.resetAt ? '<p>' + (r.resetAt > now ? 'Resets ' + esc(resetCountdown(r.resetAt, now)) : 'Reset due') +
-      ' · ' + esc(date(r.resetAt)) + '</p>' : '';
+    const time = resetHtml(r.resetAt, now);
+    const reset = time ? '<p>' + (r.resetAt > now ? 'Resets ' : '') + time + '</p>' : '';
     const tracking = baseline && baseline === dailyAllowance(baseline, limits, rows, now) && baseline.label === r.label ?
       '<p>Today since ' + esc(new Date(baseline.at).toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'})) +
       ' · ' + number.format(r.percent - baseline.percent) + ' percentage points used</p>' : '';
     return '<div class="usage-window"><div class="usage-fact"><b>' + esc(r.label) + '</b><strong>' +
-      number.format(r.percent) + '% used</strong></div><progress max="100" value="' + r.percent +
-      '" aria-label="' + esc(r.label) + ' used"></progress>' + reset + tracking + '</div>';
+      number.format(r.percent) + '% used</strong></div>' + progressHtml(r.label, r.percent) + reset + tracking + '</div>';
   }).join('');
   const tightest = rows.filter((r) => r.resetAt > now).sort((a, b) => b.percent - a.percent)[0];
   let tip = '';
@@ -145,10 +144,14 @@ function detailsHtml({ limits, activity, baseline, checked, loading, notice, bus
       ' allowance evenly until reset, budget about ' + number.format(left / (days >= 1 ? days : days * 24)) +
       ' percentage points per ' + (days >= 1 ? 'day' : 'hour') + '.';
   }
+  const credits = (limits?.rateLimitsByLimitId?.codex ?? limits?.rateLimits)?.credits;
+  const balance = Number(credits?.balance);
+  const creditInfo = credits?.hasCredits && !credits.unlimited && Number.isFinite(balance) && balance > 0 ?
+    '<div class="usage-fact"><span>Credit balance</span><strong>' + esc(credits.balance) + ' credits</strong></div>' : '';
   const count = limits?.rateLimitResetCredits?.availableCount;
   const credit = availableReset(limits, now);
   return (windows || '<p>Codex did not report current limits. Check usage online or refresh.</p>') +
-    (tip ? '<aside>' + tip + '</aside>' : '') + '<h3>Account activity</h3>' + activityHtml(activity, rows, now, period) +
+    creditInfo + (tip ? '<aside>' + tip + '</aside>' : '') + '<h3>Account activity</h3>' + activityHtml(activity, rows, now, period) +
     '<h3>Banked resets</h3><p>' + (Number.isSafeInteger(count) ? count + (count === 1 ? ' reset available.' : ' resets available.') :
       'Check available resets on the usage dashboard.') + (credit?.expiresAt ? ' Next credit expires ' + esc(date(credit.expiresAt * 1000)) + '.' : '') + '</p>' +
     (credit ? '<button id="redeem-reset"' + (busy ? ' disabled' : '') + '>Use one reset…</button>' : '') +

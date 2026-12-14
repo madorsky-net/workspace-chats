@@ -1,0 +1,102 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const readline = require('node:readline');
+const { validId, pathKey, plain } = require('./catalog');
+
+async function readSession(file, cwd, sessionId, stat) {
+  const input = fs.createReadStream(file, { encoding: 'utf8' });
+  const lines = readline.createInterface({ input, crlfDelay: Infinity });
+  const messages = new Map();
+  let custom, generated, prompt, finished, matched = false;
+  try {
+    for await (const line of lines) {
+      let event;
+      try { event = JSON.parse(line); } catch { continue; }
+      if (event.sessionId !== sessionId || event.isSidechain) continue;
+      if (event.type === 'ai-title') generated = plain(event.aiTitle);
+      if (event.type === 'custom-title') custom = plain(event.customTitle);
+      if (event.type !== 'user' && event.type !== 'assistant') continue;
+      if (!matched && event.cwd) {
+        if (pathKey(event.cwd) !== pathKey(cwd)) return;
+        matched = true;
+      }
+      if (event.type === 'user' && !event.isMeta) prompt ||= plain(event.message?.content, 80);
+      const message = event.message;
+      finished = event.type === 'assistant' && (message?.stop_reason === 'end_turn' ||
+        message?.stop_reason === 'stop_sequence' || (!message?.stop_reason &&
+          Array.isArray(message?.content) && message.content.at(-1)?.type === 'text'));
+      if (event.type !== 'assistant' || !message?.usage || !message.id) continue;
+      const counts = ['input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens']
+        .map(key => message.usage[key]).filter(value => Number.isSafeInteger(value) && value >= 0);
+      if (counts.length) messages.set(message.id, counts.reduce((a, b) => a + b, 0));
+    }
+  } finally { input.destroy(); }
+  if (!matched) return;
+  return { id: 'claude:' + sessionId, sessionId, cwd, provider: 'Claude',
+    display: finished ? 'finished' : 'unknown',
+    title: custom || generated || prompt || 'Claude session', updated: stat.mtimeMs / 1000,
+    created: stat.birthtimeMs / 1000, tokens: messages.size ? [...messages.values()].reduce((a, b) => a + b, 0) : undefined };
+}
+
+// The Claude CLI publishes one small record per process. History timestamps
+// alone cannot distinguish a running tool from an interrupted turn.
+async function liveStates(home, rows) {
+  const states = new Map();
+  if (!rows.size) return states;
+  const dir = path.join(home, 'sessions');
+  const files = await fs.promises.readdir(dir, { withFileTypes: true }).catch(() => []);
+  for (const file of files) {
+    if (!file.isFile() || !/^\d+\.json$/.test(file.name)) continue;
+    try {
+      const record = JSON.parse(await fs.promises.readFile(path.join(dir, file.name), 'utf8'));
+      const id = 'claude:' + record.sessionId;
+      const row = rows.get(id);
+      if (!row || pathKey(record.cwd) !== pathKey(row.cwd) || !Number.isSafeInteger(record.pid) ||
+          record.pid <= 0 || file.name !== record.pid + '.json' || record.kind === 'subagent') continue;
+      process.kill(record.pid, 0); // Liveness probe only. No signal is sent.
+      const status = record.status;
+      const display = ['waiting', 'needs_input', 'waiting_for_input', 'blocked', 'permission', 'needs_permission'].includes(status)
+        ? 'waiting' : ['working', 'running', 'busy', 'thinking', 'active'].includes(status) ? 'running'
+          : status === 'idle' ? (row.display === 'finished' ? 'finished' : 'idle') : undefined;
+      const at = Number(record.statusUpdatedAt || record.updatedAt || 0);
+      if (display && (!states.has(id) || states.get(id).at < at)) states.set(id, { display, at });
+    } catch { /* The process exited or its record is being replaced. */ }
+  }
+  return states;
+}
+
+async function loadClaude(folders, cache, home = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')) {
+  const rows = new Map(), seen = new Set();
+  let failed = false;
+  for (const cwd of folders) {
+    const dir = path.join(home, 'projects', path.resolve(cwd).replace(/[^a-zA-Z0-9]/g, '-'));
+    let files;
+    try { files = await fs.promises.readdir(dir, { withFileTypes: true }); }
+    catch (error) { if (error.code !== 'ENOENT') failed = true; continue; }
+    for (const entry of files) {
+      const id = path.basename(entry.name, '.jsonl');
+      if (!entry.isFile() || !entry.name.endsWith('.jsonl') || !validId(id)) continue;
+      const file = path.join(dir, entry.name);
+      seen.add(file);
+      try {
+        const stat = await fs.promises.stat(file);
+        const revision = [cwd, stat.mtimeMs, stat.size].join(':');
+        if (cache.get(file)?.revision !== revision) {
+          cache.set(file, { revision, row: await readSession(file, cwd, id, stat) });
+        }
+        const row = cache.get(file).row;
+        if (row) rows.set(row.id, row);
+      } catch { failed = true; }
+    }
+  }
+  for (const file of cache.keys()) if (!seen.has(file)) cache.delete(file);
+  for (const [id, state] of await liveStates(home, rows)) {
+    rows.set(id, { ...rows.get(id), display: state.display, observation: { owner: 'present' } });
+  }
+  return { rows, failed };
+}
+
+module.exports = { loadClaude };
