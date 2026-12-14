@@ -328,7 +328,7 @@ class SidebarView {
       }));
     // The move started from the sidebar. Return there once the editor work is done.
     if (live() && vscode.window.state.focused) await vscode.commands.executeCommand('workspaceChats.sessions.focus').then(undefined, () => {});
-    if (failures.length) void vscode.window.showWarningMessage('Some Claude group moves did not finish. ' + failures.join(' '));
+    if (failures.length) void vscode.window.showWarningMessage(failures.length === 1 ? failures[0] : 'Some Claude group moves did not finish. ' + failures.join(' '));
   }
 
   // Returns a short failure description, or nothing when Claude confirmed the move.
@@ -364,8 +364,11 @@ class SidebarView {
         execute: (command, ...args) => vscode.commands.executeCommand(command, ...args) });
       await wait(400);
       let picker = await drive();
-      if (!picker.opened && live() && active()) { await wait(1200); picker = await drive(); }
-      if (!picker.opened) return '“' + row.title + '”: Claude Code did not open its group picker.';
+      if (!picker.opened && picker.retry && live() && active()) { await wait(1200); picker = await drive(); }
+      if (!picker.opened) {
+        return picker.retry ? '“' + row.title + '”: Claude Code did not open its group picker.' :
+          '“' + row.title + '” stayed in its group because the Claude Code picker was closed.';
+      }
       let finished = false;
       void picker.command.then(() => { finished = true; });
       for (let n = 0, idle = 0; n < 32; n++) {

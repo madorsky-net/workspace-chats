@@ -29,14 +29,17 @@ function landedOnTarget(group, plan) {
 
 // Drives the picker by keyboard commands. Returns whether the picker opened,
 // and a promise that settles when Claude's command finishes.
-async function driveGroupPicker({ execute, clipboard, wait, plan, openDelay = 650 }) {
+async function driveGroupPicker({ execute, clipboard, wait, plan, openDelay = 650, now = Date.now }) {
   // Accepting must never reach an unrelated quick input, such as the Command Palette.
   await execute('workbench.action.closeQuickOpen');
-  let settled = false;
-  const command = Promise.resolve(execute(PICKER)).then(() => { settled = true; }, () => { settled = true; });
+  let settled = false, elapsed;
+  const start = now();
+  const done = () => { settled = true; elapsed = now() - start; };
+  const command = Promise.resolve(execute(PICKER)).then(done, done);
   await wait(openDelay);
-  // Claude reports an unready tab in a message and finishes without a picker.
-  if (settled) return { opened: false, command };
+  // Claude reports an unready tab at once, without a picker. A picker closed
+  // later was dismissed by the user, so it must not be reopened.
+  if (settled) return { opened: false, retry: elapsed < 150, command };
   for (let i = 0; i < plan.position; i++) await execute('workbench.action.quickOpenSelectNext');
   await wait(120);
   await execute('workbench.action.acceptSelectedQuickOpenItem');

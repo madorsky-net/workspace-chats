@@ -102,8 +102,16 @@ test('Claude picker driving closes other quick inputs, preserves the clipboard a
   assert.equal(created.calls.includes('editor.action.selectAll'), false);
   assert.equal(created.clip(), 'user text');
   const refused = harness(true);
-  assert.equal((await driveGroupPicker({ ...refused, wait, plan: { position: 1, id: 'b', name: 'Beta' } })).opened, false);
+  const refusal = await driveGroupPicker({ ...refused, wait, plan: { position: 1, id: 'b', name: 'Beta' } });
+  assert.deepEqual([refusal.opened, refusal.retry], [false, true]);
   assert.deepEqual(refused.calls, ['workbench.action.closeQuickOpen', PICKER]);
+  let clock = 0;
+  const dismissed = harness(false);
+  const closing = driveGroupPicker({ ...dismissed, now: () => clock, plan: { position: 1, id: 'b', name: 'Beta' },
+    wait: async () => { clock += 400; dismissed.finish(); await new Promise(resolve => setImmediate(resolve)); } });
+  const cancel = await closing;
+  assert.deepEqual([cancel.opened, cancel.retry], [false, false]);
+  assert.deepEqual(dismissed.calls, ['workbench.action.closeQuickOpen', PICKER]);
 });
 
 test('Claude moves show progress in the row, run in order and confirm the intended group', async t => {
