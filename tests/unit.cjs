@@ -1287,9 +1287,11 @@ test('Claude advisor and main costs stay separate across efforts and cache write
   assert.equal(require('../src/chatUsage').costUsd(usage).toFixed(2), '10.40');
   const hover = chatHover({ usage }, 'USD');
   assert.equal(hover.price, '$10.4');
-  assert.match(hover.text, /Fable 5.2 · Main 80%.*High In 550K Out 50K 60%/);
-  assert.match(hover.text, /Medium In 190K Out 10K 20%/);
-  assert.match(hover.text, /Advisor 20%.*2 calls In 180K Out 20K/);
+  assert.equal(hover.html.match(/<progress /g).length, 3);
+  assert.match(hover.html, /Main<\/div><span class="token-share">80%<\/span><span class="token-price">\$8.2/);
+  assert.match(hover.text, /Fable 5.2 · Main, 80%.*High In 550K Out 50K, 60%/);
+  assert.match(hover.text, /Medium In 190K Out 10K, 20%/);
+  assert.match(hover.text, /Advisor, 2 calls In 180K Out 20K, 20%/);
   assert.equal(chatHover({ usage }, 'AUD').price, '$15.9');
   assert.doesNotMatch(chatHover({ usage }, 'None').html, /\$|Cost|Exchange rate/);
 });
@@ -1317,6 +1319,10 @@ test('Codex uses cumulative deltas once and separates models without adding reas
   assert.equal(summary.tokens, 300000);
   assert.equal(require('../src/chatUsage').costUsd(summary).toFixed(2), '1.50');
   assert.equal(summary.groups[1].input, 80000);
+  const mixed = chatHover({ usage: summary }, 'USD');
+  assert.equal(mixed.html.match(/<progress /g).length, 2);
+  assert.equal(mixed.html.match(/class="token-share"/g).length, 2);
+  assert.equal(mixed.html.match(/class="token-model"/g).length, 2);
   assert.equal(await readCodex(file, randomUUID()), undefined);
   events[3] = { type: 'turn_context', payload: { model: '<unknown>' } };
   events.splice(4, 1);
@@ -1336,7 +1342,9 @@ test('ruble and yen estimates round only for display and keep compact thousands'
     const hover = rate => chatHover({ usage }, currency, { quotes: { [currency]: { rate, date: '2026-12-15' } } });
     assert.equal(hover(100.1).price, symbol + '100');
     assert.equal(hover(100.6).price, symbol + '101');
-    assert.ok(hover(100.1).text.includes('High In 250K Out 0 100% ' + symbol + '100'));
+    assert.ok(hover(100.1).text.includes('High In 250K · Out 0'));
+    assert.doesNotMatch(hover(100.1).html, /progress|100%|Token share/);
+    assert.equal(hover(100.1).html.split(symbol + '100').length, 2);
     assert.ok(!hover(100.1).html.includes(symbol + '100.1'));
     assert.equal(hover(.9).price, '<' + symbol + '1');
     assert.equal(hover(999.6).price, symbol + '1.0K');

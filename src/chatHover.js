@@ -29,35 +29,49 @@ function chatHover(row, currency, rates) {
   const hasAdvisor = usage.groups.some(group => group.advisor);
   let html = '<div class="chat-total"><strong>' + compactTokens.format(usage.tokens) +
     ' tokens</strong><strong>' + esc(cost) + '</strong></div>';
-  html += '<div class="token-grid' + (quote ? ' priced' : '') + '">' +
-    '<span class="token-heading">Model / effort</span><span class="token-heading share-heading">Token share</span>' +
-    (quote ? '<span class="token-heading token-price">Cost</span>' : '');
-
-  function line(label, item, details, share) {
+  function totals(item, bar) {
     const percent = (item.input + item.output) * 100 / usage.tokens;
-    const percentLabel = percent > 0 && percent < .5 ? '<1%' : Math.round(percent) + '%';
-    const amount = quote && share ? money(item) || '—' : '';
+    const label = percent > 0 && percent < .5 ? '<1%' : Math.round(percent) + '%';
+    const amount = quote ? money(item) || '—' : '';
+    text.push([label, amount].filter(Boolean).join(' '));
+    if (bar) html += '<progress max="100" value="' + percent + '"></progress>';
+    html += '<span class="token-share">' + esc(label) + '</span>';
+    if (quote) html += '<span class="token-price">' + esc(amount) + '</span>';
+  }
+
+  function detail(label, item) {
     const input = 'In ' + compactTokens.format(item.input);
     const output = 'Out ' + compactTokens.format(item.output);
-    text.push([label, details && input, details && output, share && percentLabel, amount].filter(Boolean).join(' '));
-    html += '<div class="' + (details ? 'token-detail' : 'token-model') + '"><span>' + esc(label) + '</span>';
-    if (details) html += '<span>' + input + '</span><span>' + output + '</span>';
+    text.push([label, input, output].filter(Boolean).join(' '));
+    html += '<div class="token-detail"><span>' + esc(label) + '</span><span>' + input + '</span><span>' + output + '</span></div>';
+    totals(item, true);
+  }
+
+  const first = usage.groups[0];
+  if (usage.groups.length === 1 && !first.advisor && first.levels.size === 1) {
+    const effort = first.levels.keys().next().value;
+    const counts = 'In ' + compactTokens.format(first.input) + ' · Out ' + compactTokens.format(first.output);
+    text.push([first.label, effort, counts].filter(Boolean).join(' '));
+    html += '<div class="single-usage"><span><strong>' + esc(first.label) + '</strong>' +
+      (effort ? ' · ' + esc(effort) : '') + '</span><span>' + counts + '</span></div>';
+  } else {
+    html += '<div class="token-grid' + (quote ? ' priced' : '') + '">' +
+      '<span class="token-heading">Model / effort</span><span class="token-heading share-heading">Token share</span>' +
+      (quote ? '<span class="token-heading token-price">Cost</span>' : '');
+    for (const group of usage.groups) {
+      if (group !== first) html += '<div class="model-divider"></div>';
+      const role = group.advisor ? ' · Advisor' : hasAdvisor ? ' · Main' : '';
+      text.push(group.label + role);
+      html += '<div class="token-model"><strong>' + esc(group.label) + '</strong>' + role + '</div>';
+      if (group.advisor) {
+        detail(group.calls + (group.calls === 1 ? ' call' : ' calls'), group);
+      } else {
+        if (group.levels.size > 1) totals(group, false);
+        for (const level of group.levels.values()) detail(level.label || '—', level);
+      }
+    }
     html += '</div>';
-    if (share) {
-      html += '<progress max="100" value="' + percent + '"></progress><span class="token-share">' + esc(percentLabel) + '</span>';
-      if (quote) html += '<span class="token-price">' + esc(amount) + '</span>';
-    }
   }
-  for (const group of usage.groups) {
-    const role = group.advisor ? ' · Advisor' : hasAdvisor ? ' · Main' : '';
-    line(group.label + role, group, false, true);
-    if (group.advisor) {
-      line(group.calls + (group.calls === 1 ? ' call' : ' calls'), group, true, false);
-    } else {
-      for (const level of group.levels.values()) line(level.label || '—', level, true, true);
-    }
-  }
-  html += '</div>';
   if (quote && currency !== 'USD') html += '<div>Exchange rate · ' + esc(quote.date) + '</div>';
   return { price, html, text: text.filter(Boolean).join(', ') };
 }

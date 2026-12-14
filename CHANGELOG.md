@@ -4,11 +4,15 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
-- Hover over a chat to compare model, effort and advisor usage. Choose one of eight currencies for compact chat costs and daily price and exchange-rate updates. Rubles and yen round to whole units. Open and Closed show tab status without attributing unread marks to a user. Local build 0.20.20, issue #110, PR #111.
+- Hover over a chat to compare model, effort and advisor usage. Models with multiple efforts show a subtotal. Choose one of eight currencies for compact chat costs and daily price and exchange-rate updates. Rubles and yen round to whole units. Open and Closed show tab status without attributing unread marks to a user. Local build 0.20.20, issue #110, PR #111.
+
+- Rename and Archive clear when the pointer leaves a chat after pinning or unpinning it. Issue #108, PR #109.
 
 - Refresh Model configuration to discover models in the installed Codex catalog and its local cache while keeping your shortlist and default. Development build 0.20.18, issue #92, PR #94.
 
 - Local VSIX builds link to versioned screenshots so the VS Code Details view can load them. Local build 0.20.112, issue #103, PR #99.
+
+- Keep README screenshots available without exceeding the Marketplace upload limit. Issue #104, PR #105.
 
 - VS Code settings now use Workspace Chats labels. Existing preferences migrate to the new keys at the same scope. Local build 0.20.111, issue #102, PR #99.
 

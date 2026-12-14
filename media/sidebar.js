@@ -435,8 +435,10 @@ rowMenu.onclick = event => {
   const button = event.target.closest('[data-row-command]');
   if (!button || button.hidden) return;
   const id = menuTarget;
-  closeRowMenu(true);
-  api.postMessage({ type: 'rowCommand', command: button.dataset.rowCommand, id });
+  const command = button.dataset.rowCommand;
+  const pointerPin = event.detail > 0 && (command === 'pin' || command === 'unpin');
+  closeRowMenu(!pointerPin);
+  api.postMessage({ type: 'rowCommand', command, id });
 };
 rowMenu.onkeydown = event => {
   const buttons = [...rowMenu.querySelectorAll('button:not([hidden])')];

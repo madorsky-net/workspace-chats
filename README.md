@@ -41,7 +41,7 @@ An orange animation means work is in progress. A blue ring means the chat needs 
 
 ## Check usage
 
-Hover over a chat to see input and output by model and reasoning effort. Each bar shows a share of the whole chat. Advisor calls appear separately when Claude records their usage. **Open** means the chat has a tab in this window.
+Hover over a chat to see input and output by model and reasoning effort. Each bar shows a share of the whole chat. A model gets a subtotal only when it ran at more than one effort level. Advisor calls appear separately when Claude records their usage. **Open** means the chat has a tab in this window.
 
 In Settings, set **Workspace Chats → API Cost Currency** to USD, AUD, CAD, EUR, GBP, JPY, RUB or CNY to see an estimated token cost beside each chat. Rubles and yen round to whole units. Positive amounts below one unit appear as <₽1 or <¥1. Large amounts use compact notation such as ₽1.2K. The hover identifies the currency and shows the exchange rate date.
 
@@ -49,7 +49,15 @@ While pricing is enabled, Workspace Chats checks [Models.dev](https://models.dev
 
 ![Chat hover showing input, output, token shares and cost by effort and advisor](docs/screenshots/v0.20.20/chat-usage-410.png)
 
-**Figure: The main model used 90% of the tokens. Three advisor calls used the remaining 10%.**
+**Figure: The main model used 96% of the tokens. Three advisor calls used the remaining 4%.**
+
+![Two efforts on Fable and a single effort on Sonnet](docs/screenshots/v0.20.20/chat-usage-mixed.png)
+
+**Figure: Fable’s two efforts add up to 85%. Sonnet’s single effort shows its share and cost once.**
+
+![Compact chat hover with one model and one effort](docs/screenshots/v0.20.20/chat-usage-single.png)
+
+**Figure: A single effort fits beside the model name, with input and output counts on the right.**
 
 ### Account limits
 
