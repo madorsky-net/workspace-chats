@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- VS Code settings now use Workspace Chats labels. Existing preferences migrate to the new keys at the same scope. Local build 0.20.111, issue #102, PR #99.
+
 - Experiment with direct Claude group moves without focusing a tab. Off by default. Restart VS Code before editing groups in Claude Code to avoid losing changes. Local build 0.20.110, issue #100, PR #99.
 
 - Match shortened Claude tabs by saved session ID and ask before opening or switching to another editor for a group move. Local build 0.20.109, issue #100, PR #99.

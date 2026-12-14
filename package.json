@@ -24,26 +24,26 @@
     "configuration": {
       "title": "Workspace Chats",
       "properties": {
-        "codexChats.enableCodex": {
+        "workspaceChats.enableCodex": {
           "type": "boolean",
           "default": true,
           "scope": "window",
           "description": "Show Codex chats, usage and actions. Requires the OpenAI Codex extension."
         },
-        "codexChats.enableClaude": {
+        "workspaceChats.enableClaude": {
           "type": "boolean",
           "default": false,
           "scope": "window",
           "description": "Show Claude chats, usage and actions. Requires the Anthropic Claude Code extension."
         },
-        "codexChats.experimentalDirectClaudeGroupMoves": {
+        "workspaceChats.experimentalDirectClaudeGroupMoves": {
           "type": "boolean",
           "default": false,
           "scope": "window",
           "restricted": true,
           "description": "Write group moves directly to Claude Code’s saved VS Code profile without opening a tab. Experimental. Restart VS Code before editing groups in Claude Code, which can overwrite these changes."
         },
-        "codexChats.reopenRestoredChatsOnStartup": {
+        "workspaceChats.reopenRestoredChatsOnStartup": {
           "type": "string",
           "enum": ["off", "onTimeout", "always"],
           "default": "off",
@@ -51,38 +51,38 @@
           "enumDescriptions": ["Use manual editor recovery.", "Recover when the native Codex log reports a panel startup timeout in this window.", "Recover once after workspace history loads on every startup."],
           "description": "Recreate restored, idle Codex chat editors once. Includes healthy editors. Reopening can discard unsent attachments."
         },
-        "codexChats.restoreLastChatOnStartup": {
+        "workspaceChats.restoreLastChatOnStartup": {
           "type": "boolean",
           "default": true,
           "scope": "window",
           "description": "Open the last saved Codex chat you viewed in this workspace when VS Code starts or reloads."
         },
-        "codexChats.autoRefreshTabTitle": {
+        "workspaceChats.autoRefreshTabTitle": {
           "type": "boolean",
           "default": false,
           "scope": "window",
           "description": "Reopen the focused editor once when a new sidebar chat has a saved title and its first reply has finished. Unsent images can be lost. Turn this off to choose when to refresh."
         },
-        "codexChats.syncWorkspaceGroups": {
+        "workspaceChats.syncWorkspaceGroups": {
           "type": "boolean",
           "default": false,
           "scope": "window",
           "description": "Sync workspace groups to native Codex sections unless this workspace has its own section preference."
         },
-        "codexChats.autoTitleEmoji": {
+        "workspaceChats.autoTitleEmoji": {
           "type": "boolean",
           "default": false,
           "scope": "resource",
           "description": "Prefix the saved Codex title with one topic emoji when you visit a chat or the sidebar observes new chat activity. Uses local title and preview rules. Also displays an emoji on Claude sidebar titles unless renamed manually."
         },
-        "codexChats.titleEmojiRules": {
+        "workspaceChats.titleEmojiRules": {
           "type": "string",
           "editPresentation": "multilineText",
           "scope": "resource",
           "default": "🔒️ Security, authentication, permissions and secrets\n🚀 Delivery pipelines, releases and deployments\n🧱 Infrastructure, networking, environments and config\n🔊 Observability, logging and monitoring\n🧑‍💻 Developer tooling, editors and extensions\n💬 Wording and customer-facing renames\n📝 Documentation and guides\n📈 Planning, progress and sprints\n🐛 Bugs and regressions\n🏗️ Architecture, refactoring and discovery\n✨ Features, UI and UX\n🏗️ Otherwise",
           "markdownDescription": "Write one emoji and its topics per line. Example: `🧪 Tests, QA and coverage`. Topics match words in the title and opening preview. Earlier lines win ties. An optional line such as `🏗️ Otherwise` sets the fallback. Applies to saved Codex thread names and Claude sidebar titles when **Auto Title Emoji** is on."
         },
-        "codexChats.chatRowWrapWidth": {
+        "workspaceChats.chatRowWrapWidth": {
           "type": "number",
           "minimum": 0,
           "multipleOf": 1,
@@ -90,7 +90,7 @@
           "scope": "window",
           "description": "Move token usage and age below the chat title at this sidebar width or narrower, in CSS pixels. Set to 0 to keep them on one line."
         },
-        "codexChats.usagePosition": {
+        "workspaceChats.usagePosition": {
           "type": "string",
           "enum": ["top", "bottom"],
           "default": "top",

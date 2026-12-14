@@ -13,10 +13,38 @@ const { Activity, reconcileWriter } = require('../src/activity');
 const { usageHtml } = require('../src/usage');
 const { pathKey, workspaceChat, validId, plain, displayState, sessionStatus, sortChats, usageRows } = require('../src/catalog');
 
+test('Workspace Chats settings migrate once at each scope and respect newer choices', async t => {
+  const { migrateSettings } = require('../src/extension');
+  const old = { workspace: vs.workspace, ConfigurationTarget: vs.ConfigurationTarget };
+  t.after(() => Object.assign(vs, old));
+  const globalValue = { 'codexChats.enableCodex': false, 'codexChats.chatRowWrapWidth': 300 };
+  const workspaceValue = { 'codexChats.chatRowWrapWidth': 320, 'workspaceChats.chatRowWrapWidth': 400 };
+  const workspaceFolderValue = { 'codexChats.autoTitleEmoji': false };
+  const scopes = { globalValue, workspaceValue, workspaceFolderValue };
+  vs.ConfigurationTarget = { Global: 'globalValue', Workspace: 'workspaceValue', WorkspaceFolder: 'workspaceFolderValue' };
+  vs.workspace = { workspaceFile: {}, workspaceFolders: [{ uri: 'sample' }],
+    getConfiguration: (_, uri) => ({
+      inspect: key => ({ globalValue: globalValue[key], workspaceValue: workspaceValue[key],
+        workspaceFolderValue: uri && workspaceFolderValue[key] }),
+      update: (key, value, target) => {
+        if (target === 'workspaceFolderValue') assert.equal(uri, 'sample');
+        if (value === undefined) delete scopes[target][key];
+        else scopes[target][key] = value;
+      },
+    }) };
+  await migrateSettings();
+  assert.deepEqual(globalValue, { 'workspaceChats.enableCodex': false, 'workspaceChats.chatRowWrapWidth': 300 });
+  assert.deepEqual(workspaceValue, { 'workspaceChats.chatRowWrapWidth': 400 });
+  assert.deepEqual(workspaceFolderValue, { 'workspaceChats.autoTitleEmoji': false });
+  delete workspaceValue['workspaceChats.chatRowWrapWidth'];
+  await migrateSettings();
+  assert.deepEqual(workspaceValue, {});
+});
+
 test('Direct Claude writes are opt-in, scoped, reversible and reject conflicting edits', t => {
   const { planMove, writeGroups } = require('../src/claudeMoves');
   const { readGroups } = require('../src/claudeGroups');
-  assert.equal(require('../package.json').contributes.configuration.properties['codexChats.experimentalDirectClaudeGroupMoves'].default, false);
+  assert.equal(require('../package.json').contributes.configuration.properties['workspaceChats.experimentalDirectClaudeGroupMoves'].default, false);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'direct-'));
   const storage = path.join(dir, 'workspace-chats');
   const db = new DatabaseSync(path.join(dir, 'state.vscdb'));

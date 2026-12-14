@@ -236,7 +236,7 @@ class SidebarView {
     if (!row || !this.claudeEnabled() || this.claudeScope !== this.model.scope ||
         !this.model.scope.folders.includes(row.cwd)) return;
     const local = this.model.preferences.claude?.[id];
-    const settings = vscode.workspace.getConfiguration('codexChats', vscode.Uri.file(row.cwd));
+    const settings = vscode.workspace.getConfiguration('workspaceChats', vscode.Uri.file(row.cwd));
     const emoji = !local?.title && !/^(?:\p{Extended_Pictographic}|\p{Regional_Indicator})/u.test(row.title) &&
       settings.get('autoTitleEmoji') &&
       prefixedTitle(row.title, '', settings.get('titleEmojiRules'));
@@ -284,7 +284,7 @@ class SidebarView {
 
   directMovesEnabled() {
     return vscode.workspace.isTrusted && this.claudeEnabled() &&
-      vscode.workspace.getConfiguration('codexChats').get('experimentalDirectClaudeGroupMoves') === true;
+      vscode.workspace.getConfiguration('workspaceChats').get('experimentalDirectClaudeGroupMoves') === true;
   }
 
   async directClaudeMove(ids, destination) {
@@ -604,11 +604,11 @@ class SidebarView {
     const { scope, usageRows, accountLabel } = this.model;
     const enabled = scope.folders.length > 0;
     this.publish('usage', usageHtml(enabled ? usageRows : [{ label: scope.message }], accountLabel, enabled),
-      { top: vscode.workspace.getConfiguration('codexChats').get('usagePosition') === 'top' });
+      { top: vscode.workspace.getConfiguration('workspaceChats').get('usagePosition') === 'top' });
   }
 
   renderFirstUse() {
-    const settings = vscode.workspace.getConfiguration('codexChats');
+    const settings = vscode.workspace.getConfiguration('workspaceChats');
     const userValue = key => {
       const value = settings.inspect(key);
       return value.globalValue ?? value.defaultValue;
@@ -749,7 +749,7 @@ class SidebarView {
   }
 
   renderRowLayout() {
-    const width = vscode.workspace.getConfiguration('codexChats').get('chatRowWrapWidth');
+    const width = vscode.workspace.getConfiguration('workspaceChats').get('chatRowWrapWidth');
     this.publish('rowLayout', '', { width: Number.isSafeInteger(width) && width >= 0 ? width : 350 });
   }
 

@@ -17,7 +17,7 @@ const synonyms = new Map([
 ]);
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 const isEmoji = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u;
-const defaults = require('../package.json').contributes.configuration.properties['codexChats.titleEmojiRules'].default;
+const defaults = require('../package.json').contributes.configuration.properties['workspaceChats.titleEmojiRules'].default;
 const ignored = new Set('a an and any about as be by chat chats for from if in is it of on or related the this to use using when with'.split(' '));
 const words = (s) => s.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
 const singular = (s) => s.length > 3 && s.endsWith('s') && !s.endsWith('ss') ? s.slice(0, -1) : s;

@@ -28,7 +28,7 @@ function providerSelection(settings, codexInstalled, claudeInstalled) {
 }
 
 function providers() {
-  return providerSelection(vscode.workspace.getConfiguration('codexChats'),
+  return providerSelection(vscode.workspace.getConfiguration('workspaceChats'),
     !!vscode.extensions.getExtension('openai.chatgpt'), !!vscode.extensions.getExtension('anthropic.claude-code'));
 }
 
@@ -90,18 +90,18 @@ class Sidebar {
       vscode.workspace.onDidGrantWorkspaceTrust(() => this.changeScope()),
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (e.affectsConfiguration('chatgpt.runCodexInWindowsSubsystemForLinux') ||
-            e.affectsConfiguration('codexChats.enableCodex') || e.affectsConfiguration('codexChats.enableClaude')) {
+            e.affectsConfiguration('workspaceChats.enableCodex') || e.affectsConfiguration('workspaceChats.enableClaude')) {
           this.changeScope();
           return;
         }
-        if (e.affectsConfiguration('codexChats.syncWorkspaceGroups') || e.affectsConfiguration('codexChats.autoTitleEmoji')) {
+        if (e.affectsConfiguration('workspaceChats.syncWorkspaceGroups') || e.affectsConfiguration('workspaceChats.autoTitleEmoji')) {
           this.sessions.renderFirstUse();
           refreshVisible();
         }
 
-        if (e.affectsConfiguration('codexChats.titleEmojiRules')) this.sessions.renderChats();
-        if (e.affectsConfiguration('codexChats.usagePosition')) this.renderUsage();
-        if (e.affectsConfiguration('codexChats.chatRowWrapWidth')) this.sessions.renderRowLayout();
+        if (e.affectsConfiguration('workspaceChats.titleEmojiRules')) this.sessions.renderChats();
+        if (e.affectsConfiguration('workspaceChats.usagePosition')) this.renderUsage();
+        if (e.affectsConfiguration('workspaceChats.chatRowWrapWidth')) this.sessions.renderRowLayout();
         if (e.affectsConfiguration('claudeCode.newLook')) syncLook();
       }),
       vscode.extensions.onDidChange(() => {
@@ -136,7 +136,7 @@ class Sidebar {
   async startEditors(restored) {
     const epoch = this.epoch;
     await this.restoreLastChat();
-    const mode = () => vscode.workspace.getConfiguration('codexChats').get('reopenRestoredChatsOnStartup');
+    const mode = () => vscode.workspace.getConfiguration('workspaceChats').get('reopenRestoredChatsOnStartup');
     const enabled = () => !this.closed && this.epoch === epoch && this.scope.folders.length &&
       ['always', 'onTimeout'].includes(mode());
     if (!restored.length || !enabled()) return;
@@ -201,7 +201,7 @@ class Sidebar {
 
   async restoreLastChat() {
     const id = this.context.workspaceState.get(lastChatKey);
-    const settings = vscode.workspace.getConfiguration('codexChats');
+    const settings = vscode.workspace.getConfiguration('workspaceChats');
     if (!this.scope.folders.length || !validId(id) || this.preferences.pendingArchives?.[id] || !settings.get('restoreLastChatOnStartup') || activeChat(false) === id) {
       return this.rememberChat(activeChat(false));
     }
@@ -209,7 +209,7 @@ class Sidebar {
     const epoch = this.epoch;
     const shouldRestore = () => epoch === this.epoch && !this.closed && this.startupPhase === 'ready' &&
       initialTab === vscode.window.tabGroups.activeTabGroup.activeTab && activeChat(false) !== id &&
-      vscode.workspace.getConfiguration('codexChats').get('restoreLastChatOnStartup');
+      vscode.workspace.getConfiguration('workspaceChats').get('restoreLastChatOnStartup');
     this.restoringChat = true;
     try {
       if (this.startupPhase === 'loading') await this.refreshHistory();
@@ -560,13 +560,13 @@ class Sidebar {
   }
 
   sectionsEnabled() {
-    return this.preferences.sectionSync ?? vscode.workspace.getConfiguration('codexChats').get('syncWorkspaceGroups');
+    return this.preferences.sectionSync ?? vscode.workspace.getConfiguration('workspaceChats').get('syncWorkspaceGroups');
   }
 
   async saveFirstUse(emoji, sections, codex, claude) {
     if (!this.scope.folders.length || this.context.globalState.get('workspaceChats.setupComplete') ||
         typeof emoji !== 'boolean' || typeof sections !== 'boolean') return;
-    const settings = vscode.workspace.getConfiguration('codexChats');
+    const settings = vscode.workspace.getConfiguration('workspaceChats');
     if (typeof codex !== 'boolean' || typeof claude !== 'boolean' || !(codex || claude)) return;
     const choices = [['enableCodex', codex], ['enableClaude', claude], ['autoTitleEmoji', emoji]];
     if (codex) choices.push(['syncWorkspaceGroups', sections]);
@@ -637,7 +637,7 @@ class Sidebar {
     const cwd = pathKey(row.cwd);
     const folder = vscode.workspace.workspaceFolders?.find((f) => pathKey(f.uri.fsPath) === cwd);
     if (!folder) return;
-    const settings = vscode.workspace.getConfiguration('codexChats', folder.uri);
+    const settings = vscode.workspace.getConfiguration('workspaceChats', folder.uri);
     const autoEmoji = settings.get('autoTitleEmoji');
     const rules = settings.get('titleEmojiRules');
     const original = row.savedName;
@@ -654,7 +654,7 @@ class Sidebar {
     const naming = this.naming;
     const task = (async () => {
       const current = await this.member(row.id, false);
-      const latest = vscode.workspace.getConfiguration('codexChats', folder.uri);
+      const latest = vscode.workspace.getConfiguration('workspaceChats', folder.uri);
       if (epoch !== this.epoch || !current || current.savedName !== original || (!original || legacy) && current.topic !== row.topic ||
           latest.get('autoTitleEmoji') !== autoEmoji || latest.get('titleEmojiRules') !== rules) return;
       await this.backend().rename(row.id, title);
@@ -748,7 +748,7 @@ class Sidebar {
     const target = this.titleRefreshTarget();
     if (!target || this.offeredTitles.has(target.id)) return;
     const { id, title } = target;
-    if (this.newTitleTabs.has(id) && vscode.workspace.getConfiguration('codexChats').get('autoRefreshTabTitle')) {
+    if (this.newTitleTabs.has(id) && vscode.workspace.getConfiguration('workspaceChats').get('autoRefreshTabTitle')) {
       if (this.rows.get(id)?.savedName === title && vscode.window.state.focused) await this.refreshTabTitle(target, true);
       return;
     }
@@ -767,7 +767,7 @@ class Sidebar {
       if (epoch !== this.epoch || target?.id !== id || target?.turnId !== turnId || target?.column !== column) return false;
       return !automatic || (vscode.window.state.focused && this.newTitleTabs.has(id) &&
         vscode.window.tabGroups.activeTabGroup.activeTab === originalTab && this.rows.get(id)?.savedName === title &&
-        vscode.workspace.getConfiguration('codexChats').get('autoRefreshTabTitle'));
+        vscode.workspace.getConfiguration('workspaceChats').get('autoRefreshTabTitle'));
     };
     if (!id || this.refreshingTitle || !sameTab()) return;
     this.refreshingTitle = true;
@@ -1124,7 +1124,43 @@ class Sidebar {
   }
 }
 
-function activate(context) {
+// VS Code derives the displayed setting category from the key prefix.
+// Copy each explicit value at its original scope before removing the old key.
+async function migrateSettings() {
+  const { isDeepStrictEqual } = require('node:util');
+  const { Global, Workspace, WorkspaceFolder } = vscode.ConfigurationTarget;
+  const scopes = [[Global, 'globalValue'], [Workspace, 'workspaceValue']];
+  if (vscode.workspace.workspaceFile) {
+    for (const folder of vscode.workspace.workspaceFolders || []) {
+      scopes.push([WorkspaceFolder, 'workspaceFolderValue', folder.uri]);
+    }
+  }
+  const properties = require('../package.json').contributes.configuration.properties;
+  let failed = false;
+  for (const [target, field, uri] of scopes) {
+    const config = () => vscode.workspace.getConfiguration(undefined, uri);
+    for (const [key, spec] of Object.entries(properties)) {
+      if (uri && spec.scope !== 'resource') continue;
+      const old = key.replace(/^workspaceChats\./, 'codexChats.');
+      const value = config().inspect(old)?.[field];
+      if (value === undefined || old === key) continue;
+      try {
+        const existing = config().inspect(key)?.[field];
+        if (existing === undefined) await config().update(key, value, target);
+        const saved = config().inspect(key)?.[field];
+        // Retire a superseded key too, so Reset cannot resurrect it next launch.
+        if (isDeepStrictEqual(saved, existing === undefined ? value : existing) &&
+            isDeepStrictEqual(config().inspect(old)?.[field], value)) {
+          await config().update(old, undefined, target);
+        } else if (saved === undefined) failed = true;
+      } catch { failed = true; }
+    }
+  }
+  if (failed) void vscode.window.showWarningMessage('Workspace Chats could not migrate all settings. Check settings.json for remaining codexChats entries.');
+}
+
+async function activate(context) {
+  await migrateSettings();
   const sidebar = new Sidebar(context);
   const handlers = {
     modelDefaults: () => sidebar.chooseModelDefaults(),
@@ -1145,4 +1181,4 @@ function activate(context) {
     }));
   }
 }
-module.exports = { activate, Sidebar, workspaceScope, providerSelection };
+module.exports = { activate, migrateSettings, Sidebar, workspaceScope, providerSelection };

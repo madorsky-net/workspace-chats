@@ -212,7 +212,13 @@ Hover over a chat for turn details, or choose **… → Chat status key**.
 
 The leading marker shows chat status. A request for input takes priority over work in progress, then unread results, then open or closed state. A small outline pin marks a pinned chat. The compact number is the chat’s cumulative token count, followed by the time since its last activity. A dash means the local index has no total. Hover over a row for its compact token count and tab state, including when an unread marker is showing. Viewing a tab alone can leave its age unchanged.
 
-Choose **… → Settings** and search for **Chat Row Wrap Width** (`codexChats.chatRowWrapWidth`). The default is **350 CSS pixels**. At or below that width, the token count and age move underneath the title. Lower the value to keep compact rows in a narrower sidebar, raise it to wrap earlier, or set it to **0** to keep one line at every width. Changes take effect immediately.
+Settings use the `workspaceChats.*` prefix. Existing `codexChats.*` preferences migrate at startup. If both keys are configured at the same scope, the new key takes precedence.
+
+![Workspace Chats settings with user and workspace preferences](docs/screenshots/v0.20.19/settings.png)
+
+**Figure: Workspace Chats settings control both providers and the sidebar layout.**
+
+Choose **… → Settings** and search for **Chat Row Wrap Width** (`workspaceChats.chatRowWrapWidth`). The default is **350 CSS pixels**. At or below that width, the token count and age move underneath the title. Lower the value to keep compact rows in a narrower sidebar, raise it to wrap earlier, or set it to **0** to keep one line at every width. Changes take effect immediately.
 
 ![Chat titles with token usage and age beneath them at the default cutoff](docs/screenshots/v0.20.15/wrap-default-350.png)
 
