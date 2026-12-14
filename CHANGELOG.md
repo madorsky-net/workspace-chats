@@ -4,7 +4,7 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
-- Hover over a chat to compare model, effort and advisor usage. Choose one of eight currencies for compact chat costs and daily price and exchange-rate updates. Open and Closed show tab status without attributing unread marks to a user. Local build 0.20.20, issue #110, PR #111.
+- Hover over a chat to compare model, effort and advisor usage. Choose one of eight currencies for compact chat costs and daily price and exchange-rate updates. Rubles and yen round to whole units. Open and Closed show tab status without attributing unread marks to a user. Local build 0.20.20, issue #110, PR #111.
 
 - Refresh Model configuration to discover models in the installed Codex catalog and its local cache while keeping your shortlist and default. Development build 0.20.18, issue #92, PR #94.
 

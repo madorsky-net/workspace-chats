@@ -10,11 +10,17 @@ function chatHover(row, currency, rates) {
   const usage = row.usage;
   if (!usage?.tokens) return {};
   const quote = conversion(currency, rates?.quotes);
+  const wholeUnits = currency === 'RUB' || currency === 'JPY';
   function money(group) {
     if (!quote) return '';
     const usd = costUsd(group, rates?.models);
     if (usd == null) return '';
     const value = usd * quote.rate;
+    if (wholeUnits && value < 1000) {
+      if (value > 0 && value < 1) return '<' + quote.symbol + '1';
+      const rounded = Math.round(value);
+      return quote.symbol + (rounded === 1000 ? compactMoney.format(rounded) : rounded);
+    }
     return value > 0 && value < .05 ? '<' + quote.symbol + '0.1' : quote.symbol + compactMoney.format(value);
   }
   const price = money(usage);

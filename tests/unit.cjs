@@ -1327,6 +1327,23 @@ test('Codex uses cumulative deltas once and separates models without adding reas
   assert.match(hover.html, /&lt;unknown&gt;/);
 });
 
+test('ruble and yen estimates round only for display and keep compact thousands', () => {
+  const { claudeSamples, summarize } = require('../src/chatUsage');
+  const { chatHover } = require('../src/chatHover');
+  const model = 'claude-opus-5-5';
+  const usage = summarize(claudeSamples({ effort: 'high', message: { model, usage: { input_tokens: 250000, output_tokens: 0 } } }));
+  for (const [currency, symbol] of [['RUB', '₽'], ['JPY', '¥']]) {
+    const hover = rate => chatHover({ usage }, currency, { quotes: { [currency]: { rate, date: '2026-12-15' } } });
+    assert.equal(hover(100.1).price, symbol + '100');
+    assert.equal(hover(100.6).price, symbol + '101');
+    assert.ok(hover(100.1).text.includes('High In 250K Out 0 100% ' + symbol + '100'));
+    assert.ok(!hover(100.1).html.includes(symbol + '100.1'));
+    assert.equal(hover(.9).price, '<' + symbol + '1');
+    assert.equal(hover(999.6).price, symbol + '1.0K');
+    assert.equal(hover(1230).price, symbol + '1.2K');
+  }
+});
+
 test('daily feeds reprice saved usage, persist separately and skip requests when disabled', async t => {
   const { DailyRates } = require('../src/dailyRates');
   const { claudeSamples, summarize } = require('../src/chatUsage');
@@ -1357,7 +1374,7 @@ test('daily feeds reprice saved usage, persist separately and skip requests when
   assert.equal(calls.length, 2);
   assert.equal(chatHover({ usage }, 'RUB', rates).price, '₽1.2K');
   assert.match(chatHover({ usage }, 'CNY', rates).html, /CNY ¥105\.0/);
-  assert.match(chatHover({ usage }, 'JPY', rates).html, /JPY ¥105\.0/);
+  assert.match(chatHover({ usage }, 'JPY', rates).html, /JPY ¥105<\/strong>/);
   rates.configure('None');
   const reopened = new DailyRates(storage, () => {}, request);
   t.after(() => reopened.dispose());
