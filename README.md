@@ -2,9 +2,9 @@
 
 Find the conversation you started in this project and pick up where you left off. Workspace Chats brings Codex and Claude Code into one VS Code sidebar. Select a chat to open it in its original editor.
 
-![Sidebar with pinned, active and archived chats grouped by project](docs/screenshots/v0.20.14/top-usage.png)
+![Codex and Claude usage above grouped conversations with topic emojis, a pinned chat and an expanded archive](docs/screenshots/v0.20.19/overview.png)
 
-**Figure: The sidebar keeps pinned chats at the top of each group and archived chats together at the bottom.**
+**Figure: The white Codex and orange Claude icons identify each chat. The pin keeps Prepare the next release at the top of its group.**
 
 ## Get started
 
@@ -12,18 +12,32 @@ Find the conversation you started in this project and pick up where you left off
 2. Install [Workspace Chats](https://marketplace.visualstudio.com/items?itemName=madorsky-net.workspace-chats) and open a trusted local folder in desktop VS Code 1.140.0 or later.
 3. Open **Workspace Chats** in the Activity Bar, select your providers and choose **Save choices**. Click **+** to start a chat. With both providers enabled, use the badge on each plus button to choose one.
 
-![Codex and Claude usage meters, new chat buttons and provider icons beside each conversation](docs/screenshots/v0.20.19/provider-toolbar.png)
-
-**Figure: The white Codex and orange Claude icons identify each chat. The meters show how much of each allowance you’ve used.**
-
 ## Find and organize chats
 
-- **Find a conversation.** Search across both providers or use the filter to narrow the list. Hover over a status marker for details. Open **… → Chat status key** for the full legend.
-- **Group related work.** Create a group with the folder button. Drag a chat into it, or use the group’s **+** to start one there. For Claude, confirm the destination in Claude Code’s group picker.
-- **Keep important chats handy.** Right-click a chat to pin, rename or mark it unread. Pins stay with their group in this workspace.
-- **Bring a chat back.** Choose **… → Show archived chats**, right-click the conversation and select **Restore Chat**. Codex uses its own archive. Claude archives and renamed titles apply to this workspace’s sidebar.
+Search both providers by title, or use the filter to see which chats need a reply. Open **…** for workspace actions. Right-click a conversation to rename, pin, move or archive just that chat.
+
+| Workspace menu | Chat menu |
+| --- | --- |
+| ![More menu open below the three dots next to the search field](docs/screenshots/v0.20.19/toolbar.png) | ![Context menu open beside Add keyboard shortcuts in the Release group](docs/screenshots/v0.20.19/actions.png) |
+| **Figure: Use the toolbar to change sorting or show archived chats.** | **Figure: Right-click a chat to pin it within its group or reopen its editor.** |
+
+Create a group with the folder button. Click **+** on the group to start a conversation there, or drag an existing chat onto it. For Claude, confirm the destination in Claude Code’s group picker.
+
+![Compare build times dragged from Ungrouped over Infrastructure](docs/screenshots/v0.20.19/move.png)
+
+**Figure: The dashed outline shows where the chat will land when you release it.**
+
+To bring a chat back, choose **… → Show archived chats**, right-click the conversation and select **Restore Chat**. Codex uses its own archive. Claude archives and renamed titles apply to this workspace’s sidebar.
 
 **Missing a chat?** Open the folder where you started it and clear the search and filters. A separate Git worktree has its own history. If a Codex tab fails to load, copy any draft and save attachments before choosing **Reopen Chat Editor**.
+
+### What do the dots mean?
+
+An orange animation means work is in progress. A blue ring means the chat needs your input. A solid orange dot marks an unread result. Hover over a chat for details or open **… → Chat status key**.
+
+![Chat Status Key listing open, closed, working, needs input, unread and activity outside a listed tab](docs/screenshots/v0.20.19/key.png)
+
+**Figure: A gray dot marks an open, idle chat. An empty space means the chat is closed in this window.**
 
 ## Check usage
 
@@ -32,13 +46,24 @@ Hover over a countdown for the local reset time. Choose **View details** to see 
 - **Codex** reports daily tokens for the last 7 or 30 days. **Pending** means the account report hasn’t arrived yet. Refresh checks again.
 - **Claude** reports plan limits and spending through the Claude Code `/usage` command. Available meters vary by account. Workspace token counts are separate from plan limits.
 
+| Last 7 days | Last 30 days |
+| --- | --- |
+| ![Codex daily tokens with the date range menu open](docs/screenshots/v0.20.19/recent.png) | ![Codex monthly chart with a highlighted peak and expanded daily totals](docs/screenshots/v0.20.19/month.png) |
+| **Figure: Choose a date range or the current allowance cycle.** | **Figure: The orange line marks the peak. Expand Daily totals to read individual days.** |
+
+## Choose Codex models
+
+With both providers enabled, open **… → Model configuration (Codex)**. With Codex alone, choose **… → Model configuration**. Select your default model and reasoning effort, check the models you want in the picker, then save and reload VS Code.
+
+![Codex model dialog showing a new available model above two selected models](docs/screenshots/v0.20.18/model-configuration.png)
+
+**Figure: Refresh available models puts new choices at the top and keeps your existing selections.**
+
 ## Customize your workspace
 
 Open **… → Settings**. Choose **User** for all projects or **Workspace** for just this one. You can switch providers, add topic emojis, move usage below the list or adjust when chat rows wrap.
 
-For a shorter Codex model list, open **… → Model configuration**, choose your models and save. **Refresh available models** finds additions without changing your selections. Reload VS Code to update the picker.
-
-**Experimental direct Claude group moves** writes to Claude Code’s saved profile. Leave it off to use the native picker. If you enable it, restart VS Code before editing groups in Claude Code to avoid overwriting a move.
+The **Experimental direct Claude group moves** setting writes to Claude Code’s saved profile. Leave it off to use the native picker. If you enable it, restart VS Code before editing groups in Claude Code to avoid overwriting a move.
 
 ![All 11 Workspace Chats settings in VS Code, including providers, titles, groups and usage position](docs/screenshots/v0.20.19/all-settings.png)
 
@@ -50,4 +75,16 @@ Workspace Chats reads local history and activity for enabled providers and store
 
 Tested on Windows x64. macOS and Linux are unverified. Remote, WSL and untrusted workspaces are unsupported.
 
-[Release notes](CHANGELOG.md) · [Report a problem](https://github.com/madorsky-net/workspace-chats/issues) · [Development and migration](https://github.com/madorsky-net/workspace-chats/blob/main/CONTRIBUTING.md) · [MIT license](LICENSE.txt)
+## Contributing
+
+[Report a problem](https://github.com/madorsky-net/workspace-chats/issues) with your VS Code version, provider and steps to reproduce it. Use sample data in screenshots. See the [contributor guide](https://github.com/madorsky-net/workspace-chats/blob/main/CONTRIBUTING.md) for local builds, migration and pull requests.
+
+## Running the tests
+
+From the repository root on Windows, run `node --test tests/unit.cjs tests/writer.cjs` for fast checks. Run `.\tests\run-workspace.ps1` in PowerShell to test the packaged extension in a disposable VS Code profile.
+
+## License
+
+Workspace Chats is independent software under the [MIT License](LICENSE.txt). The provider extensions have their own terms.
+
+[Release notes](CHANGELOG.md) · [Source code](https://github.com/madorsky-net/workspace-chats)
