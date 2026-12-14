@@ -108,9 +108,9 @@ entries = {"[Content_Types].xml": content_types.encode(), "extension.vsixmanifes
 entries.update({"extension/" + p: (root / p).read_bytes() for p in runtime})
 if args.channel:
     changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
-    heading = f"## {version} â€” {args.channel.title()}"
+    heading = f"## {version} — {args.channel.title()}"
     if args.release_date:
-        heading += f" â€” {args.release_date}"
+        heading += f" — {args.release_date}"
     changelog, count = re.subn(r"^## Unreleased$", heading, changelog, flags=re.MULTILINE)
     if count != 1:
         raise ValueError("The changelog must have exactly one Unreleased section")
