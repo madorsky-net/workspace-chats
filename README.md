@@ -41,6 +41,16 @@ An orange animation means work is in progress. A blue ring means the chat needs 
 
 ## Check usage
 
+Hover over a chat to see input and output by model and reasoning effort. Each bar shows a share of the whole chat. Advisor calls appear separately when Claude records their usage. **Open** means the chat has a tab in this window.
+
+Choose **Workspace Chats → API Cost Currency** in Settings to see an estimated token cost beside each chat. **None** hides prices. The estimate uses bundled standard API rates, including cache pricing, and [ECB exchange rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) from 11 December 2026. Actual charges depend on your plan, service tier and tools. Older chats may only have a token total.
+
+![Chat hover showing input, output, token shares and cost by effort and advisor](docs/screenshots/v0.20.20/chat-usage-410.png)
+
+**Figure: The main model used 90% of the tokens. Three advisor calls used the remaining 10%.**
+
+### Account limits
+
 Hover over a countdown for the local reset time. Choose **View details** to see the numbers behind a meter.
 
 - **Codex** reports daily tokens for the last 7 or 30 days. **Pending** means the account report hasn’t arrived yet. Refresh checks again.
@@ -65,9 +75,9 @@ Open **… → Settings**. Choose **User** for all projects or **Workspace** for
 
 The **Experimental direct Claude group moves** setting writes to Claude Code’s saved profile. Leave it off to use the native picker. If you enable it, restart VS Code before editing groups in Claude Code to avoid overwriting a move.
 
-![All 11 Workspace Chats settings in VS Code, including providers, titles, groups and usage position](docs/screenshots/v0.20.19/all-settings.png)
+![Workspace Chats settings in VS Code, including providers, titles, groups and usage position](docs/screenshots/v0.20.19/all-settings.png)
 
-**Figure: All 11 settings appear together when you search for `@ext:madorsky-net.workspace-chats`.**
+**Figure: Find extension settings by searching for `@ext:madorsky-net.workspace-chats`.**
 
 ## Privacy and compatibility
 

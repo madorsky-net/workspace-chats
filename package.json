@@ -2,7 +2,7 @@
   "name": "workspace-chats",
   "displayName": "Workspace Chats for Codex and Claude",
   "description": "Organize Codex and Claude Code chats by project in VS Code. Use either provider or both, track usage and reopen conversations in native editor tabs.",
-  "version": "0.20.19",
+  "version": "0.20.20",
   "icon": "media/ink-cyan.png",
   "license": "MIT",
   "publisher": "madorsky-net",
@@ -81,6 +81,13 @@
           "scope": "resource",
           "default": "🔒️ Security, authentication, permissions and secrets\n🚀 Delivery pipelines, releases and deployments\n🧱 Infrastructure, networking, environments and config\n🔊 Observability, logging and monitoring\n🧑‍💻 Developer tooling, editors and extensions\n💬 Wording and customer-facing renames\n📝 Documentation and guides\n📈 Planning, progress and sprints\n🐛 Bugs and regressions\n🏗️ Architecture, refactoring and discovery\n✨ Features, UI and UX\n🏗️ Otherwise",
           "markdownDescription": "Write one emoji and its topics per line. Example: `🧪 Tests, QA and coverage`. Topics match words in the title and opening preview. Earlier lines win ties. An optional line such as `🏗️ Otherwise` sets the fallback. Applies to saved Codex thread names and Claude sidebar titles when **Auto Title Emoji** is on."
+        },
+        "workspaceChats.apiCostCurrency": {
+          "type": "string",
+          "enum": ["None", "USD", "AUD", "CAD", "EUR", "GBP", "JPY"],
+          "default": "None",
+          "scope": "window",
+          "description": "Estimate chat token costs at standard API rates using bundled prices and 11 Dec 2026 exchange rates. Select None to hide prices."
         },
         "workspaceChats.chatRowWrapWidth": {
           "type": "number",

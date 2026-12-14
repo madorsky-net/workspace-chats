@@ -99,7 +99,7 @@ class Sidebar {
           refreshVisible();
         }
 
-        if (e.affectsConfiguration('workspaceChats.titleEmojiRules')) this.sessions.renderChats();
+        if (e.affectsConfiguration('workspaceChats.titleEmojiRules') || e.affectsConfiguration('workspaceChats.apiCostCurrency')) this.sessions.renderChats();
         if (e.affectsConfiguration('workspaceChats.usagePosition')) this.renderUsage();
         if (e.affectsConfiguration('workspaceChats.chatRowWrapWidth')) this.sessions.renderRowLayout();
         if (e.affectsConfiguration('claudeCode.newLook')) syncLook();
@@ -514,6 +514,11 @@ class Sidebar {
       row.display = displayState(row, row.observation, this.preferences.seen[row.id]);
       rows.set(row.id, row);
     }
+    this.activity.loadUsage(rows, () => {
+      if (this.epoch !== epoch) return;
+      for (const row of this.rows.values()) row.usage = this.activity.usageCache.get(row.id)?.usage;
+      this.tree.event.fire();
+    });
     const previousRows = this.rows;
     this.rows = rows;
     if (this.startupPhase === 'loading') {

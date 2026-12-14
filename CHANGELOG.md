@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Hover over a chat to compare model, effort and advisor usage. Choose an API cost currency to add estimated token costs to chat rows. Open and Closed show tab status without attributing unread marks to a user. Local build 0.20.20, issue #110, PR #111.
+
 - Refresh Model configuration to discover models in the installed Codex catalog and its local cache while keeping your shortlist and default. Development build 0.20.18, issue #92, PR #94.
 
 - Local VSIX builds link to versioned screenshots so the VS Code Details view can load them. Local build 0.20.112, issue #103, PR #99.

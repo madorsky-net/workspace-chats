@@ -48,7 +48,7 @@ const key = [
   ['closed', 'Closed', 'A read chat with no open session tab here. Its marker space is empty.'],
   ['working', 'Working', 'The provider is working on the current turn.'],
   ['waiting', 'Needs input', 'Open the chat to answer a question or review a permission request.'],
-  ['unread', 'Unread', 'A finished result needs reading, or the chat was manually marked unread.'],
+  ['unread', 'Unread', 'This chat has an unread result or an unread marker.'],
   ['workingElsewhere', 'Working outside a listed tab', 'The provider reports activity without an identified session tab here.'],
   ['waitingElsewhere', 'Needs input outside a listed tab', 'The live chat is waiting for input outside an identified session tab here.'],
 ];
