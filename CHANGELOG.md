@@ -6,6 +6,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 - Local VSIX builds link to versioned screenshots so the VS Code Details view can load them. Local build 0.20.112, issue #103, PR #99.
 
+- Keep README screenshots available without exceeding the Marketplace upload limit. Issue #104, PR #105.
+
 - VS Code settings now use Workspace Chats labels. Existing preferences migrate to the new keys at the same scope. Local build 0.20.111, issue #102, PR #99.
 
 - Experiment with direct Claude group moves without focusing a tab. Off by default. Restart VS Code before editing groups in Claude Code to avoid losing changes. Local build 0.20.110, issue #100, PR #99.
@@ -22,7 +24,7 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 - Selecting a saved Claude conversation opens a native Claude Code tab in the active editor group. The plus button still starts a new chat. Local build 0.20.104, issue #98, PR #99.
 
-## 0.20.102 — Preview — 2026-12-13
+## 0.20.102 â€” Preview â€” 2026-12-13
 
 - Aligned the credit amount with the percentages above it in the sidebar and Claude usage details. Local build 0.20.101, PR #96, issue #97.
 
@@ -35,15 +37,15 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 - See Claude plan limits and reported credit allowances in the sidebar. Workspace tokens moved to View details. Local build 0.20.96, PR #96, issue #97.
 - Enable Claude in VS Code Settings to open a native Claude editor from the Workspace Chats toolbar alongside Codex. The workspace opt-in adds local Claude history, token totals and square create buttons with a small provider icon above each plus. Issue #95, PR #96.
 
-## 0.20.89 — Preview — 2026-12-12
+## 0.20.89 â€” Preview â€” 2026-12-12
 
 - Windows writer identification allows extra time for cold helper startup. Release checks report missed owner lookups and retry Codex installation failures. Issue #91, PR #93.
 
-## 0.20.86 — Stable — 2026-12-12
+## 0.20.86 â€” Stable â€” 2026-12-12
 
 - New sidebar chats use keywords from the opening request to keep the subject visible in short titles. Development build 0.20.17, issue #88, PR #89.
 
-## 0.20.81 — Stable — 2026-12-10
+## 0.20.81 â€” Stable â€” 2026-12-10
 
 - New local PR previews open Workspace Chats in the right-hand Secondary Side Bar, with Explorer on the left. Issue #85, PR #86.
 
@@ -51,36 +53,36 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 - Contributors can preview a pull request on Windows with its packaged extension and disposable sample chats using the repository skill. PR #81.
 
-## 0.20.75 — Stable — 2026-12-09
+## 0.20.75 â€” Stable â€” 2026-12-09
 
 - Choose when chat rows wrap in **Chat Row Wrap Width**. The default is 350 CSS pixels. Set it to 0 to keep token usage and age inline. Development build 0.20.15, PR #79.
 
-## 0.20.67 — Stable — 2026-12-09
+## 0.20.67 â€” Stable â€” 2026-12-09
 
 - Choose **Last 30 days** in Usage details to compare daily token counts across allowance resets. The chart highlights peak days and shows labeled gridlines. Expand **Daily totals** to scroll through exact counts, starting with today. PR #78.
 
 - Chat token usage and age stay beside the title until the sidebar is 360 pixels wide. The Marketplace overview shows the more compact sidebar layout. Development build 0.20.14, PR #78.
 
-## 0.20.59 — Stable — 2026-12-09
+## 0.20.59 â€” Stable â€” 2026-12-09
 
 - Install Workspace Chats for Codex on desktop VS Code 1.140.0 and later. Windows x64 release checks cover the minimum and all stable patches in editor release lines updated in the last two calendar months. Development build 0.20.13, PR #76.
 
-## 0.20.54 — Stable — 2026-12-09
+## 0.20.54 â€” Stable â€” 2026-12-09
 
 - Install Workspace Chats for Codex on desktop VS Code 1.143.1 and later. Release checks now exercise the packaged extension and organizer migration on four Windows x64 editor versions. Development build 0.20.12, PR #74.
 
-## 0.20.48 — Stable — 2026-12-09
+## 0.20.48 â€” Stable â€” 2026-12-09
 
 - First stable release of **Workspace Chats for Codex**. Group and pin native Codex conversations by project, search chat history, follow activity and usage, and reopen the original conversations in the official editor.
 - Install on desktop VS Code 1.149 or later with the official Codex extension. Marketplace preview users can choose **Switch to Release Version**. Users of the former local publisher can [transfer saved groups and pins](https://github.com/madorsky-net/workspace-chats#local-builds-and-existing-installations).
 
-## 0.20.43 — Preview — 2026-12-09
+## 0.20.43 â€” Preview â€” 2026-12-09
 
 - Find **Workspace Chats for Codex** by its new Marketplace name or the `codex` tag. Existing installations receive the update under the same extension ID. Development build 0.20.11, PR #70.
 
-## 0.20.38 — Preview — 2026-12-09
+## 0.20.38 â€” Preview â€” 2026-12-09
 
-- Open the public source repository, project guide or issue tracker from the extension listing. Queued archives now use Codex’s turn history when the local index is catching up. Development build 0.20.10, PR #68.
+- Open the public source repository, project guide or issue tracker from the extension listing. Queued archives now use Codexâ€™s turn history when the local index is catching up. Development build 0.20.10, PR #68.
 
 - Added more space above and below the sidebar search field on narrow and wide layouts. Development build 0.20.9, PR #67.
 
@@ -90,24 +92,24 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 - Archive tries immediately for an already-closed chat held by this VS Code window. If the native editor still owns it, a button opens that chat so you can archive it there. The sidebar also recognizes an unfinished turn from an earlier process when you reopen its chat. Development build 0.20.8, PR #66.
 
-## 0.20.28 — Preview — 2026-12-09
+## 0.20.28 â€” Preview â€” 2026-12-09
 
-- Search stays open in the sidebar. Type to filter, then click × or press Escape to clear. Chat rows use a monochrome pin and compact counts such as `41.7M`. Hover for the exact token total and whether the tab is open. Development build 0.20.4, PR #62.
+- Search stays open in the sidebar. Type to filter, then click Ã— or press Escape to clear. Chat rows use a monochrome pin and compact counts such as `41.7M`. Hover for the exact token total and whether the tab is open. Development build 0.20.4, PR #62.
 - Toolbar, chat and action tooltips have rounded corners and support keyboard focus. Development build 0.20.5, PR #63.
-- Usage details shows **Lifetime tokens**, neutral action buttons and a borderless close ×. Development build 0.20.6, PR #63.
+- Usage details shows **Lifetime tokens**, neutral action buttons and a borderless close Ã—. Development build 0.20.6, PR #63.
 - Chat rows now show just the token count and last activity time. The leading marker identifies working, needs-input and unread chats. Hover over a row for details or use the status filters. Development build 0.20.7, PR #64.
-- Sidebar tooltips have a slightly brighter outline that follows the current theme. Open **Changelog** on the extension’s VS Code details page to read the bundled release history. PR #64.
+- Sidebar tooltips have a slightly brighter outline that follows the current theme. Open **Changelog** on the extensionâ€™s VS Code details page to read the bundled release history. PR #64.
 
-## 0.20.21 — Preview — 2026-12-09
+## 0.20.21 â€” Preview â€” 2026-12-09
 
 - Fixed the screenshot and license URLs in the public Marketplace description. Added a signed-out check that compares the rendered screenshots with the original PNGs. PR #61.
 
-## 0.20.16 — Preview — 2026-12-09
+## 0.20.16 â€” Preview â€” 2026-12-09
 
 - In narrow sidebars, chat details are indented below the title. In wider sidebars, they align at the right edge. Development build 0.20.3, PR #59.
 - Set the Marketplace package visibility to public so people can download the VSIX without signing in. PR #60.
 
-## 0.20.11 — Preview — 2026-12-09
+## 0.20.11 â€” Preview â€” 2026-12-09
 
 The first Marketplace upload brought the local organizer to the **madorsky-net** publisher. It opens native Codex chats, organizes them by workspace and group, and shows activity, quota and account usage. The published package requires desktop VS Code 1.149 or later and the official OpenAI Codex extension. Existing local-build users can transfer their saved organizer settings using the publisher migration described in the README.
 
@@ -136,8 +138,8 @@ The dates below record when a build entered the main branch. PR numbers identify
 | 0.19.8 | #49 | Waited for Codex history before restoring the last viewed chat. |
 | 0.19.7 | #48 | Bounded the archive wait when Codex continued to hold a closed conversation. |
 | 0.19.6 | #47 | Refreshed new chat tab titles after the first completed reply. |
-| 0.19.5 | #46 | Kept opening-message previews out of saved titles and linked to the extension’s VS Code settings. |
-| 0.19.4 | #45 | Applied the filter menu’s checkbox style across the sidebar. |
+| 0.19.5 | #46 | Kept opening-message previews out of saved titles and linked to the extensionâ€™s VS Code settings. |
+| 0.19.4 | #45 | Applied the filter menuâ€™s checkbox style across the sidebar. |
 | 0.19.3 | #44 | Showed a loading state until Codex history was ready. |
 | 0.19.2 | #43 | Kept the tab-title refresh action available after switching editors. |
 | 0.19.1 | #42 | Cleared the previous account address when usage became unavailable. |
@@ -187,6 +189,6 @@ The dates below record when a build entered the main branch. PR numbers identify
 | 0.4.2 | #3 | Added **Create group** to the toolbar. |
 | 0.4.1 | #2 | Sized the usage view to its contents. |
 | 0.4.0 | #1 | Made the sidebar usage bars configurable. |
-| 0.3.0 | — | Added the visual status key and distinguished open, working, needs-input and unread chats. |
-| 0.2.0 | — | Added drag-and-drop grouping, native chat renaming, read controls, editor recovery and a collapsible usage footer. |
-| 0.1.0 | — | Opened local Codex threads in native editors and added workspace history, groups, pins, sorting, archive and restore. |
+| 0.3.0 | â€” | Added the visual status key and distinguished open, working, needs-input and unread chats. |
+| 0.2.0 | â€” | Added drag-and-drop grouping, native chat renaming, read controls, editor recovery and a collapsible usage footer. |
+| 0.1.0 | â€” | Opened local Codex threads in native editors and added workspace history, groups, pins, sorting, archive and restore. |
