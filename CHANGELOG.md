@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Claude chats get their topic emoji in Claude Code too, so the tab header and Claude’s sessions list match the sidebar. When you open a chat from the sidebar, Workspace Chats renames it once through Claude’s own rename box. Chats still named after their first prompt, chats renamed in Workspace Chats and archived chats are left alone. Local build 0.20.116, issue #115, PR #116.
+
 - Claude group moves appear in Claude Code immediately. Workspace Chats makes each move in Claude’s own group picker and shows **Moving to …** in the row and a progress notification until Claude confirms. Replaces the experimental direct setting, which needed a VS Code restart. Local build 0.20.113, issue #100, PR #112.
 
 - Drag a Claude chat onto **Ungrouped** to take it out of its group. Claude Code has no ungroup command for other extensions, so the chat moves into a Claude group named **Ungrouped (Claude)**, which Workspace Chats lists under Ungrouped. The README now lists this under Known limitations. Local build 0.20.117, PR #112.

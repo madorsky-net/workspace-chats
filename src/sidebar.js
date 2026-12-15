@@ -10,7 +10,7 @@ const { detailsHtml, dashboard } = require('./usageDetails');
 const { sortChats, sortOptions, compactTokens, plain } = require('./catalog');
 const { Codex } = require('./rpc');
 const claudeUsage = require('./claudeUsage');
-const { pickerPlan, landedGroup, landedOnTarget, driveGroupPicker } = require('./claudePicker');
+const { pickerPlan, landedGroup, landedOnTarget, driveGroupPicker, driveRenameBox } = require('./claudePicker');
 const { UNGROUPED, readGroups, importGroups, readPanels, matchPanels } = require('./claudeGroups');
 const { loadClaude } = require('./claude');
 const { treeNodes } = require('./views');
@@ -246,6 +246,44 @@ class SidebarView {
         ['waiting', 'running'].includes(row.display) ? row.display : local?.unread ? 'unread' : row.display };
   }
 
+  // The emoji the sidebar shows but Claude Code does not have yet. Prompt-based
+  // titles are left alone: a saved title would stop Claude naming the chat.
+  claudeEmojiTitle(id) {
+    const raw = this.claudeRows?.get(id), row = this.claudeRow(id);
+    if (!raw?.named || !row || row.archived || this.model.preferences.claude?.[id]?.title || row.title === raw.title) return;
+    return row.title;
+  }
+
+  // Claude Code renames a session only through its own box for the active tab.
+  // Run it right after the user opens the chat, before they start typing there.
+  queueClaudeEmoji(id) {
+    const title = this.claudeEmojiTitle(id);
+    this.claudeEmojiTried ??= new Set();
+    if (!title || this.claudeEmojiTried.has(id)) return;
+    this.claudeEmojiTried.add(id);
+    const run = () => this.addClaudeEmoji(id, title).catch(() => {});
+    this.claudeMoveQueue = (this.claudeMoveQueue ?? Promise.resolve()).then(run, run);
+    return this.claudeMoveQueue;
+  }
+
+  async addClaudeEmoji(id, title, wait = ms => new Promise(resolve => setTimeout(resolve, ms))) {
+    const active = () => vscode.window.state.focused &&
+      this.claudeTabs(true).get(vscode.window.tabGroups.activeTabGroup.activeTab) === id;
+    for (let n = 0; n < 40 && !active(); n++) await wait(150);
+    // Claude refuses a tab that is still connecting.
+    await wait(900);
+    if (!active() || this.claudeEmojiTitle(id) !== title) return;
+    await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: 'Adding topic emoji…' }, async () => {
+      const drive = () => driveRenameBox({ title, wait, clipboard: vscode.env.clipboard,
+        execute: (command, ...args) => vscode.commands.executeCommand(command, ...args) });
+      let box = await drive();
+      if (!box.opened && box.retry && active() && this.claudeEmojiTitle(id) === title) { await wait(1200); box = await drive(); }
+      if (!box.opened) return;
+      await Promise.race([box.command, wait(3000)]);
+      await this.refreshClaude();
+    });
+  }
+
   async changeClaude(id, changes) {
     const row = this.claudeRow(id);
     if (!row || row.archived && changes.archived !== false) throw new Error('This Claude chat is no longer available.');
@@ -355,7 +393,7 @@ class SidebarView {
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     let opened;
     try {
-      if (!active()) await this.handleAction({ type: 'openClaude', id });
+      if (!active()) await this.handleAction({ type: 'openClaude', id, internal: true });
       for (let n = 0; n < 40 && live() && !active(); n++) await wait(150);
       if (!live()) return;
       if (!active()) return '“' + row.title + '”: its Claude tab did not open.';
@@ -498,6 +536,7 @@ class SidebarView {
         throw new Error('Could not open this conversation in Claude Code. Update Claude Code or select the chat from its Session History.');
       }
       if (this.model.preferences.claude?.[message.id]?.unread) await this.changeClaude(message.id, { unread: false });
+      if (!message.internal) void this.queueClaudeEmoji(message.id);
       return;
     }
     if (message.type === 'retryStartup') return this.model.refresh(true);

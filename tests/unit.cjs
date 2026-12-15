@@ -114,6 +114,69 @@ test('Claude picker driving closes other quick inputs, preserves the clipboard a
   assert.deepEqual(dismissed.calls, ['workbench.action.closeQuickOpen', PICKER]);
 });
 
+test('Claude rename box gets the emoji title by paste, keeps the clipboard and stops when refused', async () => {
+  const { driveRenameBox, RENAME } = require('../src/claudePicker');
+  const wait = () => new Promise(resolve => setImmediate(resolve));
+  const harness = (settleEarly) => {
+    const calls = [];
+    let clip = 'user text', finish;
+    const execute = command => {
+      calls.push(command);
+      if (command !== RENAME) return Promise.resolve();
+      return settleEarly ? Promise.resolve() : new Promise(resolve => { finish = resolve; });
+    };
+    const clipboard = { readText: async () => clip, writeText: async text => { calls.push('clipboard:' + text); clip = text; } };
+    return { calls, execute, clipboard, finish: () => finish?.(), clip: () => clip };
+  };
+  const box = harness(false);
+  const renaming = driveRenameBox({ ...box, wait, title: '🧪 Fix tests' });
+  for (let i = 0; i < 10; i++) await wait();
+  box.finish();
+  assert.equal((await renaming).opened, true);
+  assert.deepEqual(box.calls, ['workbench.action.closeQuickOpen', RENAME, 'clipboard:🧪 Fix tests',
+    'editor.action.clipboardPasteAction', 'clipboard:user text', 'workbench.action.acceptSelectedQuickOpenItem']);
+  assert.equal(box.calls.includes('editor.action.selectAll'), false);
+  assert.equal(box.clip(), 'user text');
+  const refused = harness(true);
+  const refusal = await driveRenameBox({ ...refused, wait, title: '🧪 Fix tests' });
+  assert.deepEqual([refusal.opened, refusal.retry], [false, true]);
+  assert.deepEqual(refused.calls, ['workbench.action.closeQuickOpen', RENAME]);
+});
+
+test('Claude chats get their topic emoji once, only when opened from the sidebar and titled by Claude', async t => {
+  const { SidebarView } = require('../src/sidebar');
+  const view = Object.create(SidebarView.prototype);
+  const id = 'claude:' + ids[0];
+  let emoji = true;
+  const original = vs.workspace;
+  t.after(() => { vs.workspace = original; });
+  vs.workspace = { getConfiguration: () => ({ get: key => key === 'autoTitleEmoji' ? emoji : '🧪 Otherwise' }) };
+  view.model = { scope: { folders: [project] }, preferences: { claude: {} } };
+  view.claudeScope = view.model.scope;
+  view.claudeEnabled = () => true;
+  const row = { id, sessionId: ids[0], cwd: project, title: 'Fix tests', named: true };
+  view.claudeRows = new Map([[id, row]]);
+  assert.equal(view.claudeEmojiTitle(id), '🧪 Fix tests');
+  view.claudeRows.set(id, { ...row, named: false });
+  assert.equal(view.claudeEmojiTitle(id), undefined, 'a prompt-based title would block Claude naming the chat');
+  view.claudeRows.set(id, { ...row, title: '🐛 Fix tests' });
+  assert.equal(view.claudeEmojiTitle(id), undefined);
+  view.claudeRows.set(id, row);
+  view.model.preferences.claude[id] = { title: 'Manual title' };
+  assert.equal(view.claudeEmojiTitle(id), undefined);
+  view.model.preferences.claude[id] = { archived: true };
+  assert.equal(view.claudeEmojiTitle(id), undefined);
+  view.model.preferences.claude[id] = {};
+  emoji = false;
+  assert.equal(view.claudeEmojiTitle(id), undefined);
+  emoji = true;
+  const renames = [];
+  view.addClaudeEmoji = async (...args) => renames.push(args);
+  await view.queueClaudeEmoji(id);
+  await view.queueClaudeEmoji(id);
+  assert.deepEqual(renames, [[id, '🧪 Fix tests']]);
+});
+
 test('Claude moves show progress in the row, run in order and confirm the intended group', async t => {
   const { SidebarView } = require('../src/sidebar');
   const view = Object.create(SidebarView.prototype);
