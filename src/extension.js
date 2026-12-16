@@ -66,7 +66,10 @@ class Sidebar {
     };
     const syncTab = () => {
       if (!this.providers.codex) {
-        if (this.providers.claude) this.tree.event.fire();
+        if (this.providers.claude) {
+          this.tree.event.fire();
+          void this.rememberChat(this.activeLastChat());
+        }
         return;
       }
       const ids = openChatIds(vscode.window.tabGroups.all);
@@ -79,7 +82,7 @@ class Sidebar {
         this.tree.event.fire();
       }
       void this.recordActive();
-      void this.rememberChat(active);
+      void this.rememberChat(this.activeLastChat());
       this.updateTabTitleOffer();
     };
     const syncLook = () => { this.icons = loadMarkers(); this.tree.event.fire(); };
@@ -116,6 +119,24 @@ class Sidebar {
     this.changeScope();
     const restored = vscode.window.tabGroups.all.flatMap(group => group.tabs.filter(tabChatId));
     if (this.providers.codex) void this.startEditors(restored);
+    else if (this.providers.claude) void this.restoreLastChat();
+  }
+
+  // The active editor's chat: a Codex editor, or a Claude tab matched by its saved session ID.
+  activeLastChat() {
+    const codex = activeChat(false);
+    if (codex || !this.providers?.claude) return codex;
+    const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
+    if (tab?.input?.viewType?.endsWith('claudeVSCodePanel')) return this.sessions.claudeTabs(true).get(tab);
+  }
+
+  // Claude history loads separately from Codex. Wait for this workspace's rows.
+  async claudeReady() {
+    for (let n = 0; n < 40 && this.sessions.claudeScope !== this.scope; n++) {
+      await this.sessions.refreshClaude();
+      if (this.sessions.claudeScope !== this.scope) await new Promise(resolve => setTimeout(resolve, 150));
+    }
+    return this.sessions.claudeScope === this.scope;
   }
 
   async rememberChat(id) {
@@ -123,7 +144,7 @@ class Sidebar {
     this.lastCandidate = id;
     const epoch = this.epoch;
     try {
-      const row = this.rows.get(id) ?? await this.member(id, false);
+      const row = id.startsWith('claude:') ? this.sessions?.claudeRow(id) : this.rows.get(id) ?? await this.member(id, false);
       if (row && !row.archived && epoch === this.epoch && this.lastCandidate === id &&
           this.context.workspaceState.get(lastChatKey) !== id) {
         await this.context.workspaceState.update(lastChatKey, id);
@@ -202,16 +223,26 @@ class Sidebar {
   async restoreLastChat() {
     const id = this.context.workspaceState.get(lastChatKey);
     const settings = vscode.workspace.getConfiguration('workspaceChats');
-    if (!this.scope.folders.length || !validId(id) || this.preferences.pendingArchives?.[id] || !settings.get('restoreLastChatOnStartup') || activeChat(false) === id) {
-      return this.rememberChat(activeChat(false));
+    const claude = typeof id === 'string' && id.startsWith('claude:');
+    if (!this.scope.folders.length || !(claude ? this.providers?.claude && validId(id.slice(7)) : this.providers?.codex !== false && validId(id)) ||
+        this.preferences.pendingArchives?.[id] || !settings.get('restoreLastChatOnStartup') || activeChat(false) === id) {
+      return this.rememberChat(this.activeLastChat());
     }
     const initialTab = vscode.window.tabGroups.activeTabGroup.activeTab;
     const epoch = this.epoch;
-    const shouldRestore = () => epoch === this.epoch && !this.closed && this.startupPhase === 'ready' &&
-      initialTab === vscode.window.tabGroups.activeTabGroup.activeTab && activeChat(false) !== id &&
+    const shouldRestore = () => epoch === this.epoch && !this.closed && (claude || this.startupPhase === 'ready') &&
+      initialTab === vscode.window.tabGroups.activeTabGroup.activeTab && this.activeLastChat() !== id &&
       vscode.workspace.getConfiguration('workspaceChats').get('restoreLastChatOnStartup');
     this.restoringChat = true;
     try {
+      if (claude) {
+        // VS Code may already have restored this chat's native tab as the active editor.
+        if (!await this.claudeReady() || !shouldRestore()) return;
+        const row = this.sessions.claudeRow(id);
+        if (!row || row.archived) await this.context.workspaceState.update(lastChatKey, undefined);
+        else await this.sessions.handleAction({ type: 'openClaude', id });
+        return;
+      }
       if (this.startupPhase === 'loading') await this.refreshHistory();
       if (!shouldRestore()) return;
       const row = await this.member(id, false);
@@ -226,7 +257,7 @@ class Sidebar {
       return;
     } finally {
       this.restoringChat = false;
-      if (epoch === this.epoch) await this.rememberChat(activeChat(false));
+      if (epoch === this.epoch) await this.rememberChat(this.activeLastChat());
     }
     void this.recordActive();
   }

@@ -635,6 +635,54 @@ test('last viewed chat survives file tabs and ignores stale membership results',
   assert.deepEqual([...state.values()], [ids[1]]);
 });
 
+test('the last viewed Claude chat is remembered and restored ahead of an older Codex chat', async t => {
+  const claudeId = 'claude:' + ids[1];
+  const savedWorkspace = vs.workspace, savedTabs = vs.window.tabGroups;
+  t.after(() => { vs.workspace = savedWorkspace; vs.window.tabGroups = savedTabs; });
+  vs.workspace = { getConfiguration: () => ({ get: () => true }) };
+  const claudeTab = { input: { viewType: 'mainThreadWebview-claudeVSCodePanel' } }, other = { input: {} };
+  const group = { activeTab: other };
+  vs.window.tabGroups = { all: [group], activeTabGroup: group };
+  const state = new Map([['workspaceChats.lastViewedChat', ids[0]]]);
+  const opened = [];
+  const rows = new Map([[claudeId, { id: claudeId, archived: false }]]);
+  const sessions = { claudeScope: undefined, claudeRow: id => rows.get(id),
+    claudeTabs: () => new Map(group.activeTab === claudeTab ? [[claudeTab, claudeId]] : []),
+    refreshClaude: async () => { sessions.claudeScope = sidebar.scope; },
+    handleAction: async message => { opened.push(message); group.activeTab = claudeTab; } };
+  const sidebar = Object.assign(Object.create(Sidebar.prototype), {
+    scope: { folders: [project] }, preferences: {}, epoch: 1, startupPhase: 'loading', sessions,
+    providers: { codex: true, claude: true }, rows: new Map(),
+    context: { workspaceState: { get: key => state.get(key), update: async (key, value) => { if (value === undefined) state.delete(key); else state.set(key, value); } } },
+    member: async () => { throw Error('Codex lookup must not run for a Claude chat'); }, recordActive() {},
+    refreshHistory: async () => { throw Error('Claude restore must not wait for Codex history'); },
+  });
+  // Selecting the Claude tab records it as the last viewed chat.
+  group.activeTab = claudeTab;
+  await sidebar.rememberChat(sidebar.activeLastChat());
+  assert.equal(state.get('workspaceChats.lastViewedChat'), claudeId);
+  // After a reload with the native tab already active, nothing reopens.
+  sessions.claudeScope = undefined;
+  await sidebar.restoreLastChat();
+  assert.deepEqual(opened, []);
+  // With another editor active, the Claude chat reopens in its native tab.
+  sidebar.lastCandidate = undefined;
+  group.activeTab = other; sessions.claudeScope = undefined;
+  await sidebar.restoreLastChat();
+  assert.deepEqual(opened, [{ type: 'openClaude', id: claudeId }]);
+  assert.equal(state.get('workspaceChats.lastViewedChat'), claudeId);
+  // A deleted or archived Claude chat is forgotten instead of restored.
+  rows.set(claudeId, { id: claudeId, archived: true });
+  group.activeTab = other; sessions.claudeScope = undefined;
+  await sidebar.restoreLastChat();
+  assert.equal(opened.length, 1);
+  assert.equal(state.has('workspaceChats.lastViewedChat'), false);
+  // Archived Claude chats are not remembered.
+  sidebar.lastCandidate = undefined; group.activeTab = claudeTab;
+  await sidebar.rememberChat(claudeId);
+  assert.equal(state.has('workspaceChats.lastViewedChat'), false);
+});
+
 test('startup skips a missing chat and yields to a newly selected editor during lookup', async (t) => {
   const group = { activeTab: {} };
   const savedWorkspace = vs.workspace;
