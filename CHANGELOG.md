@@ -6,6 +6,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 - Claude group moves appear in Claude Code immediately. Workspace Chats makes each move in Claude’s own group picker and shows **Moving to …** in the row and a progress notification until Claude confirms. Replaces the experimental direct setting, which needed a VS Code restart. Local build 0.20.113, issue #100, PR #112.
 
+- Drag a Claude chat onto **Ungrouped** to take it out of its group. Claude Code has no ungroup command for other extensions, so the chat moves into a Claude group named **Ungrouped (Claude)**, which Workspace Chats lists under Ungrouped. The README now lists this under Known limitations. Local build 0.20.117, PR #112.
+
 - Deleting a group that also exists in Claude Code explains how to delete it there instead of letting the next refresh restore it. Local build 0.20.114, issue #100, PR #112.
 
 - Rename and Archive clear when the pointer leaves a chat after pinning or unpinning it. Issue #108, PR #109.

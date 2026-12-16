@@ -11,7 +11,7 @@ const { sortChats, sortOptions, compactTokens, plain } = require('./catalog');
 const { Codex } = require('./rpc');
 const claudeUsage = require('./claudeUsage');
 const { pickerPlan, landedGroup, landedOnTarget, driveGroupPicker } = require('./claudePicker');
-const { readGroups, importGroups, readPanels, matchPanels } = require('./claudeGroups');
+const { UNGROUPED, readGroups, importGroups, readPanels, matchPanels } = require('./claudeGroups');
 const { loadClaude } = require('./claude');
 const { treeNodes } = require('./views');
 const { prefixedTitle } = require('./titleEmoji');
@@ -284,17 +284,16 @@ class SidebarView {
 
   // Moves run one at a time because each one needs the editor and the picker.
   // Rows show the pending move from this map, so refreshes keep the indicator.
+  // Ungrouping moves the chat into Claude's "Ungrouped (Claude)" group, which
+  // the sidebar lists under Ungrouped. Claude Code has no other way to ungroup.
   moveClaudeChats(ids, destination) {
-    if (destination === ':ungrouped') {
-      void vscode.window.showInformationMessage('Remove the chat from its group in Claude Code. Workspace Chats will follow that change.');
-      return Promise.resolve();
-    }
-    const target = this.model.preferences.groups.find(g => g.id === destination);
+    const target = destination === ':ungrouped' ? this.ungroupTarget ??= { label: UNGROUPED, shown: 'Ungrouped' } :
+      this.model.preferences.groups.find(g => g.id === destination);
     if (!target) return Promise.resolve();
     this.pendingClaudeMoves ??= new Map();
     const queued = [...new Set(ids)].filter(id => this.claudeRow(id)?.archived === false && !this.pendingClaudeMoves.has(id));
     if (!queued.length) return Promise.resolve();
-    for (const id of queued) this.pendingClaudeMoves.set(id, { label: target.label, waiting: true });
+    for (const id of queued) this.pendingClaudeMoves.set(id, { label: target.shown ?? target.label, waiting: true });
     this.renderChats();
     const run = () => this.runClaudeMoves(queued, target).finally(() => {
       for (const id of queued) this.pendingClaudeMoves.delete(id);
@@ -306,15 +305,17 @@ class SidebarView {
 
   async runClaudeMoves(ids, target) {
     const scope = this.model.scope;
-    const live = () => scope === this.model.scope && this.claudeEnabled() && this.model.preferences.groups.includes(target);
-    const progress = { location: vscode.ProgressLocation.Notification, title: 'Moving to “' + target.label + '”' };
+    const live = () => scope === this.model.scope && this.claudeEnabled() &&
+      (target === this.ungroupTarget || this.model.preferences.groups.includes(target));
+    const shown = target.shown ?? target.label;
+    const progress = { location: vscode.ProgressLocation.Notification, title: 'Moving to “' + shown + '”' };
     const failures = [];
     await vscode.window.withProgress({ location: { viewId: 'workspaceChats.sessions' } }, () =>
       vscode.window.withProgress(progress, async report => {
         for (const [n, id] of ids.entries()) {
           const row = this.claudeRow(id);
           if (!live() || !row || row.archived) continue;
-          this.pendingClaudeMoves.set(id, { label: target.label });
+          this.pendingClaudeMoves.set(id, { label: shown });
           this.renderChats();
           const count = ids.length > 1 ? ' (' + (n + 1) + ' of ' + ids.length + ')' : '';
           report.report({ message: 'Keep this window focused. Claude Code is moving “' + row.title + '”' + count + '.' });

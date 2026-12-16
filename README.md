@@ -21,7 +21,7 @@ Search both providers by title, or use the filter to see which chats need a repl
 | ![More menu open below the three dots next to the search field](docs/screenshots/v0.20.19/toolbar.png) | ![Context menu open beside Add keyboard shortcuts in the Release group](docs/screenshots/v0.20.19/actions.png) |
 | **Figure: Use the toolbar to change sorting or show archived chats.** | **Figure: Right-click a chat to pin it within its group or reopen its editor.** |
 
-Create a group with the folder button. Click **+** on the group to start a conversation there, or drag an existing chat onto it. For Claude, Workspace Chats briefly focuses the chat and makes the move in Claude Code’s own group picker. The row shows **Moving to …** with a spinner, and a notification shows progress until Claude confirms. Keep the window focused during the move. To remove a Claude chat from its group, use Claude Code.
+Create a group with the folder button. Click **+** on the group to start a conversation there, or drag an existing chat onto it. For Claude, Workspace Chats briefly focuses the chat and makes the move in Claude Code’s own group picker. The row shows **Moving to …** with a spinner, and a notification shows progress until Claude confirms. Keep the window focused during the move. Drag a Claude chat onto **Ungrouped** to take it out of its group.
 
 ![Workspace Chats sidebar with a Claude chat showing a spinner and Moving to Charts while Claude Code applies the move](docs/screenshots/v0.20.19/claude-moving.png)
 
@@ -70,6 +70,14 @@ Open **… → Settings**. Choose **User** for all projects or **Workspace** for
 ![All 10 Workspace Chats settings in VS Code, including providers, titles, groups and usage position](docs/screenshots/v0.20.19/all-settings-10.png)
 
 **Figure: All 10 settings appear together when you search for `@ext:madorsky-net.workspace-chats`.**
+
+## Known limitations
+
+Claude Code lets other extensions move a chat only into a group. These Claude actions therefore work differently:
+
+- **Ungrouping a Claude chat** moves it into a Claude Code group named **Ungrouped (Claude)**, which Workspace Chats creates the first time. Workspace Chats lists those chats under **Ungrouped**. Claude Code’s own sessions list shows **Ungrouped (Claude)** as an ordinary group.
+- **Deleting a group that also exists in Claude Code** has to happen in Claude Code’s sessions list. Right-click the group and choose **Delete group**. Workspace Chats then moves its chats to **Ungrouped**.
+- **Claude moves need the window focused.** Each move briefly opens the chat and uses Claude Code’s group picker, so switching windows during a move cancels it.
 
 ## Privacy and compatibility
 

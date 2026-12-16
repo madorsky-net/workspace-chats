@@ -292,4 +292,3 @@ a:hover, a:focus { color: var(--vscode-textLink-activeForeground) }
   border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: move-spin .8s linear infinite }
 @keyframes move-spin { to { transform: rotate(360deg) } }
 @media (prefers-reduced-motion: reduce) { .move-spinner { animation: none; border-right-color: currentColor; opacity: .7 } }
-.claude-ungroup-hint #drag-preview span { color: var(--vscode-editorWarning-foreground) }

@@ -518,20 +518,17 @@ function destination(event) {
   const section = row?.closest('.chat-group') || (!row && tree.querySelector('[data-id=":ungrouped"]')?.closest('.chat-group'));
   const header = section?.firstElementChild;
   if (!header || header.dataset.id === ':archived' || gesture.origins?.every((group) => group === header.dataset.id)) return;
-  if (gesture.claude && header.dataset.id === ':ungrouped') return { ungroupClaude: true };
   return { section, group: header.dataset.id, label: header.querySelector('.label').textContent };
 }
 function showDestination(point) {
-  const hint = destination(point);
-  const target = hint?.ungroupClaude ? undefined : hint;
-  document.body.classList.toggle('claude-ungroup-hint', !!hint?.ungroupClaude);
+  const target = destination(point);
   document.body.classList.toggle('drop-editor', !!editorDrop(point));
   const last = tree.querySelector('.drop');
   if (last !== target?.section) {
     last?.classList.remove('drop');
     target?.section.classList.add('drop');
   }
-  preview.lastElementChild.textContent = hint?.ungroupClaude ? 'Remove from its group in Claude Code' : target ? 'Move to ' + target.label : editorDrop(point) ? 'Open in active editor group' : '';
+  preview.lastElementChild.textContent = target ? 'Move to ' + target.label : editorDrop(point) ? 'Open in active editor group' : '';
   const x = Math.max(4, Math.min(point.clientX + 12, innerWidth - preview.offsetWidth - 4));
   const y = point.clientY + preview.offsetHeight + 12 <= innerHeight ? point.clientY + 12 : Math.max(4, point.clientY - preview.offsetHeight - 8);
   preview.style.transform = 'translate(' + x + 'px,' + y + 'px)';
@@ -546,7 +543,6 @@ window.addEventListener('pointermove', (event) => {
     if (!source) { gesture = undefined; return; }
     gesture.ids = moving.map((r) => r.dataset.id);
     gesture.origins = moving.map((r) => r.dataset.group || ':ungrouped');
-    gesture.claude = moving.every((r) => r.dataset.claude);
     moving.forEach((r) => r.classList.add('moving'));
     preview.firstElementChild.textContent = source.querySelector('.label').textContent + (moving.length > 1 ? ' (+' + (moving.length - 1) + ')' : '');
     preview.hidden = false;
@@ -565,11 +561,10 @@ function endMove(event) {
   if (!gesture || gesture.pointer !== event.pointerId) return;
   const ids = gesture.ids;
   const open = event.type === 'pointerup' && editorDrop(event);
-  const found = ids && event.type === 'pointerup' ? destination(event) : undefined;
-  const target = found?.ungroupClaude ? undefined : found;
+  const target = ids && event.type === 'pointerup' ? destination(event) : undefined;
   gesture = undefined;
   preview.hidden = true;
-  document.body.classList.remove('drop-editor', 'editor-target', 'claude-ungroup-hint');
+  document.body.classList.remove('drop-editor', 'editor-target');
   tree.classList.remove('dragging');
   tree.querySelectorAll('.moving').forEach((row) => row.classList.remove('moving'));
   tree.querySelector('.drop')?.classList.remove('drop');

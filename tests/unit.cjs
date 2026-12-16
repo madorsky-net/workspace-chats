@@ -136,8 +136,37 @@ test('Claude moves show progress in the row, run in order and confirm the intend
   await Promise.all([first, second]);
   assert.deepEqual(order, [['claude:1'], ['claude:2']]);
   assert.equal(view.pendingClaudeMoves.size, 0);
-  await view.moveClaudeChats(['claude:1'], ':ungrouped');
-  assert.match(info[0], /Remove the chat from its group in Claude Code/);
+  // Ungrouping goes through Claude's holding group, shown as Ungrouped.
+  const ungrouping = view.moveClaudeChats(['claude:1'], ':ungrouped');
+  assert.equal(view.pendingClaudeMoves.get('claude:1').label, 'Ungrouped');
+  await ungrouping;
+  assert.equal(view.ungroupTarget.label, 'Ungrouped (Claude)');
+  assert.deepEqual(order.at(-1), ['claude:1']);
+  assert.deepEqual(info, []);
+});
+
+test('Claude chats in “Ungrouped (Claude)” show as ungrouped and that group never appears in the sidebar', () => {
+  const { importGroups } = require('../src/claudeGroups');
+  const { pickerPlan } = require('../src/claudePicker');
+  const a = randomUUID(), b = randomUUID();
+  const rows = new Map([['claude:' + a, {}], ['claude:' + b, {}]]);
+  const work = { id: randomUUID(), name: 'Work', sessionIds: [a] };
+  const hold = { id: randomUUID(), name: 'Ungrouped (Claude)', sessionIds: [b] };
+  const prefs = { groups: [], assignments: {} };
+  importGroups(prefs, rows, [work, hold]);
+  assert.deepEqual(prefs.groups.map(g => g.label), ['Work']);
+  assert.equal(prefs.assignments['claude:' + b], undefined);
+  // Ungrouping the Work chat: its native move lands it in the holding group.
+  importGroups(prefs, rows, [{ ...work, sessionIds: [] }, { ...hold, sessionIds: [b, a] }]);
+  assert.deepEqual(prefs.assignments, {});
+  assert.deepEqual(prefs.claudeMembership, {});
+  // An imported group of that name from an earlier build is dropped.
+  const stale = { groups: [{ id: 'old', label: 'Ungrouped (Claude)', nativeClaudeId: hold.id, fromClaude: true }], assignments: { ['claude:' + b]: 'old' }, claudeMembership: { ['claude:' + b]: hold.id } };
+  importGroups(stale, rows, [hold]);
+  assert.deepEqual([stale.groups, stale.assignments], [[], {}]);
+  // The picker reuses the existing holding group, or creates it once.
+  assert.deepEqual(pickerPlan([work, hold], { label: 'Ungrouped (Claude)' }), { position: 1, id: hold.id, name: 'Ungrouped (Claude)' });
+  assert.deepEqual(pickerPlan([work], { label: 'Ungrouped (Claude)' }), { position: 1, create: 'Ungrouped (Claude)', name: 'Ungrouped (Claude)' });
 });
 
 test('Claude shortened labels follow saved IDs and reject ambiguous or inferred tabs', t => {
