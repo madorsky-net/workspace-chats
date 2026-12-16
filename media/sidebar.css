@@ -283,3 +283,12 @@ a:hover, a:focus { color: var(--vscode-textLink-activeForeground) }
 .dual [data-kind=group]:has(.row-actions):is(:hover,:focus-within):not(.renaming) { padding-right: 82px }
 .dual .row-actions button[data-action^=newGroup] { position: relative; padding: 4px 5px 0 0 }
 .dual .row-actions button img { position: absolute; width: 10px; height: 10px; top: 0; right: 0; pointer-events: none }
+
+/* Claude group move in progress. The extension renders this state into the row. */
+[data-claude-moving] { cursor: progress }
+[data-claude-moving] .label { opacity: .75 }
+[data-kind=chat][data-claude-moving] .meta { color: var(--vscode-progressBar-background, var(--vscode-focusBorder)); max-width: 75% }
+.move-spinner { display: inline-block; box-sizing: border-box; width: 10px; height: 10px; margin-inline-end: 5px; vertical-align: -1px;
+  border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: move-spin .8s linear infinite }
+@keyframes move-spin { to { transform: rotate(360deg) } }
+@media (prefers-reduced-motion: reduce) { .move-spinner { animation: none; border-right-color: currentColor; opacity: .7 } }

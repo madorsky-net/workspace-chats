@@ -853,6 +853,19 @@ class Sidebar {
   async removeGroup(node) {
     const removed = this.preferences.groups.find(g => g.id === node?.id);
     if (!removed) return;
+    // Claude Code offers no command to delete its group, and the next refresh
+    // would import it again. Its own sessions list must delete it.
+    if (removed.nativeClaudeId) {
+      const { readGroups } = require('./claudeGroups');
+      const native = readGroups(this.context.globalStorageUri?.fsPath, this.scope?.folders[0]);
+      if (!native || native.some(g => g.id === removed.nativeClaudeId)) {
+        const open = 'Open Claude sessions';
+        const choice = await vscode.window.showInformationMessage('“' + removed.label + '” is also a Claude Code group.',
+          { modal: true, detail: 'Delete it in Claude Code’s sessions list. Workspace Chats will follow and move its chats to Ungrouped.' }, open);
+        if (choice === open) await vscode.commands.executeCommand('claudeVSCodeSessionsList.focus').then(undefined, () => {});
+        return;
+      }
+    }
     this.preferences.groups = this.preferences.groups.filter((g) => g.id !== node.id);
     for (const [id, group] of Object.entries(this.preferences.assignments)) if (group === node.id) {
       delete this.preferences.assignments[id];
