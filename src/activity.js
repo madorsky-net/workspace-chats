@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { validId } = require('./catalog');
+const { readCodex } = require('./chatUsage');
 const { LockOwners } = require('./lockOwners');
 
 // Each IDE window owns its live app-server. Read only the fields needed for
@@ -11,6 +12,9 @@ const { LockOwners } = require('./lockOwners');
 class Activity {
   constructor(home = process.env.CODEX_HOME || path.join(os.homedir(), '.codex')) {
     this.home = path.isAbsolute(home) ? home : undefined;
+    this.usageCache = new Map();
+    this.usageJobs = new Map();
+    this.readers = 0;
     this.retryAt = 0;
     this.lockOwners = new LockOwners();
   }
@@ -88,7 +92,59 @@ class Activity {
     return out;
   }
 
+  // Read at most two local histories at once, after publishing the chat list.
+  loadUsage(rows, render) {
+    const pending = this.usageJobs;
+    for (const id of this.usageCache.keys()) {
+      if (!rows.has(id) || !this.rollouts?.has(id)) {
+        this.usageCache.delete(id);
+        pending.delete(id);
+      }
+    }
+    for (const row of rows.values()) {
+      const file = this.rollouts?.get(row.id);
+      if (!file) continue;
+      const revision = JSON.stringify([file, row.tokens, row.updated]);
+      const cached = this.usageCache.get(row.id);
+      if (cached?.revision === revision) {
+        row.usage = cached.usage;
+        continue;
+      }
+      const entry = { revision };
+      this.usageCache.set(row.id, entry);
+      pending.set(row.id, { file, id: row.id, entry, tokens: row.tokens });
+    }
+    const worker = async () => {
+      this.readers++;
+      while (pending.size) {
+        const { file, id, entry, tokens } = pending.values().next().value;
+        pending.delete(id);
+        if (this.usageCache.get(id) !== entry) continue;
+        try {
+          if (!path.basename(file).endsWith(id + '.jsonl')) continue;
+          const real = await fs.promises.realpath(file);
+          const relative = path.relative(await fs.promises.realpath(this.home), real);
+          if (!['sessions', 'archived_sessions'].includes(relative.split(path.sep)[0]) ||
+              !path.basename(real).endsWith(id + '.jsonl')) continue;
+          const usage = await readCodex(real, id);
+          if (this.usageCache.get(id) !== entry || !usage || usage.tokens !== tokens) continue;
+          entry.usage = usage;
+          this.renderTimer ??= setTimeout(() => {
+            this.renderTimer = undefined;
+            this.renderUsage();
+          }, 150);
+        } catch {
+          if (this.usageCache.get(id) === entry) this.usageCache.delete(id);
+        }
+      }
+      this.readers--;
+    };
+    this.renderUsage = render;
+    while (pending.size && this.readers < 2) void worker();
+  }
+
   tokenTotals(chats) {
+    this.rollouts = new Map();
     const totals = new Map();
     const ids = chats.map((chat) => chat.id).filter(validId);
     if (!this.home || !ids.length) return totals;
@@ -98,16 +154,26 @@ class Activity {
       db = new DatabaseSync(path.join(this.home, 'state_5.sqlite'), { readOnly: true, allowExtension: false });
       db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=100');
       // Zero is the state index's default before any token count has been recorded.
-      const query = db.prepare('SELECT id, tokens_used FROM threads WHERE id IN (SELECT value FROM json_each(?)) AND tokens_used > 0');
+      const pathColumn = db.prepare('PRAGMA table_info(threads)').all().some(c => c.name === 'rollout_path') ? ', rollout_path' : '';
+      const query = db.prepare('SELECT id, tokens_used' + pathColumn + ' FROM threads WHERE id IN (SELECT value FROM json_each(?)) AND tokens_used > 0');
       for (const row of query.all(JSON.stringify(ids))) {
         if (Number.isSafeInteger(row.tokens_used)) totals.set(row.id, row.tokens_used);
+        if (typeof row.rollout_path === 'string' && path.isAbsolute(row.rollout_path)) this.rollouts.set(row.id, row.rollout_path);
       }
     } catch { /* Missing or incompatible state index: the list can still show tab and turn status. */ }
     finally { db?.close(); }
     return totals;
   }
 
-  close() { this.lockOwners.close(); if (this.db) this.db.close(); this.db = undefined; }
+  close() {
+    clearTimeout(this.renderTimer);
+    this.renderTimer = undefined;
+    this.usageCache.clear();
+    this.usageJobs.clear();
+    this.lockOwners.close();
+    if (this.db) this.db.close();
+    this.db = undefined;
+  }
 }
 // A reopened editor can hold a writer for a turn left unfinished by an earlier process.
 function reconcileWriter(turn, writer) {

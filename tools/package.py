@@ -59,7 +59,7 @@ identity = package["name"]
 publisher = package["publisher"]
 version = package["version"]
 icon = package["icon"]
-runtime = ["package.json", "README.md", "CHANGELOG.md", "LICENSE.txt", "media/chats.svg", "src/activity.js", "src/catalog.js", "src/lockOwners.js", "src/lockOwners.ps1",
+runtime = ["package.json", "README.md", "CHANGELOG.md", "LICENSE.txt", "media/chats.svg", "src/activity.js", "src/chatUsage.js", "src/dailyRates.js", "src/chatHover.js", "src/catalog.js", "src/lockOwners.js", "src/lockOwners.ps1",
            "src/extension.js", "src/markers.js", "src/rpc.js", "src/views.js", "src/usage.js", "src/usageDetails.js",
            "src/sidebar.js", "src/titleEmoji.js", "src/modelCatalog.js", "media/sidebar.css", "media/sidebar.js"]
 runtime.extend([icon, "src/claude.js", "src/claudeGroups.js", "src/claudePicker.js", "src/claudeUsage.js", "src/sections.js", "src/topicTitle.js", "src/startupRecovery.js"])

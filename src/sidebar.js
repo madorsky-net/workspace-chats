@@ -875,13 +875,17 @@ class SidebarView {
       if (writer) title = '<span class="locked-title">' + title + '<span class="chat-lock" data-tooltip="' + esc(lockText) +
         '" aria-hidden="true"><svg viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="7.5" rx="1.5"/>' +
         '<path d="M5 7V5a3 3 0 0 1 6 0v2M8 10v1.5"/></svg></span></span>';
+      const hover = item.chatHover;
+      const tip = hover ? '<template><div>' + esc(hover.title) + '</div><div>' + esc(hover.summary) +
+        '</div>' + hover.html + '<div class="chat-footer">' + esc([hover.footer, archiveHint].filter(Boolean).join('\n')) +
+        '</div></template>' : '';
       const row = '<div role="treeitem" tabindex="-1" aria-selected="false" aria-level="' + (group ? 2 : 1) +
         '" data-kind="' + node.kind + '" data-id="' + id + '" data-group="' + esc(group) +
         '"' + facets + ' data-commands="' + (moving ? '' : commands) + '" data-tooltip="' + esc([movingText || item.tooltip || item.label, archiveHint].filter(Boolean).join('\n')) +
         '" aria-label="' + esc([item.accessibilityInformation?.label || item.label, movingText, lockText, archiveHint].filter(Boolean).join(', ')) + '"' +
         (isGroup ? ' aria-expanded="true"' : chat?.archived ? '' : moving ? ' data-claude="true" data-claude-moving aria-busy="true"' :
           claude ? ' data-claude="true" data-movable="true"' : ' data-movable="true"') +
-        '>' + icon + title + '<span class="meta">' + (moving ? '<span class="move-spinner" aria-hidden="true"></span>' + esc(movingText) :
+        '>' + (moving ? '' : tip) + icon + title + '<span class="meta">' + (moving ? '<span class="move-spinner" aria-hidden="true"></span>' + esc(movingText) :
         pin + (claude && providerMark ? this.claudeProviderMark() : chat ? providerMark : '') + esc(item.description)) + '</span>' +
         (moving ? '' : item.contextValue === 'customGroup' ? groupButtons : chat && !chat.archived ? (pending ? pendingActions : writer ? lockedActions : rowActions) : '') + '</div>';
       return isGroup ? '<div class="chat-group" role="presentation">' + row + '<div role="group">' +

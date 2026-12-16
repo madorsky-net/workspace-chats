@@ -3,6 +3,8 @@
 const vscode = require('vscode');
 const { sessionStatus, sortChats, validId, compactTokens } = require('./catalog');
 
+const { chatHover } = require('./chatHover');
+
 const editorType = 'chatgpt.conversationEditor';
 function sessionUri(id) {
   if (!validId(id)) throw new Error('Invalid Codex session ID.');
@@ -89,10 +91,16 @@ class ChatTree {
     const attention = status.mark !== 'open' && status.mark !== 'closed';
     const tokenLabel = row.tokens == null ? '—' : compactTokens.format(row.tokens);
     const tokenDetail = row.tokens == null ? 'No token total recorded' : tokenLabel + ' total tokens used by this chat';
-    item.description = [tokenLabel, row.updated && age].filter(Boolean).join(' · ');
+    const currency = vscode.workspace.getConfiguration('workspaceChats').get('apiCostCurrency');
+    const hover = chatHover(row, currency, this.model.rates);
+    item.description = [tokenLabel, hover.price, row.updated && age].filter(Boolean).join(' · ');
     const summary = [pinned && 'Pinned', attention && status.label, status.location].filter(Boolean).join(' · ');
-    item.tooltip = [row.title, summary, tokenDetail, status.detail, row.cwd, row.updated ? 'Last activity: ' + new Date(row.updated * 1000).toLocaleString() : ''].filter(Boolean).join('\n');
-    item.accessibilityInformation = { label: [row.title, summary, tokenDetail, status.detail].join(', ') };
+    const workspace = row.cwd && 'Workspace: ' + row.cwd;
+    const updated = row.updated ? 'Last activity: ' + new Date(row.updated * 1000).toLocaleString() : '';
+    item.tooltip = [row.title, summary, tokenDetail, status.detail, workspace, updated].filter(Boolean).join('\n');
+    if (hover.html) item.chatHover = { title: row.title, summary, html: hover.html,
+      footer: [status.detail, workspace, updated].filter(Boolean).join('\n') };
+    item.accessibilityInformation = { label: [row.title, summary, tokenDetail, hover.text, status.detail].filter(Boolean).join(', ') };
     item.iconPath = this.model.icons[status.mark];
     if (!row.archived && row.provider !== 'Claude') item.command = { command: 'workspaceChats.open', title: 'Open Chat in Editor', arguments: [node] };
     return item;

@@ -284,6 +284,40 @@ a:hover, a:focus { color: var(--vscode-textLink-activeForeground) }
 .dual .row-actions button[data-action^=newGroup] { position: relative; padding: 4px 5px 0 0 }
 .dual .row-actions button img { position: absolute; width: 10px; height: 10px; top: 0; right: 0; pointer-events: none }
 
+#action-tip.chat-usage {
+  width: min(410px, calc(100vw - 8px)); padding: 9px 11px; line-height: 1.45;
+  container-type: inline-size; font-variant-numeric: tabular-nums;
+}
+.chat-total, .chat-footer, .model-divider { border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); margin-top: 7px; padding-top: 6px }
+.chat-total { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px }
+.chat-footer, .token-grid, .single-usage { font-size: .93em }
+.token-grid {
+  display: grid; align-items: center; margin-block: 7px; gap: 5px 7px;
+  grid-template-columns: minmax(0, 17em) minmax(2.8em, 1fr) max-content;
+}
+.token-grid.priced { grid-template-columns: minmax(0, 17em) minmax(2.8em, 1fr) max-content max-content }
+.token-grid progress { min-width: 0 }
+.share-heading, .token-model + .token-share { grid-column: 2 / 4 }
+.token-model, .token-detail { grid-column: 1; min-width: 0 }
+.model-divider { grid-column: 1 / -1; margin-top: 1px; padding-top: 0 }
+.single-usage { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; margin-block: 7px }
+.single-usage span + span { color: var(--vscode-descriptionForeground) }
+.token-detail { display: grid; padding-left: .6em; grid-template-columns: 4.4em 5em auto }
+.token-detail span { min-width: 0 }
+.token-detail span + span, .chat-footer, .token-heading { color: var(--vscode-descriptionForeground) }
+.token-share, .token-price { text-align: end; white-space: nowrap }
+.token-grid .token-heading { text-align: start; white-space: nowrap }
+@container (width < 21.8em) {
+  .token-grid { grid-template-columns: minmax(0, 1fr) max-content }
+  .token-grid.priced { grid-template-columns: minmax(0, 1fr) max-content max-content }
+  .token-grid progress { display: none }
+  .share-heading, .token-model + .token-share { grid-column: 2 }
+}
+@container (width < 21em) {
+  .token-grid, .token-grid.priced { grid-template-columns: minmax(0, 1fr) max-content }
+  .token-detail span + span, .token-price { display: none }
+}
+
 /* Claude group move in progress. The extension renders this state into the row. */
 [data-claude-moving] { cursor: progress }
 [data-claude-moving] .label { opacity: .75 }

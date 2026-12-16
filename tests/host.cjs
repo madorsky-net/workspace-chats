@@ -196,7 +196,8 @@ exports.run = async function () {
     assert.equal((await savedReceipt(fixture.ids[0])).firstUnread.type, 'threadStart');
     const marked = sidebar.tree.getTreeItem({ kind: 'chat', id: fixture.ids[0] });
     assert.equal(marked.iconPath, sidebar.icons.unread);
-    assert.match(marked.tooltip, /Open in this window/);
+    assert.match(marked.tooltip, /Unread · Open\n/);
+    assert.doesNotMatch(marked.tooltip, /manually marked unread/);
     pass('Opening a chat acknowledged its durable receipt, preserved the background receipt and respected a manual unread mark');
     await command('open', { id: fixture.ids[1] });
     await command('open', { id: fixture.ids[0] });
@@ -281,14 +282,24 @@ exports.run = async function () {
     await wait(() => !sidebar.openIds.has(fixture.ids[1]) && sidebar.openIds.has(fixture.ids[0]), 'Tab close should update membership immediately');
     const closedItem = sidebar.tree.getTreeItem({ kind: 'chat', id: fixture.ids[1] });
     assert.equal(closedItem.iconPath, sidebar.icons.closed);
-    assert.match(closedItem.tooltip, /Closed in this window/);
+    assert.match(closedItem.tooltip, /Closed\n/);
     assert.equal(closedItem.description.split(' · ')[0], '—');
     const openItem = sidebar.tree.getTreeItem({ kind: 'chat', id: fixture.ids[0] });
     assert.equal(openItem.iconPath, sidebar.icons.open);
     assert.equal(openItem.description.split(' · ')[0], '10.5K');
-    assert.match(openItem.accessibilityInformation.label, /Open in this window/);
+    assert.match(openItem.accessibilityInformation.label, /Open, /);
     assert.ok(openItem.tooltip.includes('10.5K total tokens'));
     assert.ok(openItem.accessibilityInformation.label.includes('10.5K total tokens'));
+    await wait(() => sidebar.rows.get(fixture.ids[0])?.usage?.tokens === 10532, 'Usage should load from the local rollout');
+    assert.equal(setting.get('apiCostCurrency'), 'None');
+    // Keep the disposable workflow independent of public rate services.
+    sidebar.rates.request = async () => { throw new Error('Offline fixture'); };
+    await setting.update('apiCostCurrency', 'USD', vscode.ConfigurationTarget.Global);
+    await wait(() => JSON.parse(sidebar.sessions.last.chats).html.includes('Cost unavailable'),
+      'A historical chat without a model must not acquire an invented price');
+    await setting.update('apiCostCurrency', undefined, vscode.ConfigurationTarget.Global);
+    await wait(() => !JSON.parse(sidebar.sessions.last.chats).html.includes('Cost unavailable'), 'Reset should hide prices');
+    pass('Changing the API currency refreshed the packaged chat hover and preserved unpriced usage');
     pass('Idle rows show a compact count or dash and expose tab state and token units on hover and to screen readers');
     pass('Closing one actual Codex tab removed its idle dot, keeping the other open tab’s gray dot');
     let releaseWriter, tabListener;

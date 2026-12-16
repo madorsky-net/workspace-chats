@@ -62,7 +62,7 @@ function displayState(chat, observation, seen) {
 
 const states = {
   unseen: { mark: 'unread', detail: 'Codex finished a reply you haven’t read yet.' },
-  unread: { mark: 'unread', detail: 'The chat was manually marked unread.' },
+  unread: { mark: 'unread', detail: '' },
   running: { mark: 'working', detail: 'Codex is working on the current turn.' },
   waiting: { mark: 'waiting', detail: 'Codex is waiting for your input to continue.' },
   question: { mark: 'waiting', detail: 'Codex asked a question and has no recorded reply from you yet.' },
@@ -89,10 +89,10 @@ function sessionStatus(row, open) {
   // A Claude process record confirms work, but cannot identify its VS Code window.
   // A temporary or abbreviated tab title is not evidence of a different window.
   if (row.provider === 'Claude' && (mark === 'working' || mark === 'waiting')) {
-    return { mark, label: markerLabels[mark], location: open ? 'Open in this window' : 'Active Claude session', detail: state.detail };
+    return { mark, label: markerLabels[mark], location: open ? 'Open' : 'Active Claude session', detail: state.detail };
   }
   if (!open && (mark === 'waiting' || mark === 'working') && row.observation?.owner === 'present') mark += 'Elsewhere';
-  return { mark, label: markerLabels[mark], location: open ? 'Open in this window' : 'Closed in this window', detail: state.detail };
+  return { mark, label: markerLabels[mark], location: open ? 'Open' : 'Closed', detail: state.detail };
 }
 
 const sortOptions = [

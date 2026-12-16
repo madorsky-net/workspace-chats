@@ -1537,3 +1537,152 @@ test('startup recovery matches native panel timeouts only within the current sta
   assert.equal(await startupPanelTimeout(file, start, () => true, end), true);
   assert.equal(await startupPanelTimeout(file, start, () => false, end), false);
 });
+
+test('Claude advisor and main costs stay separate across efforts and cache writes', () => {
+  const { claudeSamples, summarize } = require('../src/chatUsage');
+  const { chatHover } = require('../src/chatHover');
+  const model = 'claude-fable-5-2';
+  const step = { type: 'advisor_message', model, input_tokens: 90000, output_tokens: 10000 };
+  const usage = summarize([
+    ...claudeSamples({ effort: 'high', message: { model, usage: {
+      input_tokens: 100000, output_tokens: 50000, cache_read_input_tokens: 200000,
+      cache_creation_input_tokens: 250000, cache_creation: { ephemeral_1h_input_tokens: 150000 },
+      iterations: [{ type: 'message', input_tokens: 100000 }, step, step],
+    } } }),
+    ...claudeSamples({ perTurnEffort: 'medium', message: { model, usage: { input_tokens: 190000, output_tokens: 10000 } } }),
+  ]);
+  assert.equal(usage.tokens, 1000000);
+  assert.equal(usage.groups.length, 2);
+  assert.equal(usage.groups[1].calls, 2);
+  assert.equal(require('../src/chatUsage').costUsd(usage).toFixed(2), '10.40');
+  const hover = chatHover({ usage }, 'USD');
+  assert.equal(hover.price, '$10.4');
+  assert.equal(hover.html.match(/<progress /g).length, 3);
+  assert.match(hover.html, /Main<\/div><span class="token-share">80%<\/span><span class="token-price">\$8.2/);
+  assert.match(hover.text, /Fable 5.2 · Main, 80%.*High In 550K Out 50K, 60%/);
+  assert.match(hover.text, /Medium In 190K Out 10K, 20%/);
+  assert.match(hover.text, /Advisor, 2 calls In 180K Out 20K, 20%/);
+  assert.equal(chatHover({ usage }, 'AUD').price, '$15.9');
+  assert.doesNotMatch(chatHover({ usage }, 'None').html, /\$|Cost|Exchange rate/);
+});
+
+test('Codex uses cumulative deltas once and separates models without adding reasoning twice', async t => {
+  const { readCodex } = require('../src/chatUsage');
+  const { chatHover } = require('../src/chatHover');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'usage-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const id = randomUUID();
+  const file = path.join(dir, id + '.jsonl');
+  const usage = (input, output) => ({ type: 'event_msg', payload: { type: 'token_count', info: {
+    total_token_usage: { input_tokens: input, cached_input_tokens: 100000, output_tokens: output,
+      total_tokens: input + output, reasoning_output_tokens: 1000 },
+  } } });
+  const events = [
+    { type: 'session_meta', payload: { id } },
+    { type: 'turn_context', payload: { model: 'gpt-6.2-astra', effort: 'high' } },
+    usage(200000, 10000), usage(200000, 10000),
+    { type: 'turn_context', payload: { model: 'gpt-6.2-sol', effort: 'low' } },
+    usage(280000, 20000),
+  ];
+  fs.writeFileSync(file, events.map(event => JSON.stringify(event)).join('\n'));
+  const summary = await readCodex(file, id);
+  assert.equal(summary.tokens, 300000);
+  assert.equal(require('../src/chatUsage').costUsd(summary).toFixed(2), '1.50');
+  assert.equal(summary.groups[1].input, 80000);
+  const mixed = chatHover({ usage: summary }, 'USD');
+  assert.equal(mixed.html.match(/<progress /g).length, 2);
+  assert.equal(mixed.html.match(/class="token-share"/g).length, 2);
+  assert.equal(mixed.html.match(/class="token-model"/g).length, 2);
+  assert.equal(await readCodex(file, randomUUID()), undefined);
+  events[3] = { type: 'turn_context', payload: { model: '<unknown>' } };
+  events.splice(4, 1);
+  fs.writeFileSync(file, events.map(event => JSON.stringify(event)).join('\n'));
+  const hover = chatHover({ usage: await readCodex(file, id) }, 'USD');
+  assert.equal(hover.price, '');
+  assert.match(hover.html, /Cost unavailable/);
+  assert.match(hover.html, /&lt;unknown&gt;/);
+});
+
+test('ruble and yen estimates round only for display and keep compact thousands', () => {
+  const { claudeSamples, summarize } = require('../src/chatUsage');
+  const { chatHover } = require('../src/chatHover');
+  const model = 'claude-opus-5-5';
+  const usage = summarize(claudeSamples({ effort: 'high', message: { model, usage: { input_tokens: 250000, output_tokens: 0 } } }));
+  for (const [currency, symbol] of [['RUB', '₽'], ['JPY', '¥']]) {
+    const hover = rate => chatHover({ usage }, currency, { quotes: { [currency]: { rate, date: '2026-12-15' } } });
+    assert.equal(hover(100.1).price, symbol + '100');
+    assert.equal(hover(100.6).price, symbol + '101');
+    assert.ok(hover(100.1).text.includes('High In 250K · Out 0'));
+    assert.doesNotMatch(hover(100.1).html, /progress|100%|Token share/);
+    assert.equal(hover(100.1).html.split(symbol + '100').length, 2);
+    assert.ok(!hover(100.1).html.includes(symbol + '100.1'));
+    assert.equal(hover(.9).price, '<' + symbol + '1');
+    assert.equal(hover(999.6).price, symbol + '1.0K');
+    assert.equal(hover(1230).price, symbol + '1.2K');
+  }
+});
+
+test('daily feeds reprice saved usage, persist separately and skip requests when disabled', async t => {
+  const { DailyRates } = require('../src/dailyRates');
+  const { claudeSamples, summarize } = require('../src/chatUsage');
+  const { chatHover } = require('../src/chatHover');
+  const usage = summarize(claudeSamples({ message: { model: 'claude-opus-5-5',
+    usage: { input_tokens: 1000000, output_tokens: 0 } } }));
+  const saved = new Map();
+  const storage = { get: key => saved.get(key), update: (key, value) => saved.set(key, value) };
+  const calls = [];
+  let price = 15;
+  let offline = false;
+  const request = async url => {
+    calls.push(url);
+    if (url.includes('models.dev')) {
+      const cost = { input: price, output: 20, cache_read: .1, cache_write: 5 };
+      return { anthropic: { models: { 'claude-opus-5-5': { cost } } }, openai: { models: { 'gpt-example': { cost } } } };
+    }
+    if (offline) throw new Error('offline');
+    return ['AUD','CAD','CNY','EUR','GBP','JPY','RUB'].map(quote =>
+      ({ base: 'USD', quote, rate: quote === 'RUB' ? 80 : 7, date: '2026-12-15' }));
+  };
+  const rates = new DailyRates(storage, () => {}, request);
+  t.after(() => rates.dispose());
+  await rates.configure('None');
+  assert.equal(calls.length, 0);
+  assert.equal(chatHover({ usage }, 'USD', rates).price, '$4.0');
+  await Promise.all([rates.configure('RUB'), rates.configure('CNY')]);
+  assert.equal(calls.length, 2);
+  assert.equal(chatHover({ usage }, 'RUB', rates).price, '₽1.2K');
+  assert.match(chatHover({ usage }, 'CNY', rates).html, /CNY ¥105\.0/);
+  assert.match(chatHover({ usage }, 'JPY', rates).html, /JPY ¥105<\/strong>/);
+  rates.configure('None');
+  const reopened = new DailyRates(storage, () => {}, request);
+  t.after(() => reopened.dispose());
+  await reopened.configure('RUB');
+  assert.equal(calls.length, 2);
+  assert.equal(chatHover({ usage }, 'RUB', reopened).price, '₽1.2K');
+  reopened.dispose();
+  for (const record of saved.values()) record.updated -= 86400001;
+  price = 25;
+  offline = true;
+  await reopened.configure('RUB');
+  assert.equal(calls.length, 4);
+  assert.equal(chatHover({ usage }, 'RUB', reopened).price, '₽2.0K');
+  reopened.dispose();
+  await reopened.configure('CNY');
+  assert.equal(calls.length, 5);
+  assert.match(calls.at(-1), /frankfurter/);
+});
+
+test('disabling pricing cancels active requests and ignores late results', async () => {
+  const { DailyRates } = require('../src/dailyRates');
+  const signals = [];
+  const rates = new DailyRates({ get: () => undefined }, () => assert.fail('late render'), async (_, signal) => {
+    signals.push(signal);
+    return {};
+  });
+  const pending = rates.configure('USD');
+  rates.configure('None');
+  await pending;
+  assert.equal(signals.length, 2);
+  assert.ok(signals.every(signal => signal.aborted));
+  assert.equal(rates.timer, undefined);
+});

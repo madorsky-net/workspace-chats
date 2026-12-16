@@ -5,6 +5,7 @@ const path = require('node:path');
 const os = require('node:os');
 const readline = require('node:readline');
 const { validId, pathKey, plain } = require('./catalog');
+const { claudeSamples, summarize } = require('./chatUsage');
 
 async function readSession(file, cwd, sessionId, stat) {
   const input = fs.createReadStream(file, { encoding: 'utf8' });
@@ -29,16 +30,15 @@ async function readSession(file, cwd, sessionId, stat) {
         message?.stop_reason === 'stop_sequence' || (!message?.stop_reason &&
           Array.isArray(message?.content) && message.content.at(-1)?.type === 'text'));
       if (event.type !== 'assistant' || !message?.usage || !message.id) continue;
-      const counts = ['input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens']
-        .map(key => message.usage[key]).filter(value => Number.isSafeInteger(value) && value >= 0);
-      if (counts.length) messages.set(message.id, counts.reduce((a, b) => a + b, 0));
+      messages.set(message.id, claudeSamples(event));
     }
   } finally { input.destroy(); }
   if (!matched) return;
+  const usage = summarize([...messages.values()].flat());
   return { id: 'claude:' + sessionId, sessionId, cwd, provider: 'Claude',
     display: finished ? 'finished' : 'unknown',
     title: custom || generated || prompt || 'Claude session', named: !!(custom || generated), updated: stat.mtimeMs / 1000,
-    created: stat.birthtimeMs / 1000, tokens: messages.size ? [...messages.values()].reduce((a, b) => a + b, 0) : undefined };
+    created: stat.birthtimeMs / 1000, usage, tokens: usage?.tokens };
 }
 
 // The Claude CLI publishes one small record per process. History timestamps

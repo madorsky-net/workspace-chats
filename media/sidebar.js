@@ -21,6 +21,9 @@ function showActionTip(event) {
     if (parent !== actionTip.parentElement) parent.append(actionTip);
     const rect = anchor.getBoundingClientRect();
     actionTip.textContent = anchor.dataset.tooltip || anchor.getAttribute('aria-description') || anchor.getAttribute('aria-label');
+    const template = anchor.querySelector(':scope > template');
+    actionTip.classList.toggle('chat-usage', !!template);
+    if (template) actionTip.replaceChildren(template.content.cloneNode(true));
     actionTip.hidden = false;
     actionTip.style.left = Math.max(3, Math.min(rect.left, innerWidth - actionTip.offsetWidth - 3)) + 'px';
     const below = rect.bottom + 5;

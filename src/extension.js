@@ -9,6 +9,7 @@ const { SidebarView } = require('./sidebar');
 const { availableReset, dailyAllowance } = require('./usageDetails');
 const { prefixedTitle, placeholderTitle } = require('./titleEmoji');
 const { topicTitle } = require('./topicTitle');
+const { DailyRates } = require('./dailyRates');
 const { Activity, reconcileWriter } = require('./activity');
 const { validId, pathKey, plain, displayState, usageRows, sortOptions } = require('./catalog');
 const { editorType, ChatTree, openEditor, activeChat, tabChatId, openChatIds, sessionUri } = require('./views');
@@ -60,6 +61,9 @@ class Sidebar {
     this.usageRows = [];
     this.reading = new Map();
     this.sessions = new SidebarView(this, context.extensionUri);
+    this.rates = new DailyRates(context.globalState, () => this.sessions.renderChats());
+    const configureRates = () => this.rates.configure(vscode.workspace.getConfiguration('workspaceChats').get('apiCostCurrency'));
+    void configureRates();
     const refreshVisible = () => {
       if (this.sessions.visible || this.newTitleTabs?.has(activeChat(false))) void this.refresh();
       else if (this.scope?.folders.length && Object.keys(this.preferences.pendingArchives || {}).length) void this.refreshHistory();
@@ -87,11 +91,13 @@ class Sidebar {
     };
     const syncLook = () => { this.icons = loadMarkers(); this.tree.event.fire(); };
     this.disposables = [
+      this.rates,
       vscode.window.registerWebviewViewProvider('workspaceChats.sessions', this.sessions),
       this.tree.onDidChangeTreeData(() => this.sessions.renderChats()),
       vscode.workspace.onDidChangeWorkspaceFolders(() => this.changeScope()),
       vscode.workspace.onDidGrantWorkspaceTrust(() => this.changeScope()),
       vscode.workspace.onDidChangeConfiguration((e) => {
+        if (e.affectsConfiguration('workspaceChats.apiCostCurrency')) void configureRates();
         if (e.affectsConfiguration('chatgpt.runCodexInWindowsSubsystemForLinux') ||
             e.affectsConfiguration('workspaceChats.enableCodex') || e.affectsConfiguration('workspaceChats.enableClaude')) {
           this.changeScope();
@@ -102,7 +108,7 @@ class Sidebar {
           refreshVisible();
         }
 
-        if (e.affectsConfiguration('workspaceChats.titleEmojiRules')) this.sessions.renderChats();
+        if (e.affectsConfiguration('workspaceChats.titleEmojiRules') || e.affectsConfiguration('workspaceChats.apiCostCurrency')) this.sessions.renderChats();
         if (e.affectsConfiguration('workspaceChats.usagePosition')) this.renderUsage();
         if (e.affectsConfiguration('workspaceChats.chatRowWrapWidth')) this.sessions.renderRowLayout();
         if (e.affectsConfiguration('claudeCode.newLook')) syncLook();
@@ -545,6 +551,11 @@ class Sidebar {
       row.display = displayState(row, row.observation, this.preferences.seen[row.id]);
       rows.set(row.id, row);
     }
+    this.activity.loadUsage(rows, () => {
+      if (this.epoch !== epoch) return;
+      for (const row of this.rows.values()) row.usage = this.activity.usageCache.get(row.id)?.usage;
+      this.tree.event.fire();
+    });
     const previousRows = this.rows;
     this.rows = rows;
     if (this.startupPhase === 'loading') {
