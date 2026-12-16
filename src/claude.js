@@ -37,7 +37,7 @@ async function readSession(file, cwd, sessionId, stat) {
   if (!matched) return;
   return { id: 'claude:' + sessionId, sessionId, cwd, provider: 'Claude',
     display: finished ? 'finished' : 'unknown',
-    title: custom || generated || prompt || 'Claude session', updated: stat.mtimeMs / 1000,
+    title: custom || generated || prompt || 'Claude session', named: !!(custom || generated), updated: stat.mtimeMs / 1000,
     created: stat.birthtimeMs / 1000, tokens: messages.size ? [...messages.values()].reduce((a, b) => a + b, 0) : undefined };
 }
 
