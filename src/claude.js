@@ -37,7 +37,7 @@ async function readSession(file, cwd, sessionId, stat) {
   const usage = summarize([...messages.values()].flat());
   return { id: 'claude:' + sessionId, sessionId, cwd, provider: 'Claude',
     display: finished ? 'finished' : 'unknown',
-    title: custom || generated || prompt || 'Claude session', updated: stat.mtimeMs / 1000,
+    title: custom || generated || prompt || 'Claude session', named: !!(custom || generated), updated: stat.mtimeMs / 1000,
     created: stat.birthtimeMs / 1000, usage, tokens: usage?.tokens };
 }
 

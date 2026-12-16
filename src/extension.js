@@ -70,7 +70,10 @@ class Sidebar {
     };
     const syncTab = () => {
       if (!this.providers.codex) {
-        if (this.providers.claude) this.tree.event.fire();
+        if (this.providers.claude) {
+          this.tree.event.fire();
+          void this.rememberChat(this.activeLastChat());
+        }
         return;
       }
       const ids = openChatIds(vscode.window.tabGroups.all);
@@ -83,7 +86,7 @@ class Sidebar {
         this.tree.event.fire();
       }
       void this.recordActive();
-      void this.rememberChat(active);
+      void this.rememberChat(this.activeLastChat());
       this.updateTabTitleOffer();
     };
     const syncLook = () => { this.icons = loadMarkers(); this.tree.event.fire(); };
@@ -122,6 +125,24 @@ class Sidebar {
     this.changeScope();
     const restored = vscode.window.tabGroups.all.flatMap(group => group.tabs.filter(tabChatId));
     if (this.providers.codex) void this.startEditors(restored);
+    else if (this.providers.claude) void this.restoreLastChat();
+  }
+
+  // The active editor's chat: a Codex editor, or a Claude tab matched by its saved session ID.
+  activeLastChat() {
+    const codex = activeChat(false);
+    if (codex || !this.providers?.claude) return codex;
+    const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
+    if (tab?.input?.viewType?.endsWith('claudeVSCodePanel')) return this.sessions.claudeTabs(true).get(tab);
+  }
+
+  // Claude history loads separately from Codex. Wait for this workspace's rows.
+  async claudeReady() {
+    for (let n = 0; n < 40 && this.sessions.claudeScope !== this.scope; n++) {
+      await this.sessions.refreshClaude();
+      if (this.sessions.claudeScope !== this.scope) await new Promise(resolve => setTimeout(resolve, 150));
+    }
+    return this.sessions.claudeScope === this.scope;
   }
 
   async rememberChat(id) {
@@ -129,7 +150,7 @@ class Sidebar {
     this.lastCandidate = id;
     const epoch = this.epoch;
     try {
-      const row = this.rows.get(id) ?? await this.member(id, false);
+      const row = id.startsWith('claude:') ? this.sessions?.claudeRow(id) : this.rows.get(id) ?? await this.member(id, false);
       if (row && !row.archived && epoch === this.epoch && this.lastCandidate === id &&
           this.context.workspaceState.get(lastChatKey) !== id) {
         await this.context.workspaceState.update(lastChatKey, id);
@@ -208,16 +229,26 @@ class Sidebar {
   async restoreLastChat() {
     const id = this.context.workspaceState.get(lastChatKey);
     const settings = vscode.workspace.getConfiguration('workspaceChats');
-    if (!this.scope.folders.length || !validId(id) || this.preferences.pendingArchives?.[id] || !settings.get('restoreLastChatOnStartup') || activeChat(false) === id) {
-      return this.rememberChat(activeChat(false));
+    const claude = typeof id === 'string' && id.startsWith('claude:');
+    if (!this.scope.folders.length || !(claude ? this.providers?.claude && validId(id.slice(7)) : this.providers?.codex !== false && validId(id)) ||
+        this.preferences.pendingArchives?.[id] || !settings.get('restoreLastChatOnStartup') || activeChat(false) === id) {
+      return this.rememberChat(this.activeLastChat());
     }
     const initialTab = vscode.window.tabGroups.activeTabGroup.activeTab;
     const epoch = this.epoch;
-    const shouldRestore = () => epoch === this.epoch && !this.closed && this.startupPhase === 'ready' &&
-      initialTab === vscode.window.tabGroups.activeTabGroup.activeTab && activeChat(false) !== id &&
+    const shouldRestore = () => epoch === this.epoch && !this.closed && (claude || this.startupPhase === 'ready') &&
+      initialTab === vscode.window.tabGroups.activeTabGroup.activeTab && this.activeLastChat() !== id &&
       vscode.workspace.getConfiguration('workspaceChats').get('restoreLastChatOnStartup');
     this.restoringChat = true;
     try {
+      if (claude) {
+        // VS Code may already have restored this chat's native tab as the active editor.
+        if (!await this.claudeReady() || !shouldRestore()) return;
+        const row = this.sessions.claudeRow(id);
+        if (!row || row.archived) await this.context.workspaceState.update(lastChatKey, undefined);
+        else await this.sessions.handleAction({ type: 'openClaude', id });
+        return;
+      }
       if (this.startupPhase === 'loading') await this.refreshHistory();
       if (!shouldRestore()) return;
       const row = await this.member(id, false);
@@ -232,7 +263,7 @@ class Sidebar {
       return;
     } finally {
       this.restoringChat = false;
-      if (epoch === this.epoch) await this.rememberChat(activeChat(false));
+      if (epoch === this.epoch) await this.rememberChat(this.activeLastChat());
     }
     void this.recordActive();
   }
@@ -864,6 +895,19 @@ class Sidebar {
   async removeGroup(node) {
     const removed = this.preferences.groups.find(g => g.id === node?.id);
     if (!removed) return;
+    // Claude Code offers no command to delete its group, and the next refresh
+    // would import it again. Its own sessions list must delete it.
+    if (removed.nativeClaudeId) {
+      const { readGroups } = require('./claudeGroups');
+      const native = readGroups(this.context.globalStorageUri?.fsPath, this.scope?.folders[0]);
+      if (!native || native.some(g => g.id === removed.nativeClaudeId)) {
+        const open = 'Open Claude sessions';
+        const choice = await vscode.window.showInformationMessage('“' + removed.label + '” is also a Claude Code group.',
+          { modal: true, detail: 'Delete it in Claude Code’s sessions list. Workspace Chats will follow and move its chats to Ungrouped.' }, open);
+        if (choice === open) await vscode.commands.executeCommand('claudeVSCodeSessionsList.focus').then(undefined, () => {});
+        return;
+      }
+    }
     this.preferences.groups = this.preferences.groups.filter((g) => g.id !== node.id);
     for (const [id, group] of Object.entries(this.preferences.assignments)) if (group === node.id) {
       delete this.preferences.assignments[id];
@@ -1137,41 +1181,46 @@ class Sidebar {
 
 // VS Code derives the displayed setting category from the key prefix.
 // Copy each explicit value at its original scope before removing the old key.
-async function migrateSettings() {
-  const { isDeepStrictEqual } = require('node:util');
+// 0.20.86 and earlier read codexChats.* settings. Copy each value once per scope
+// and keep the old key, so a rollback or a synced machine on an older version
+// still sees it. A marker per scope stops a later Reset from bringing it back.
+const migrationMarker = 'settingsMigratedFromCodexChats';
+
+async function migrateSettings(context) {
   const { Global, Workspace, WorkspaceFolder } = vscode.ConfigurationTarget;
-  const scopes = [[Global, 'globalValue'], [Workspace, 'workspaceValue']];
+  const scopes = [[Global, 'globalValue', undefined, context.globalState, migrationMarker],
+    [Workspace, 'workspaceValue', undefined, context.workspaceState, migrationMarker]];
   if (vscode.workspace.workspaceFile) {
     for (const folder of vscode.workspace.workspaceFolders || []) {
-      scopes.push([WorkspaceFolder, 'workspaceFolderValue', folder.uri]);
+      scopes.push([WorkspaceFolder, 'workspaceFolderValue', folder.uri, context.workspaceState, migrationMarker + ':' + folder.uri.toString()]);
     }
   }
+  // Settings Sync carries the User marker, so another machine cannot redo a finished copy.
+  context.globalState.setKeysForSync?.([migrationMarker]);
   const properties = require('../package.json').contributes.configuration.properties;
   let failed = false;
-  for (const [target, field, uri] of scopes) {
+  for (const [target, field, uri, state, marker] of scopes) {
+    if (state.get(marker)) continue;
     const config = () => vscode.workspace.getConfiguration(undefined, uri);
+    let complete = true;
     for (const [key, spec] of Object.entries(properties)) {
-      if (uri && spec.scope !== 'resource') continue;
+      if (!key.startsWith('workspaceChats.') || uri && spec.scope !== 'resource') continue;
       const old = key.replace(/^workspaceChats\./, 'codexChats.');
       const value = config().inspect(old)?.[field];
-      if (value === undefined || old === key) continue;
+      if (value === undefined || config().inspect(key)?.[field] !== undefined) continue;
       try {
-        const existing = config().inspect(key)?.[field];
-        if (existing === undefined) await config().update(key, value, target);
-        const saved = config().inspect(key)?.[field];
-        // Retire a superseded key too, so Reset cannot resurrect it next launch.
-        if (isDeepStrictEqual(saved, existing === undefined ? value : existing) &&
-            isDeepStrictEqual(config().inspect(old)?.[field], value)) {
-          await config().update(old, undefined, target);
-        } else if (saved === undefined) failed = true;
-      } catch { failed = true; }
+        await config().update(key, value, target);
+        if (config().inspect(key)?.[field] === undefined) complete = false;
+      } catch { complete = false; }
     }
+    if (complete) await state.update(marker, true);
+    else failed = true;
   }
-  if (failed) void vscode.window.showWarningMessage('Workspace Chats could not migrate all settings. Check settings.json for remaining codexChats entries.');
+  if (failed) void vscode.window.showWarningMessage('Workspace Chats could not copy all settings from their earlier codexChats names. Check settings.json.');
 }
 
 async function activate(context) {
-  await migrateSettings();
+  await migrateSettings(context);
   const sidebar = new Sidebar(context);
   const handlers = {
     modelDefaults: () => sidebar.chooseModelDefaults(),

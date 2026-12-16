@@ -26,8 +26,14 @@ function readGroups(storage, folder) {
   } finally { db?.close(); }
 }
 
-function importGroups(prefs, rows, groups) {
-  if (!groups) return false;
+// Claude Code cannot remove a chat from its group except through its own context
+// menu. Workspace Chats ungroups by moving the chat here and shows its members as ungrouped.
+const UNGROUPED = 'Ungrouped (Claude)';
+const holding = name => typeof name === 'string' && name.trim().toLowerCase() === UNGROUPED.toLowerCase();
+
+function importGroups(prefs, rows, all) {
+  if (!all) return false;
+  const groups = all.filter(g => !holding(g.name));
   const before = prefs.claudeMembership || {};
   const next = { ...before };
   const members = new Map();
@@ -125,4 +131,4 @@ function matchPanels(rows, tabs, panels = []) {
   return matches;
 }
 
-module.exports = { readGroups, importGroups, readPanels, matchPanels };
+module.exports = { UNGROUPED, holding, readGroups, importGroups, readPanels, matchPanels };

@@ -6,6 +6,18 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 - Hover over a chat to compare model, effort and advisor usage. Models with multiple efforts show a subtotal. Choose one of eight currencies for compact chat costs and daily price and exchange-rate updates. Rubles and yen round to whole units. Open and Closed show tab status without attributing unread marks to a user. Local build 0.20.20, issue #110, PR #111.
 
+- Settings carried over from 0.20.86 and earlier (`codexChats.*`) are copied to the new `workspaceChats.*` names once per scope, and the old entries stay in place. A synced machine or a rollback to an older version still finds your values, and resetting a new setting doesn't bring the old value back. Local builds now refuse a `--version` at or below the Marketplace version. Local build 0.20.129, issue #113, PR #118.
+
+- Reloading or restarting VS Code reopens the Claude chat you viewed last, instead of falling back to the last Codex chat. Local build 0.20.115, issue #114, PR #117.
+
+- Claude chats get their topic emoji in Claude Code too, so the tab header and Claude’s sessions list match the sidebar. When you open a chat from the sidebar, Workspace Chats renames it once through Claude’s own rename box. Chats still named after their first prompt, chats renamed in Workspace Chats and archived chats are left alone. Local build 0.20.116, issue #115, PR #116.
+
+- Claude group moves appear in Claude Code immediately. Workspace Chats makes each move in Claude’s own group picker and shows **Moving to …** in the row and a progress notification until Claude confirms. Replaces the experimental direct setting, which needed a VS Code restart. Local build 0.20.113, issue #100, PR #112.
+
+- Drag a Claude chat onto **Ungrouped** to take it out of its group. Claude Code has no ungroup command for other extensions, so the chat moves into a Claude group named **Ungrouped (Claude)**, which Workspace Chats lists under Ungrouped. The README now lists this under Known limitations. Local build 0.20.117, PR #112.
+
+- Deleting a group that also exists in Claude Code explains how to delete it there instead of letting the next refresh restore it. Local build 0.20.114, issue #100, PR #112.
+
 - Rename and Archive clear when the pointer leaves a chat after pinning or unpinning it. Issue #108, PR #109.
 
 - Refresh Model configuration to discover models in the installed Codex catalog and its local cache while keeping your shortlist and default. Development build 0.20.18, issue #92, PR #94.

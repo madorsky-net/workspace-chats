@@ -36,13 +36,6 @@
           "scope": "window",
           "description": "Show Claude chats, usage and actions. Requires the Anthropic Claude Code extension."
         },
-        "workspaceChats.experimentalDirectClaudeGroupMoves": {
-          "type": "boolean",
-          "default": false,
-          "scope": "window",
-          "restricted": true,
-          "description": "Write group moves directly to Claude Code’s saved VS Code profile without opening a tab. Experimental. Restart VS Code before editing groups in Claude Code, which can overwrite these changes."
-        },
         "workspaceChats.reopenRestoredChatsOnStartup": {
           "type": "string",
           "enum": ["off", "onTimeout", "always"],
@@ -73,14 +66,14 @@
           "type": "boolean",
           "default": false,
           "scope": "resource",
-          "description": "Prefix the saved Codex title with one topic emoji when you visit a chat or the sidebar observes new chat activity. Uses local title and preview rules. Also displays an emoji on Claude sidebar titles unless renamed manually."
+          "description": "Prefix the saved Codex title with one topic emoji when you visit a chat or the sidebar observes new chat activity. Uses local title and preview rules. Claude chats get the emoji through Claude Code's rename box when you open them from the sidebar, once Claude has titled the chat. Titles renamed in Workspace Chats are left alone."
         },
         "workspaceChats.titleEmojiRules": {
           "type": "string",
           "editPresentation": "multilineText",
           "scope": "resource",
           "default": "🔒️ Security, authentication, permissions and secrets\n🚀 Delivery pipelines, releases and deployments\n🧱 Infrastructure, networking, environments and config\n🔊 Observability, logging and monitoring\n🧑‍💻 Developer tooling, editors and extensions\n💬 Wording and customer-facing renames\n📝 Documentation and guides\n📈 Planning, progress and sprints\n🐛 Bugs and regressions\n🏗️ Architecture, refactoring and discovery\n✨ Features, UI and UX\n🏗️ Otherwise",
-          "markdownDescription": "Write one emoji and its topics per line. Example: `🧪 Tests, QA and coverage`. Topics match words in the title and opening preview. Earlier lines win ties. An optional line such as `🏗️ Otherwise` sets the fallback. Applies to saved Codex thread names and Claude sidebar titles when **Auto Title Emoji** is on."
+          "markdownDescription": "Write one emoji and its topics per line. Example: `🧪 Tests, QA and coverage`. Topics match words in the title and opening preview. Earlier lines win ties. An optional line such as `🏗️ Otherwise` sets the fallback. Applies to saved Codex thread names and Claude chat titles when **Auto Title Emoji** is on."
         },
         "workspaceChats.apiCostCurrency": {
           "type": "string",

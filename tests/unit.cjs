@@ -13,64 +13,254 @@ const { Activity, reconcileWriter } = require('../src/activity');
 const { usageHtml } = require('../src/usage');
 const { pathKey, workspaceChat, validId, plain, displayState, sessionStatus, sortChats, usageRows } = require('../src/catalog');
 
-test('Workspace Chats settings migrate once at each scope and respect newer choices', async t => {
+test('settings copy once per scope, keep the old keys for older versions and never return after a reset', async t => {
   const { migrateSettings } = require('../src/extension');
-  const old = { workspace: vs.workspace, ConfigurationTarget: vs.ConfigurationTarget };
+  const old = { workspace: vs.workspace, ConfigurationTarget: vs.ConfigurationTarget, window: vs.window };
   t.after(() => Object.assign(vs, old));
-  const globalValue = { 'codexChats.enableCodex': false, 'codexChats.chatRowWrapWidth': 300 };
+  const globalValue = { 'codexChats.enableClaude': true, 'codexChats.chatRowWrapWidth': 300 };
   const workspaceValue = { 'codexChats.chatRowWrapWidth': 320, 'workspaceChats.chatRowWrapWidth': 400 };
-  const workspaceFolderValue = { 'codexChats.autoTitleEmoji': false };
+  const workspaceFolderValue = { 'codexChats.autoTitleEmoji': true, 'codexChats.chatRowWrapWidth': 280 };
   const scopes = { globalValue, workspaceValue, workspaceFolderValue };
+  const warnings = [];
+  vs.window = { ...old.window, showWarningMessage: m => warnings.push(m) };
   vs.ConfigurationTarget = { Global: 'globalValue', Workspace: 'workspaceValue', WorkspaceFolder: 'workspaceFolderValue' };
-  vs.workspace = { workspaceFile: {}, workspaceFolders: [{ uri: 'sample' }],
+  const folder = { toString: () => 'file:///sample' };
+  vs.workspace = { workspaceFile: {}, workspaceFolders: [{ uri: folder }],
     getConfiguration: (_, uri) => ({
       inspect: key => ({ globalValue: globalValue[key], workspaceValue: workspaceValue[key],
-        workspaceFolderValue: uri && workspaceFolderValue[key] }),
-      update: (key, value, target) => {
-        if (target === 'workspaceFolderValue') assert.equal(uri, 'sample');
+        workspaceFolderValue: uri ? workspaceFolderValue[key] : undefined }),
+      update: async (key, value, target) => {
+        if (target === 'workspaceFolderValue') assert.equal(uri, folder);
         if (value === undefined) delete scopes[target][key];
         else scopes[target][key] = value;
       },
     }) };
-  await migrateSettings();
-  assert.deepEqual(globalValue, { 'workspaceChats.enableCodex': false, 'workspaceChats.chatRowWrapWidth': 300 });
-  assert.deepEqual(workspaceValue, { 'workspaceChats.chatRowWrapWidth': 400 });
-  assert.deepEqual(workspaceFolderValue, { 'workspaceChats.autoTitleEmoji': false });
-  delete workspaceValue['workspaceChats.chatRowWrapWidth'];
-  await migrateSettings();
-  assert.deepEqual(workspaceValue, {});
+  const memento = () => { const data = new Map(); return { data, get: k => data.get(k), update: async (k, v) => { data.set(k, v); } }; };
+  const synced = [];
+  const context = { globalState: Object.assign(memento(), { setKeysForSync: keys => synced.push(...keys) }), workspaceState: memento() };
+  await migrateSettings(context);
+  // New keys get the old values; the old keys stay for 0.20.86 and earlier.
+  assert.deepEqual(globalValue, { 'codexChats.enableClaude': true, 'codexChats.chatRowWrapWidth': 300,
+    'workspaceChats.enableClaude': true, 'workspaceChats.chatRowWrapWidth': 300 });
+  assert.equal(workspaceValue['workspaceChats.chatRowWrapWidth'], 400, 'a newer choice wins');
+  assert.equal(workspaceValue['codexChats.chatRowWrapWidth'], 320);
+  // Folder scope copies only resource settings.
+  assert.deepEqual(workspaceFolderValue, { 'codexChats.autoTitleEmoji': true, 'codexChats.chatRowWrapWidth': 280, 'workspaceChats.autoTitleEmoji': true });
+  assert.deepEqual([...context.globalState.data.keys()], ['settingsMigratedFromCodexChats']);
+  assert.deepEqual([...context.workspaceState.data.keys()].sort(), ['settingsMigratedFromCodexChats', 'settingsMigratedFromCodexChats:file:///sample']);
+  assert.deepEqual(synced, ['settingsMigratedFromCodexChats']);
+  // Reset after migration: the old value does not come back.
+  delete globalValue['workspaceChats.chatRowWrapWidth'];
+  delete workspaceFolderValue['workspaceChats.autoTitleEmoji'];
+  await migrateSettings(context);
+  assert.equal(globalValue['workspaceChats.chatRowWrapWidth'], undefined);
+  assert.equal(workspaceFolderValue['workspaceChats.autoTitleEmoji'], undefined);
+  assert.deepEqual(warnings, []);
+  // A failed write leaves the scope unmarked and warns, so the next launch retries.
+  const retry = { globalState: memento(), workspaceState: memento() };
+  retry.globalState.setKeysForSync = () => {};
+  const failing = vs.workspace.getConfiguration;
+  vs.workspace = { ...vs.workspace, getConfiguration: (s, uri) => ({ ...failing(s, uri), update: async () => { throw Error('read-only'); } }) };
+  globalValue['codexChats.usagePosition'] = 'bottom';
+  await migrateSettings(retry);
+  assert.equal(retry.globalState.get('settingsMigratedFromCodexChats'), undefined);
+  assert.equal(warnings.length, 1);
 });
 
-test('Direct Claude writes are opt-in, scoped, reversible and reject conflicting edits', t => {
-  const { planMove, writeGroups } = require('../src/claudeMoves');
+test('old codexChats keys stay undeclared so the Settings editor lists each setting once', () => {
+  const properties = require('../package.json').contributes.configuration.properties;
+  assert.deepEqual(Object.keys(properties).filter(k => !k.startsWith('workspaceChats.')), []);
+});
+
+test('Claude groups are read without writing the profile', t => {
   const { readGroups } = require('../src/claudeGroups');
-  assert.equal(require('../package.json').contributes.configuration.properties['workspaceChats.experimentalDirectClaudeGroupMoves'].default, false);
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'direct-'));
-  const storage = path.join(dir, 'workspace-chats');
+  assert.equal(require('../package.json').contributes.configuration.properties['workspaceChats.experimentalDirectClaudeGroupMoves'], undefined);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'groups-'));
   const db = new DatabaseSync(path.join(dir, 'state.vscdb'));
   t.after(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   db.exec('CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value BLOB)');
-  const load = () => db.prepare('SELECT value FROM ItemTable').get().value;
-  const sid = randomUUID(), other = randomUUID();
-  const unrelated = { 'sessionGroups:elsewhere': [{ name: 'Keep' }], untouched: { x: 12 } };
-  db.prepare('INSERT INTO ItemTable VALUES (?,?)').run('Anthropic.claude-code', Buffer.from(JSON.stringify(unrelated)));
-  const a = planMove([], [sid, other], { label: 'Project' }, {});
-  writeGroups(storage, dir, undefined, a);
-  assert.deepEqual(readGroups(storage, dir), a);
-  const membership = { ['claude:' + sid]: a[0].id };
-  assert.throws(() => planMove(a, [sid], { label: 'New' }, {}));
-  const b = planMove(a, [sid], { label: 'New' }, membership);
-  assert.deepEqual(b.map(g => g.sessionIds), [[other], [sid]]);
-  writeGroups(storage, dir, a, b);
-  const saved = load();
-  assert.throws(() => writeGroups(storage, dir, a, []));
-  assert.deepEqual(load(), saved);
-  const free = planMove(b, [sid], undefined, { ['claude:' + sid]: b[1].id });
-  assert.deepEqual(free.map(g => g.sessionIds), [[other], []]);
-  assert.deepEqual(planMove(free, [sid], { label: 'New', nativeClaudeId: b[1].id }, {}), b);
-  writeGroups(storage, dir, b, a);
-  writeGroups(storage, dir, a, undefined);
-  assert.deepEqual(Buffer.from(load()), Buffer.from(JSON.stringify(unrelated)));
+  const sid = randomUUID();
+  const groups = [{ id: randomUUID(), name: 'Project', collapsed: false, sessionIds: [sid] }];
+  const value = Buffer.from(JSON.stringify({ ['sessionGroups:' + fs.realpathSync(dir).replace(/^[A-Z]:/, d => d.toLowerCase())]: groups, other: 1 }));
+  db.prepare('INSERT INTO ItemTable VALUES (?,?)').run('Anthropic.claude-code', value);
+  assert.deepEqual(readGroups(path.join(dir, 'workspace-chats'), dir), groups);
+  assert.deepEqual(Buffer.from(db.prepare('SELECT value FROM ItemTable').get().value), value);
+});
+
+test('Claude picker plans choose the linked group, an unambiguous name or a new group', () => {
+  const { pickerPlan, landedGroup, landedOnTarget } = require('../src/claudePicker');
+  const sid = randomUUID();
+  const native = [{ id: 'a', name: 'Alpha', sessionIds: [sid] }, { id: 'b', name: 'Beta', sessionIds: [] }];
+  assert.deepEqual(pickerPlan(native, { label: 'Renamed', nativeClaudeId: 'b' }), { position: 1, id: 'b', name: 'Beta' });
+  assert.deepEqual(pickerPlan(native, { label: 'beta' }), { position: 1, id: 'b', name: 'Beta' });
+  assert.deepEqual(pickerPlan(native, { label: 'Gamma' }), { position: 2, create: 'Gamma', name: 'Gamma' });
+  assert.deepEqual(pickerPlan(undefined, { label: 'Gamma' }), { position: 0, create: 'Gamma', name: 'Gamma' });
+  assert.equal(pickerPlan([...native, { id: 'c', name: 'BETA', sessionIds: [] }], { label: 'Beta' }), undefined);
+  assert.equal(landedGroup(native, sid).id, 'a');
+  assert.equal(landedOnTarget(native[0], { id: 'b', name: 'Beta' }), false);
+  assert.equal(landedOnTarget({ id: 'new', name: 'gamma' }, { create: 'Gamma', name: 'Gamma' }), true);
+});
+
+test('Claude picker driving closes other quick inputs, preserves the clipboard and stops when no picker opens', async () => {
+  const { driveGroupPicker, PICKER } = require('../src/claudePicker');
+  const wait = () => new Promise(resolve => setImmediate(resolve));
+  const harness = (settleEarly) => {
+    const calls = [];
+    let clip = 'user text', finish;
+    const execute = command => {
+      calls.push(command);
+      if (command !== PICKER) return Promise.resolve();
+      return settleEarly ? Promise.resolve() : new Promise(resolve => { finish = resolve; });
+    };
+    const clipboard = { readText: async () => clip, writeText: async text => { calls.push('clipboard:' + text); clip = text; } };
+    return { calls, execute, clipboard, finish: () => finish?.(), clip: () => clip };
+  };
+  const existing = harness(false);
+  const pending = driveGroupPicker({ ...existing, wait, plan: { position: 2, id: 'b', name: 'Beta' } });
+  await wait(); await wait(); await wait(); await wait();
+  existing.finish();
+  const result = await pending;
+  assert.equal(result.opened, true);
+  assert.deepEqual(existing.calls, ['workbench.action.closeQuickOpen', PICKER, 'workbench.action.quickOpenSelectNext',
+    'workbench.action.quickOpenSelectNext', 'workbench.action.acceptSelectedQuickOpenItem']);
+  const created = harness(false);
+  const making = driveGroupPicker({ ...created, wait, plan: { position: 1, create: 'Gamma', name: 'Gamma' } });
+  for (let i = 0; i < 10; i++) await wait();
+  created.finish();
+  await making;
+  assert.deepEqual(created.calls.slice(2), ['workbench.action.quickOpenSelectNext', 'workbench.action.acceptSelectedQuickOpenItem',
+    'clipboard:Gamma', 'editor.action.clipboardPasteAction', 'clipboard:user text', 'workbench.action.acceptSelectedQuickOpenItem']);
+  assert.equal(created.calls.includes('editor.action.selectAll'), false);
+  assert.equal(created.clip(), 'user text');
+  const refused = harness(true);
+  const refusal = await driveGroupPicker({ ...refused, wait, plan: { position: 1, id: 'b', name: 'Beta' } });
+  assert.deepEqual([refusal.opened, refusal.retry], [false, true]);
+  assert.deepEqual(refused.calls, ['workbench.action.closeQuickOpen', PICKER]);
+  let clock = 0;
+  const dismissed = harness(false);
+  const closing = driveGroupPicker({ ...dismissed, now: () => clock, plan: { position: 1, id: 'b', name: 'Beta' },
+    wait: async () => { clock += 400; dismissed.finish(); await new Promise(resolve => setImmediate(resolve)); } });
+  const cancel = await closing;
+  assert.deepEqual([cancel.opened, cancel.retry], [false, false]);
+  assert.deepEqual(dismissed.calls, ['workbench.action.closeQuickOpen', PICKER]);
+});
+
+test('Claude rename box gets the emoji title by paste, keeps the clipboard and stops when refused', async () => {
+  const { driveRenameBox, RENAME } = require('../src/claudePicker');
+  const wait = () => new Promise(resolve => setImmediate(resolve));
+  const harness = (settleEarly) => {
+    const calls = [];
+    let clip = 'user text', finish;
+    const execute = command => {
+      calls.push(command);
+      if (command !== RENAME) return Promise.resolve();
+      return settleEarly ? Promise.resolve() : new Promise(resolve => { finish = resolve; });
+    };
+    const clipboard = { readText: async () => clip, writeText: async text => { calls.push('clipboard:' + text); clip = text; } };
+    return { calls, execute, clipboard, finish: () => finish?.(), clip: () => clip };
+  };
+  const box = harness(false);
+  const renaming = driveRenameBox({ ...box, wait, title: '🧪 Fix tests' });
+  for (let i = 0; i < 10; i++) await wait();
+  box.finish();
+  assert.equal((await renaming).opened, true);
+  assert.deepEqual(box.calls, ['workbench.action.closeQuickOpen', RENAME, 'clipboard:🧪 Fix tests',
+    'editor.action.clipboardPasteAction', 'clipboard:user text', 'workbench.action.acceptSelectedQuickOpenItem']);
+  assert.equal(box.calls.includes('editor.action.selectAll'), false);
+  assert.equal(box.clip(), 'user text');
+  const refused = harness(true);
+  const refusal = await driveRenameBox({ ...refused, wait, title: '🧪 Fix tests' });
+  assert.deepEqual([refusal.opened, refusal.retry], [false, true]);
+  assert.deepEqual(refused.calls, ['workbench.action.closeQuickOpen', RENAME]);
+});
+
+test('Claude chats get their topic emoji once, only when opened from the sidebar and titled by Claude', async t => {
+  const { SidebarView } = require('../src/sidebar');
+  const view = Object.create(SidebarView.prototype);
+  const id = 'claude:' + ids[0];
+  let emoji = true;
+  const original = vs.workspace;
+  t.after(() => { vs.workspace = original; });
+  vs.workspace = { getConfiguration: () => ({ get: key => key === 'autoTitleEmoji' ? emoji : '🧪 Otherwise' }) };
+  view.model = { scope: { folders: [project] }, preferences: { claude: {} } };
+  view.claudeScope = view.model.scope;
+  view.claudeEnabled = () => true;
+  const row = { id, sessionId: ids[0], cwd: project, title: 'Fix tests', named: true };
+  view.claudeRows = new Map([[id, row]]);
+  assert.equal(view.claudeEmojiTitle(id), '🧪 Fix tests');
+  view.claudeRows.set(id, { ...row, named: false });
+  assert.equal(view.claudeEmojiTitle(id), undefined, 'a prompt-based title would block Claude naming the chat');
+  view.claudeRows.set(id, { ...row, title: '🐛 Fix tests' });
+  assert.equal(view.claudeEmojiTitle(id), undefined);
+  view.claudeRows.set(id, row);
+  view.model.preferences.claude[id] = { title: 'Manual title' };
+  assert.equal(view.claudeEmojiTitle(id), undefined);
+  view.model.preferences.claude[id] = { archived: true };
+  assert.equal(view.claudeEmojiTitle(id), undefined);
+  view.model.preferences.claude[id] = {};
+  emoji = false;
+  assert.equal(view.claudeEmojiTitle(id), undefined);
+  emoji = true;
+  const renames = [];
+  view.addClaudeEmoji = async (...args) => renames.push(args);
+  await view.queueClaudeEmoji(id);
+  await view.queueClaudeEmoji(id);
+  assert.deepEqual(renames, [[id, '🧪 Fix tests']]);
+});
+
+test('Claude moves show progress in the row, run in order and confirm the intended group', async t => {
+  const { SidebarView } = require('../src/sidebar');
+  const view = Object.create(SidebarView.prototype);
+  const target = { id: 'work', label: 'Work' };
+  view.model = { preferences: { groups: [target] }, scope: {} };
+  const rows = new Map(['claude:1', 'claude:2'].map(id => [id, { id, title: id, archived: false }]));
+  view.claudeRow = id => rows.get(id);
+  const seen = [];
+  view.renderChats = () => seen.push(JSON.stringify([...(view.pendingClaudeMoves ?? new Map())]));
+  const order = [];
+  view.runClaudeMoves = async ids => { order.push(ids); await new Promise(r => setImmediate(r)); };
+  const info = [];
+  const originalWindow = vs.window;
+  t.after(() => { vs.window = originalWindow; });
+  vs.window = { ...originalWindow, showInformationMessage: message => info.push(message) };
+  const first = view.moveClaudeChats(['claude:1'], 'work');
+  const second = view.moveClaudeChats(['claude:2', 'claude:1'], 'work');
+  assert.deepEqual([...view.pendingClaudeMoves.keys()], ['claude:1', 'claude:2']);
+  assert.equal(view.pendingClaudeMoves.get('claude:1').label, 'Work');
+  await Promise.all([first, second]);
+  assert.deepEqual(order, [['claude:1'], ['claude:2']]);
+  assert.equal(view.pendingClaudeMoves.size, 0);
+  // Ungrouping goes through Claude's holding group, shown as Ungrouped.
+  const ungrouping = view.moveClaudeChats(['claude:1'], ':ungrouped');
+  assert.equal(view.pendingClaudeMoves.get('claude:1').label, 'Ungrouped');
+  await ungrouping;
+  assert.equal(view.ungroupTarget.label, 'Ungrouped (Claude)');
+  assert.deepEqual(order.at(-1), ['claude:1']);
+  assert.deepEqual(info, []);
+});
+
+test('Claude chats in “Ungrouped (Claude)” show as ungrouped and that group never appears in the sidebar', () => {
+  const { importGroups } = require('../src/claudeGroups');
+  const { pickerPlan } = require('../src/claudePicker');
+  const a = randomUUID(), b = randomUUID();
+  const rows = new Map([['claude:' + a, {}], ['claude:' + b, {}]]);
+  const work = { id: randomUUID(), name: 'Work', sessionIds: [a] };
+  const hold = { id: randomUUID(), name: 'Ungrouped (Claude)', sessionIds: [b] };
+  const prefs = { groups: [], assignments: {} };
+  importGroups(prefs, rows, [work, hold]);
+  assert.deepEqual(prefs.groups.map(g => g.label), ['Work']);
+  assert.equal(prefs.assignments['claude:' + b], undefined);
+  // Ungrouping the Work chat: its native move lands it in the holding group.
+  importGroups(prefs, rows, [{ ...work, sessionIds: [] }, { ...hold, sessionIds: [b, a] }]);
+  assert.deepEqual(prefs.assignments, {});
+  assert.deepEqual(prefs.claudeMembership, {});
+  // An imported group of that name from an earlier build is dropped.
+  const stale = { groups: [{ id: 'old', label: 'Ungrouped (Claude)', nativeClaudeId: hold.id, fromClaude: true }], assignments: { ['claude:' + b]: 'old' }, claudeMembership: { ['claude:' + b]: hold.id } };
+  importGroups(stale, rows, [hold]);
+  assert.deepEqual([stale.groups, stale.assignments], [[], {}]);
+  // The picker reuses the existing holding group, or creates it once.
+  assert.deepEqual(pickerPlan([work, hold], { label: 'Ungrouped (Claude)' }), { position: 1, id: hold.id, name: 'Ungrouped (Claude)' });
+  assert.deepEqual(pickerPlan([work], { label: 'Ungrouped (Claude)' }), { position: 1, create: 'Ungrouped (Claude)', name: 'Ungrouped (Claude)' });
 });
 
 test('Claude shortened labels follow saved IDs and reject ambiguous or inferred tabs', t => {
@@ -474,6 +664,54 @@ test('last viewed chat survives file tabs and ignores stale membership results',
   sidebar.rows.set(ids[2], { id: ids[2], archived: true });
   await sidebar.rememberChat(ids[2]);
   assert.deepEqual([...state.values()], [ids[1]]);
+});
+
+test('the last viewed Claude chat is remembered and restored ahead of an older Codex chat', async t => {
+  const claudeId = 'claude:' + ids[1];
+  const savedWorkspace = vs.workspace, savedTabs = vs.window.tabGroups;
+  t.after(() => { vs.workspace = savedWorkspace; vs.window.tabGroups = savedTabs; });
+  vs.workspace = { getConfiguration: () => ({ get: () => true }) };
+  const claudeTab = { input: { viewType: 'mainThreadWebview-claudeVSCodePanel' } }, other = { input: {} };
+  const group = { activeTab: other };
+  vs.window.tabGroups = { all: [group], activeTabGroup: group };
+  const state = new Map([['workspaceChats.lastViewedChat', ids[0]]]);
+  const opened = [];
+  const rows = new Map([[claudeId, { id: claudeId, archived: false }]]);
+  const sessions = { claudeScope: undefined, claudeRow: id => rows.get(id),
+    claudeTabs: () => new Map(group.activeTab === claudeTab ? [[claudeTab, claudeId]] : []),
+    refreshClaude: async () => { sessions.claudeScope = sidebar.scope; },
+    handleAction: async message => { opened.push(message); group.activeTab = claudeTab; } };
+  const sidebar = Object.assign(Object.create(Sidebar.prototype), {
+    scope: { folders: [project] }, preferences: {}, epoch: 1, startupPhase: 'loading', sessions,
+    providers: { codex: true, claude: true }, rows: new Map(),
+    context: { workspaceState: { get: key => state.get(key), update: async (key, value) => { if (value === undefined) state.delete(key); else state.set(key, value); } } },
+    member: async () => { throw Error('Codex lookup must not run for a Claude chat'); }, recordActive() {},
+    refreshHistory: async () => { throw Error('Claude restore must not wait for Codex history'); },
+  });
+  // Selecting the Claude tab records it as the last viewed chat.
+  group.activeTab = claudeTab;
+  await sidebar.rememberChat(sidebar.activeLastChat());
+  assert.equal(state.get('workspaceChats.lastViewedChat'), claudeId);
+  // After a reload with the native tab already active, nothing reopens.
+  sessions.claudeScope = undefined;
+  await sidebar.restoreLastChat();
+  assert.deepEqual(opened, []);
+  // With another editor active, the Claude chat reopens in its native tab.
+  sidebar.lastCandidate = undefined;
+  group.activeTab = other; sessions.claudeScope = undefined;
+  await sidebar.restoreLastChat();
+  assert.deepEqual(opened, [{ type: 'openClaude', id: claudeId }]);
+  assert.equal(state.get('workspaceChats.lastViewedChat'), claudeId);
+  // A deleted or archived Claude chat is forgotten instead of restored.
+  rows.set(claudeId, { id: claudeId, archived: true });
+  group.activeTab = other; sessions.claudeScope = undefined;
+  await sidebar.restoreLastChat();
+  assert.equal(opened.length, 1);
+  assert.equal(state.has('workspaceChats.lastViewedChat'), false);
+  // Archived Claude chats are not remembered.
+  sidebar.lastCandidate = undefined; group.activeTab = claudeTab;
+  await sidebar.rememberChat(claudeId);
+  assert.equal(state.has('workspaceChats.lastViewedChat'), false);
 });
 
 test('startup skips a missing chat and yields to a newly selected editor during lookup', async (t) => {
@@ -909,6 +1147,38 @@ test('workspace groups survive storage, ignore cancelled input and keep chats af
   assert.equal(treeNodes(m).at(-1).id, ':archived');
   assert.deepEqual(treeNodes(m, { kind: 'group', id: ':archived' }).map((r) => r.id), [ids[2]]);
   assert.equal(written[0].groups[0].label, 'Repairs');
+});
+
+test('A group that still exists in Claude Code is deleted there, not re-imported after a local delete', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'remove-'));
+  const db = new DatabaseSync(path.join(dir, 'state.vscdb'));
+  t.after(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  db.exec('CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value BLOB)');
+  const key = 'sessionGroups:' + fs.realpathSync(dir).replace(/^[A-Z]:/, d => d.toLowerCase());
+  const save = groups => db.prepare('INSERT OR REPLACE INTO ItemTable VALUES (?,?)').run('Anthropic.claude-code', Buffer.from(JSON.stringify({ [key]: groups })));
+  save([{ id: 'native', name: 'Claude work', collapsed: false, sessionIds: [ids[0]] }]);
+  const m = Object.create(Sidebar.prototype);
+  m.scope = { folders: [dir] };
+  m.context = { globalStorageUri: { fsPath: path.join(dir, 'workspace-chats') } };
+  m.preferences = { groups: [{ id: 'local', label: 'Claude work', nativeClaudeId: 'native' }], assignments: { ['claude:' + ids[0]]: 'local' }, sectionMoves: {} };
+  let saved = 0, synced = 0;
+  m.save = async () => { saved++; }; m.syncGroups = async () => { synced++; };
+  const original = vs.window, commands = vs.commands;
+  t.after(() => { vs.window = original; vs.commands = commands; });
+  const shown = [], ran = [];
+  vs.window = { ...original, showInformationMessage: async (message, options, action) => { shown.push([message, options.detail]); return action; } };
+  vs.commands = { ...commands, executeCommand: async command => { ran.push(command); } };
+  await m.removeGroup({ id: 'local' });
+  assert.equal(m.preferences.groups.length, 1);
+  assert.equal(m.preferences.assignments['claude:' + ids[0]], 'local');
+  assert.equal(saved + synced, 0);
+  assert.match(shown[0][0], /also a Claude Code group/);
+  assert.match(shown[0][1], /Delete it in Claude Code/);
+  assert.deepEqual(ran, ['claudeVSCodeSessionsList.focus']);
+  save([]);
+  await m.removeGroup({ id: 'local' });
+  assert.equal(m.preferences.groups.length, 0);
+  assert.deepEqual(m.preferences.assignments, {});
 });
 
 test('a workspace switch drops in-flight membership checks before opening or archiving', async () => {
