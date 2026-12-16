@@ -13,32 +13,63 @@ const { Activity, reconcileWriter } = require('../src/activity');
 const { usageHtml } = require('../src/usage');
 const { pathKey, workspaceChat, validId, plain, displayState, sessionStatus, sortChats, usageRows } = require('../src/catalog');
 
-test('Workspace Chats settings migrate once at each scope and respect newer choices', async t => {
+test('settings copy once per scope, keep the old keys for older versions and never return after a reset', async t => {
   const { migrateSettings } = require('../src/extension');
-  const old = { workspace: vs.workspace, ConfigurationTarget: vs.ConfigurationTarget };
+  const old = { workspace: vs.workspace, ConfigurationTarget: vs.ConfigurationTarget, window: vs.window };
   t.after(() => Object.assign(vs, old));
-  const globalValue = { 'codexChats.enableCodex': false, 'codexChats.chatRowWrapWidth': 300 };
+  const globalValue = { 'codexChats.enableClaude': true, 'codexChats.chatRowWrapWidth': 300 };
   const workspaceValue = { 'codexChats.chatRowWrapWidth': 320, 'workspaceChats.chatRowWrapWidth': 400 };
-  const workspaceFolderValue = { 'codexChats.autoTitleEmoji': false };
+  const workspaceFolderValue = { 'codexChats.autoTitleEmoji': true, 'codexChats.chatRowWrapWidth': 280 };
   const scopes = { globalValue, workspaceValue, workspaceFolderValue };
+  const warnings = [];
+  vs.window = { ...old.window, showWarningMessage: m => warnings.push(m) };
   vs.ConfigurationTarget = { Global: 'globalValue', Workspace: 'workspaceValue', WorkspaceFolder: 'workspaceFolderValue' };
-  vs.workspace = { workspaceFile: {}, workspaceFolders: [{ uri: 'sample' }],
+  const folder = { toString: () => 'file:///sample' };
+  vs.workspace = { workspaceFile: {}, workspaceFolders: [{ uri: folder }],
     getConfiguration: (_, uri) => ({
       inspect: key => ({ globalValue: globalValue[key], workspaceValue: workspaceValue[key],
-        workspaceFolderValue: uri && workspaceFolderValue[key] }),
-      update: (key, value, target) => {
-        if (target === 'workspaceFolderValue') assert.equal(uri, 'sample');
+        workspaceFolderValue: uri ? workspaceFolderValue[key] : undefined }),
+      update: async (key, value, target) => {
+        if (target === 'workspaceFolderValue') assert.equal(uri, folder);
         if (value === undefined) delete scopes[target][key];
         else scopes[target][key] = value;
       },
     }) };
-  await migrateSettings();
-  assert.deepEqual(globalValue, { 'workspaceChats.enableCodex': false, 'workspaceChats.chatRowWrapWidth': 300 });
-  assert.deepEqual(workspaceValue, { 'workspaceChats.chatRowWrapWidth': 400 });
-  assert.deepEqual(workspaceFolderValue, { 'workspaceChats.autoTitleEmoji': false });
-  delete workspaceValue['workspaceChats.chatRowWrapWidth'];
-  await migrateSettings();
-  assert.deepEqual(workspaceValue, {});
+  const memento = () => { const data = new Map(); return { data, get: k => data.get(k), update: async (k, v) => { data.set(k, v); } }; };
+  const synced = [];
+  const context = { globalState: Object.assign(memento(), { setKeysForSync: keys => synced.push(...keys) }), workspaceState: memento() };
+  await migrateSettings(context);
+  // New keys get the old values; the old keys stay for 0.20.86 and earlier.
+  assert.deepEqual(globalValue, { 'codexChats.enableClaude': true, 'codexChats.chatRowWrapWidth': 300,
+    'workspaceChats.enableClaude': true, 'workspaceChats.chatRowWrapWidth': 300 });
+  assert.equal(workspaceValue['workspaceChats.chatRowWrapWidth'], 400, 'a newer choice wins');
+  assert.equal(workspaceValue['codexChats.chatRowWrapWidth'], 320);
+  // Folder scope copies only resource settings.
+  assert.deepEqual(workspaceFolderValue, { 'codexChats.autoTitleEmoji': true, 'codexChats.chatRowWrapWidth': 280, 'workspaceChats.autoTitleEmoji': true });
+  assert.deepEqual([...context.globalState.data.keys()], ['settingsMigratedFromCodexChats']);
+  assert.deepEqual([...context.workspaceState.data.keys()].sort(), ['settingsMigratedFromCodexChats', 'settingsMigratedFromCodexChats:file:///sample']);
+  assert.deepEqual(synced, ['settingsMigratedFromCodexChats']);
+  // Reset after migration: the old value does not come back.
+  delete globalValue['workspaceChats.chatRowWrapWidth'];
+  delete workspaceFolderValue['workspaceChats.autoTitleEmoji'];
+  await migrateSettings(context);
+  assert.equal(globalValue['workspaceChats.chatRowWrapWidth'], undefined);
+  assert.equal(workspaceFolderValue['workspaceChats.autoTitleEmoji'], undefined);
+  assert.deepEqual(warnings, []);
+  // A failed write leaves the scope unmarked and warns, so the next launch retries.
+  const retry = { globalState: memento(), workspaceState: memento() };
+  retry.globalState.setKeysForSync = () => {};
+  const failing = vs.workspace.getConfiguration;
+  vs.workspace = { ...vs.workspace, getConfiguration: (s, uri) => ({ ...failing(s, uri), update: async () => { throw Error('read-only'); } }) };
+  globalValue['codexChats.usagePosition'] = 'bottom';
+  await migrateSettings(retry);
+  assert.equal(retry.globalState.get('settingsMigratedFromCodexChats'), undefined);
+  assert.equal(warnings.length, 1);
+});
+
+test('old codexChats keys stay undeclared so the Settings editor lists each setting once', () => {
+  const properties = require('../package.json').contributes.configuration.properties;
+  assert.deepEqual(Object.keys(properties).filter(k => !k.startsWith('workspaceChats.')), []);
 });
 
 test('Claude groups are read without writing the profile', t => {

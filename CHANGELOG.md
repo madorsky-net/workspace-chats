@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Settings carried over from 0.20.86 and earlier (`codexChats.*`) are copied to the new `workspaceChats.*` names once per scope, and the old entries stay in place. A synced machine or a rollback to an older version still finds your values, and resetting a new setting doesn't bring the old value back. Local builds now refuse a `--version` at or below the Marketplace version. Local build 0.20.129, issue #113, PR #118.
+
 - Reloading or restarting VS Code reopens the Claude chat you viewed last, instead of falling back to the last Codex chat. Local build 0.20.115, issue #114, PR #117.
 
 - Claude chats get their topic emoji in Claude Code too, so the tab header and Claude’s sessions list match the sidebar. When you open a chat from the sidebar, Workspace Chats renames it once through Claude’s own rename box. Chats still named after their first prompt, chats renamed in Workspace Chats and archived chats are left alone. Local build 0.20.116, issue #115, PR #116.

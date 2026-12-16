@@ -1170,41 +1170,46 @@ class Sidebar {
 
 // VS Code derives the displayed setting category from the key prefix.
 // Copy each explicit value at its original scope before removing the old key.
-async function migrateSettings() {
-  const { isDeepStrictEqual } = require('node:util');
+// 0.20.86 and earlier read codexChats.* settings. Copy each value once per scope
+// and keep the old key, so a rollback or a synced machine on an older version
+// still sees it. A marker per scope stops a later Reset from bringing it back.
+const migrationMarker = 'settingsMigratedFromCodexChats';
+
+async function migrateSettings(context) {
   const { Global, Workspace, WorkspaceFolder } = vscode.ConfigurationTarget;
-  const scopes = [[Global, 'globalValue'], [Workspace, 'workspaceValue']];
+  const scopes = [[Global, 'globalValue', undefined, context.globalState, migrationMarker],
+    [Workspace, 'workspaceValue', undefined, context.workspaceState, migrationMarker]];
   if (vscode.workspace.workspaceFile) {
     for (const folder of vscode.workspace.workspaceFolders || []) {
-      scopes.push([WorkspaceFolder, 'workspaceFolderValue', folder.uri]);
+      scopes.push([WorkspaceFolder, 'workspaceFolderValue', folder.uri, context.workspaceState, migrationMarker + ':' + folder.uri.toString()]);
     }
   }
+  // Settings Sync carries the User marker, so another machine cannot redo a finished copy.
+  context.globalState.setKeysForSync?.([migrationMarker]);
   const properties = require('../package.json').contributes.configuration.properties;
   let failed = false;
-  for (const [target, field, uri] of scopes) {
+  for (const [target, field, uri, state, marker] of scopes) {
+    if (state.get(marker)) continue;
     const config = () => vscode.workspace.getConfiguration(undefined, uri);
+    let complete = true;
     for (const [key, spec] of Object.entries(properties)) {
-      if (uri && spec.scope !== 'resource') continue;
+      if (!key.startsWith('workspaceChats.') || uri && spec.scope !== 'resource') continue;
       const old = key.replace(/^workspaceChats\./, 'codexChats.');
       const value = config().inspect(old)?.[field];
-      if (value === undefined || old === key) continue;
+      if (value === undefined || config().inspect(key)?.[field] !== undefined) continue;
       try {
-        const existing = config().inspect(key)?.[field];
-        if (existing === undefined) await config().update(key, value, target);
-        const saved = config().inspect(key)?.[field];
-        // Retire a superseded key too, so Reset cannot resurrect it next launch.
-        if (isDeepStrictEqual(saved, existing === undefined ? value : existing) &&
-            isDeepStrictEqual(config().inspect(old)?.[field], value)) {
-          await config().update(old, undefined, target);
-        } else if (saved === undefined) failed = true;
-      } catch { failed = true; }
+        await config().update(key, value, target);
+        if (config().inspect(key)?.[field] === undefined) complete = false;
+      } catch { complete = false; }
     }
+    if (complete) await state.update(marker, true);
+    else failed = true;
   }
-  if (failed) void vscode.window.showWarningMessage('Workspace Chats could not migrate all settings. Check settings.json for remaining codexChats entries.');
+  if (failed) void vscode.window.showWarningMessage('Workspace Chats could not copy all settings from their earlier codexChats names. Check settings.json.');
 }
 
 async function activate(context) {
-  await migrateSettings();
+  await migrateSettings(context);
   const sidebar = new Sidebar(context);
   const handlers = {
     modelDefaults: () => sidebar.chooseModelDefaults(),
