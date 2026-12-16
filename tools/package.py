@@ -18,10 +18,40 @@ parser.add_argument("output", type=Path)
 parser.add_argument("--channel", choices=("preview", "stable"))
 parser.add_argument("--version")
 parser.add_argument("--release-date", type=date.fromisoformat)
+parser.add_argument("--allow-older-version", action="store_true",
+                    help="build a local --version at or below the Marketplace version anyway")
 args = parser.parse_args()
+
+
+def marketplace_version():
+    """Return the highest published version, or None when the Marketplace is unreachable."""
+    import urllib.request
+    query = {"filters": [{"criteria": [{"filterType": 7, "value": f"{package['publisher']}.{package['name']}"}]}], "flags": 0x1}
+    request = urllib.request.Request(
+        "https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery",
+        data=json.dumps(query).encode(), method="POST",
+        headers={"Content-Type": "application/json", "Accept": "application/json;api-version=7.2-preview.1"})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            results = json.load(response)["results"][0]["extensions"]
+    except Exception:
+        return None
+    versions = [v["version"] for e in results for v in e.get("versions", [])]
+    return max(versions, key=lambda v: tuple(map(int, v.split("."))), default=None)
+
+
 if args.version:
     if not re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", args.version):
         parser.error("version must have three numeric components")
+    # VS Code replaces an installed VSIX with any Marketplace version at or above it
+    # on the next restart. Marketplace builds (--channel) are checked by the workflow.
+    if not args.channel and not args.allow_older_version:
+        published = marketplace_version()
+        if published is None:
+            print("warning: could not read the Marketplace version; VS Code may replace this build if it is not newer")
+        elif tuple(map(int, args.version.split("."))) <= tuple(map(int, published.split("."))):
+            parser.error(f"version {args.version} is not above Marketplace {published}; VS Code would replace it on restart. "
+                         "Choose a higher version or pass --allow-older-version.")
     package["version"] = args.version
 output = args.output.resolve()
 output.parent.mkdir(parents=True, exist_ok=True)

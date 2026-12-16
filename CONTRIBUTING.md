@@ -9,6 +9,8 @@ python tools/package.py workspace-chats.vsix
 code --install-extension workspace-chats.vsix
 ```
 
+To give a build its own version, pass `--version`. The version must be above every version on the Marketplace, pre-releases included. Otherwise VS Code replaces the build with the Marketplace one on the next restart. `package.py` checks this and stops with a message. Pass `--allow-older-version` to build a lower version anyway, for example to test a downgrade.
+
 If you used `local-workspace-tools.workspace-chats`, the new publisher ID gives the organizer its own workspace storage. Native Codex conversations stay in Codex. To retain your organizer, close VS Code and run the commands below from the source checkout before opening the new build. The first command previews affected workspaces. The second copies missing organizer and last-viewed-chat entries and preserves existing destination values. For a portable or custom user-data directory, supply its own `User/workspaceStorage` path. Disable the old extension when switching so only one sidebar registers the commands.
 
 ```powershell
