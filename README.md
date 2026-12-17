@@ -139,11 +139,17 @@ With both providers enabled, open **… → Model configuration (Codex)**. With 
 
 ## Customize your workspace
 
-Open **… → Settings**. Choose **User** for all projects or **Workspace** for just this one. You can switch providers, add topic emojis, move usage below the list or adjust when chat rows wrap.
+Open **… → Settings**. Choose **User** for all projects or **Workspace** for just this one. You can switch providers, choose whether Codex or Claude comes first, add topic emojis, move usage below the list or adjust when chat rows wrap.
 
 ![Workspace Chats settings in VS Code, including providers, titles, groups and usage position](docs/screenshots/v0.20.19/all-settings-10.png)
 
 **Figure: Find extension settings by searching for `@ext:madorsky-net.workspace-chats`.**
+
+If you mostly use Claude, set **Workspace Chats → First Provider** to **Claude**. Its usage moves above Codex usage, and its **+** button moves to the left in the toolbar and on groups.
+
+![Claude usage above Codex usage, with the Claude plus button on the left in the toolbar and on the Planning group](docs/screenshots/v0.21.0/claude-first.png)
+
+**Figure: With First Provider set to Claude, its usage and plus buttons come first.**
 
 
 ## Known limitations

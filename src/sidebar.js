@@ -46,11 +46,11 @@ const actionButtons = (actions) => '<span class="row-actions">' + actions.map(([
 const renameIcon = `<path d="${renamePath}"/>`;
 const groupActions = actionButtons([['newGroupChat', 'New chat in group', '<path d="M8 2v12M2 8h12"/>'], ['rename', 'Rename group', renameIcon]]);
 const claudeGroupActions = actionButtons([['newGroupClaude', 'New Claude chat in group', '<path d="M8 2v12M2 8h12"/>'], ['rename', 'Rename group', renameIcon]]);
-const providerGroupActions = (codex, claude) => actionButtons([
-  ['newGroupChat', 'New Codex chat in group', '<path d="M8 2v12M2 8h12"/>', codex],
-  ['newGroupClaude', 'New Claude chat in group', '<path d="M8 2v12M2 8h12"/>', claude],
-  ['rename', 'Rename group', renameIcon],
-]);
+const providerGroupActions = (codex, claude, claudeFirst) => {
+  const add = [['newGroupChat', 'New Codex chat in group', '<path d="M8 2v12M2 8h12"/>', codex],
+    ['newGroupClaude', 'New Claude chat in group', '<path d="M8 2v12M2 8h12"/>', claude]];
+  return actionButtons([...(claudeFirst ? add.reverse() : add), ['rename', 'Rename group', renameIcon]]);
+};
 const renameAction = ['rename', 'Rename session', renameIcon];
 const lockedActions = actionButtons([renameAction]);
 const cancelPath = 'M3 3l10 10M13 3L3 13';
@@ -1010,6 +1010,10 @@ class SidebarView {
     }
   }
 
+  claudeFirst() {
+    return vscode.workspace.getConfiguration('workspaceChats').get('firstProvider') === 'claude';
+  }
+
   renderProviders() {
     const claude = this.claudeEnabled();
     const rows = this.claudeScope === this.model.scope ? [...this.claudeRows.values()] : [];
@@ -1025,7 +1029,7 @@ class SidebarView {
       checkedTime(this.checkedClaude) :
       'Plan limits unavailable';
     this.publish('providers', claudeUsage.meters(windows), { ...this.model.providers, total, status, account: this.claudeAccount?.label || 'Claude',
-      noFolder: !!this.model.scope.noFolder, checking: !!this.usageCheck, codexMark: claude && this.model.providers.codex && this.codexProviderMark(), claudeMark: claude && this.model.providers.codex && this.claudeProviderMark() });
+      claudeFirst: this.claudeFirst(), noFolder: !!this.model.scope.noFolder, checking: !!this.usageCheck, codexMark: claude && this.model.providers.codex && this.codexProviderMark(), claudeMark: claude && this.model.providers.codex && this.claudeProviderMark() });
   }
 
   renderStartup() {
@@ -1085,7 +1089,7 @@ class SidebarView {
         }
       }
     }
-    const groupButtons = providerMark ? providerGroupActions(providerMark, this.claudeProviderMark()) :
+    const groupButtons = providerMark ? providerGroupActions(providerMark, this.claudeProviderMark(), this.claudeFirst()) :
       codex ? groupActions : showClaude ? claudeGroupActions : actionButtons([['rename', 'Rename group', renameIcon]]);
     const children = parent => treeNodes({ rows, scope: this.model.scope, preferences: { ...this.model.preferences, archived } }, parent);
     const ranks = new Map(sortChats([...rows.values()], this.model.preferences).map((r, i) => [r.id, i]));

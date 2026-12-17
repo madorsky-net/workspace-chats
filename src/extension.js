@@ -115,6 +115,10 @@ class Sidebar {
 
         if (e.affectsConfiguration('workspaceChats.titleEmojiRules') || e.affectsConfiguration('workspaceChats.apiCostCurrency')) this.sessions.renderChats();
         if (e.affectsConfiguration('workspaceChats.usagePosition')) this.renderUsage();
+        if (e.affectsConfiguration('workspaceChats.firstProvider')) {
+          this.sessions.renderProviders();
+          this.sessions.renderChats();
+        }
         if (e.affectsConfiguration('workspaceChats.chatRowWrapWidth')) this.sessions.renderRowLayout();
         if (e.affectsConfiguration('claudeCode.newLook')) syncLook();
       }),

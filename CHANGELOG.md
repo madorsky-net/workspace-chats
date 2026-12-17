@@ -8,6 +8,7 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 - Rename or restore archived chats with their row buttons or the right-click menu. An archived Codex chat returns to the archive after its rename. Local build 0.20.29, issue #136, PR #135.
 - Renaming a Claude chat now renames it in Claude Code too, including closed and archived chats. Later renames in Claude Code show here. Local build 0.20.30, issue #137, PR #139.
 - Archived Codex chats now appear when Archived is shown automatically for Claude chats. Local build 0.20.31, issue #140, PR #141.
+- Put Claude first with the First Provider setting. It changes the order of usage and the new chat buttons. Local build 0.21.0, issue #142.
 
 ## 0.20.167 - Stable - 2026-12-17
 

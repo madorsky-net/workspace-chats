@@ -169,6 +169,7 @@ input.sidebar-checkbox:focus, #browse [role=checkbox]:focus { outline: none }
 [aria-expanded=true] .caret { transform: rotate(45deg) }
 #claude-usage { padding: 0 12px 6px; border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border) }
 .top #claude-usage { order: -1 }
+.claude-first:not(.top) #claude-usage { border-top: 1px solid var(--vscode-sideBarSectionHeader-border); border-bottom: 0 }
 .claude-mark { filter: brightness(0) saturate(100%) invert(65%) sepia(52%) saturate(786%) hue-rotate(325deg) }
 .dual #browse .browse-tools > button:is([data-command=new],[data-command=newClaude]) {
   position: relative; width: 26px; height: 26px; padding: 5px 5px 0 0; color: inherit }

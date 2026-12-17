@@ -2265,3 +2265,20 @@ test('an automatic Archived group lists Codex archives, even when Claude finishe
   assert.deepEqual(hidden.listed, [false], 'a hidden archive stays hidden for both providers');
   assert.equal(hidden.view.archiveShown(), false);
 });
+
+test('First Provider defaults to Codex and tells the sidebar when Claude comes first', t => {
+  const { SidebarView } = require('../src/sidebar');
+  const original = vs.workspace;
+  t.after(() => { vs.workspace = original; });
+  const setting = require('../package.json').contributes.configuration.properties['workspaceChats.firstProvider'];
+  assert.deepEqual([setting.default, setting.enum], ['codex', ['codex', 'claude']]);
+  let value = setting.default;
+  vs.workspace = { getConfiguration: () => ({ get: key => key === 'firstProvider' ? value : undefined }) };
+  const scope = { folders: [project] }, sent = [];
+  const view = Object.assign(Object.create(SidebarView.prototype), { model: { scope, providers: { codex: true, claude: true } }, claudeScope: scope,
+    claudeRows: new Map(), claudeEnabled: () => true, codexMark: '', claudeMark: '', publish: (type, html, data) => sent.push(data.claudeFirst) });
+  view.renderProviders();
+  value = 'claude';
+  view.renderProviders();
+  assert.deepEqual(sent, [false, true]);
+});
