@@ -1999,3 +1999,47 @@ test('an open native Claude panel can be selected before its transcript appears'
   includeOpenPanels(rows,[tab],[panel],project);
   assert.equal(rows.get(id).title,'Saved title');
 });
+
+test('native Claude group and archive counts include forks and exclude unrelated sessions', async t => {
+  const { loadClaude } = require('../src/claude');
+  const { readGroups, readArchived, importGroups } = require('../src/claudeGroups');
+  const { SidebarView } = require('../src/sidebar');
+  const { treeNodes } = require('../src/views');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(),'fork-history-'));
+  t.after(() => fs.rmSync(home,{recursive:true,force:true}));
+  const dir = path.join(home,'projects',home.replace(/[^a-zA-Z0-9]/g,'-'));
+  fs.mkdirSync(dir,{recursive:true});
+  const sessions = Array.from({length:12},()=>randomUUID());
+  const file = id => path.join(dir,id+'.jsonl');
+  for (const [i, sessionId] of sessions.entries()) {
+    const event = { sessionId, type:'user', cwd:i>=9 ? os.tmpdir() : home, message:{content:'Sample '+i} };
+    if (i>=9) event.forkedFrom = {sessionId:i===10 ? randomUUID() : sessions[0],messageUuid:randomUUID()};
+    const events = [event];
+    if (i===11) events.push({sessionId,type:'user',cwd:os.tmpdir(),message:{content:'Other workspace'}});
+    fs.writeFileSync(file(sessionId),events.map(e=>JSON.stringify(e)).join('\n'));
+  }
+  const db = new DatabaseSync(path.join(home,'state.vscdb'));
+  db.exec('CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value BLOB)');
+  db.prepare('INSERT INTO ItemTable VALUES (?,?)').run('anthropic.claude-code',JSON.stringify({
+    ['sessionGroups:'+home]:[{id:'sample',name:'Planning',sessionIds:sessions.slice(0,6)}],
+    hiddenSessionIds:sessions.slice(7)
+  }));
+  db.close();
+  const cache = new Map(), storage=path.join(home,'workspace-chats');
+  const {rows} = await loadClaude([home],cache,home);
+  assert.equal(rows.size,10);
+  const preferences={groups:[],assignments:{},pins:[],archived:true,sort:'updated'};
+  importGroups(preferences,rows,readGroups(storage,home));
+  const scope={folders:[home]};
+  const view = Object.assign(Object.create(SidebarView.prototype),{
+    model:{scope,preferences,providers:{claude:true}},claudeScope:scope,
+    claudeRows:rows,nativeArchive:readArchived(storage)
+  });
+  const model={preferences,rows:new Map([...rows.keys()].map(id=>[id,view.claudeRow(id)]))};
+  assert.deepEqual(treeNodes(model).map(g=>[g.label,g.count]),[['Planning',6],['Ungrouped',1],['Archived',3]]);
+  assert.equal(view.claudeRow('claude:'+sessions[9]).archived,true);
+  fs.unlinkSync(file(sessions[0]));
+  assert.equal((await loadClaude([home],cache,home)).rows.has('claude:'+sessions[9]),false);
+  fs.appendFileSync(file(sessions[9]),'\n'+JSON.stringify({sessionId:sessions[9],type:'user',cwd:home,message:{content:'Local'}}));
+  assert.equal((await loadClaude([home],cache,home)).rows.has('claude:'+sessions[9]),true);
+});

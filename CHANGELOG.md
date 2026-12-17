@@ -5,7 +5,7 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 ## Unreleased
 
 - Drag group headings to reorder them in a workspace. Right-click a group to archive its chats after confirmation. Local build 0.20.25, issues #127 and #128, PR #129.
-- Recognize native Claude archives, workspace folder aliases and open tabs with a unique saved session binding. Issue #132, PR #129.
+- Recognize native Claude archives, forked conversations, workspace folder aliases and open tabs with a unique saved session binding. Issue #132, PR #129.
 
 ## 0.20.160 — Stable — 2026-12-17
 
