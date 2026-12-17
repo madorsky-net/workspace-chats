@@ -346,6 +346,23 @@ exports.run = async function () {
     assert.deepEqual(scopes.map((r) => r.id).sort(), fixture.ids.slice().sort());
     pass('Multi-root query returned both open roots');
     const client = sidebar.backend();
+    if (process.platform === 'win32') {
+      // Use only the disposable neighboring project. The share need not exist.
+      const share = '\\\\localhost\\workspace-chats-' + randomUUID() + '\\demo';
+      const index = new DatabaseSync(path.join(fixture.home, 'state_5.sqlite'));
+      const neighbor = fixture.ids[2];
+      const original = index.prepare('SELECT cwd FROM threads WHERE id=?').get(neighbor).cwd;
+      const move = index.prepare('UPDATE threads SET cwd=? WHERE id=?');
+      try {
+        move.run(path.toNamespacedPath(share), neighbor);
+        assert.deepEqual((await client.list([share])).map(row => row.id), [neighbor]);
+        assert.equal((await client.list([share], false, neighbor))[0].cwd, share);
+      } finally {
+        move.run(original, neighbor);
+        index.close();
+      }
+      pass('The packaged reader recovers extended UNC history through current-account Codex queries');
+    }
     const defaults = await client.modelDefaults();
     const model = defaults.models.find((entry) => entry.supportedReasoningEfforts.length > 1);
     assert.ok(model);

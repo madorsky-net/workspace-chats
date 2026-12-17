@@ -4,7 +4,7 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
-- Show chats under Ungrouped before the first custom group is created. Find Codex chats saved under the resolved path of a mapped drive or folder alias. Local build 0.21.1, issue #144, PR #145.
+- Show chats under Ungrouped before the first custom group is created. Find Codex chats saved under the resolved path of a mapped drive or folder alias, including extended Windows network paths. Local build 0.21.2, issue #144, PR #145.
 
 ## 0.21.173 — Stable — 2026-12-18
 
