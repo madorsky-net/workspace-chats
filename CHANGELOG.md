@@ -4,6 +4,11 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Show the account and check time together for both providers. Issue #126, PR #123.
+- Create groups inline at the top of the chat list. Visible windows check Claude limits about every 90 seconds and share fresh reports across the same profile. Issues #121, #124 and #125, PR #123.
+
+- Browse home-directory and projectless chats in trusted local windows without an open folder. Show Ungrouped before the first custom group and reuse a successful Claude usage folder. Keep usage reset times on one line for Codex and Claude. Issues #121 and #122, PR #123.
+
 - Remove empty linked groups from Workspace Chats and move populated groups' Claude chats to Ungrouped before removal. Claude Code keeps the empty group. Issue #119.
 
 - Hover over a chat to compare model, effort and advisor usage. Models with multiple efforts show a subtotal. Choose one of eight currencies for compact chat costs and daily price and exchange-rate updates. Rubles and yen round to whole units. Open and Closed show tab status without attributing unread marks to a user. Local build 0.20.20, issue #110, PR #111.

@@ -28,6 +28,18 @@ function environment() {
   return Object.fromEntries(Object.entries(process.env).filter(([key]) => allowed.test(key)));
 }
 
+// Codex desktop assigns individual working directories to projectless chats.
+// Only explicit IDs qualify. A missing or unreadable index falls back to home.
+async function projectlessIds(home = process.env.CODEX_HOME || path.join(require('node:os').homedir(), '.codex')) {
+  if (!path.isAbsolute(home)) return new Set();
+  try {
+    const data = JSON.parse(await fs.promises.readFile(path.join(home, '.codex-global-state.json'), 'utf8'));
+    const ids = data?.['projectless-thread-ids'];
+    if (Array.isArray(ids)) return new Set(ids.filter(validId));
+  } catch { /* Optional desktop state. */ }
+  return new Set();
+}
+
 class Codex extends EventEmitter {
   constructor(extensionRoot, version) {
     super();
@@ -103,15 +115,18 @@ class Codex extends EventEmitter {
     if (!folders.length || onlyId !== undefined && !validId(onlyId)) return [];
     await this.ready;
     const roots = new Set(folders.map((f) => pathKey(f)));
+    const extra = this.noFolder ? await projectlessIds(this.codexHome) : undefined;
     const seen = new Set(), chats = new Map();
     let cursor = null;
     do {
       const page = await this.request('thread/list', {
-        cwd: folders, archived, currentAccountOnly: true, useStateDbOnly: true, sourceKinds: [],
+        ...(extra?.size ? {} : { cwd: folders }), archived, currentAccountOnly: true, useStateDbOnly: true, sourceKinds: [],
         limit: 60, sortKey: 'updated_at', cursor,
       });
       for (const row of page.data) {
-        const chat = workspaceChat(row, page.readStates?.[row.id], roots, archived);
+        const cwd = pathKey(row.cwd);
+        if (!cwd || (!roots.has(cwd) && !extra?.has(row.id))) continue;
+        const chat = workspaceChat(row, page.readStates?.[row.id], roots.has(cwd) ? roots : new Set([cwd]), archived);
         if (chat && (!onlyId || chat.id === onlyId)) chats.set(chat.id, chat);
       }
       if (onlyId && chats.has(onlyId)) break;

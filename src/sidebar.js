@@ -4,7 +4,7 @@ const vscode = require('vscode');
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomBytes } = require('node:crypto');
-const { escapeHtml: esc, usageHtml } = require('./usage');
+const { escapeHtml: esc, checkedTime, usageHtml } = require('./usage');
 
 const { detailsHtml, dashboard } = require('./usageDetails');
 const { sortChats, sortOptions, compactTokens, plain } = require('./catalog');
@@ -122,6 +122,7 @@ class SidebarView {
           this.renderChats();
           this.renderUsage();
           if (this.searchPending) this.focusSearch();
+          if (this.groupPending) this.createGroup();
           if (this.defaultsPending) this.openModelDefaults();
         } else {
           void this.handleAction(message).catch((error) => vscode.window.showWarningMessage(error.message));
@@ -131,6 +132,7 @@ class SidebarView {
         if (view.visible) {
           this.renderStartup();
           if (this.searchPending) this.focusSearch();
+          if (this.groupPending) this.createGroup();
           if (this.defaultsPending) this.openModelDefaults();
           void this.model.refresh();
         }
@@ -206,7 +208,7 @@ class SidebarView {
         </form>
       </dialog>
       <details id="claude-usage" hidden open><summary>Claude usage</summary><div id="claude-meters"></div>
-        <footer><span id="claude-checked"></span><button id="claude-details">View details</button></footer></details>
+        <footer><span id="claude-account"></span><span class="usage-checked" id="claude-checked"></span><button id="claude-details">View details</button></footer></details>
       <dialog id="claude-dialog" aria-labelledby="claude-title">
         <header><h2 id="claude-title">Claude usage</h2><button id="close-claude" aria-label="Close Claude usage" autofocus>×</button></header>
         <div id="claude-report"><div id="claude-limits"></div>
@@ -224,6 +226,12 @@ class SidebarView {
       <div id="action-tip" role="tooltip" hidden></div>
       <script nonce="${nonce}" src="${asset('sidebar.js')}"></script></body></html>`;
     void this.model.refresh();
+  }
+
+  createGroup() {
+    this.groupPending = !this.ready || !this.visible;
+    if (this.groupPending) return vscode.commands.executeCommand('workspaceChats.sessions.focus');
+    return this.view.webview.postMessage({ type: 'createGroup' });
   }
 
   focusSearch() {
@@ -478,7 +486,7 @@ class SidebarView {
       return;
     }
     if (this.model.providers?.codex === false && ['saveSections', 'saveModel', 'loadModels', 'redeemReset'].includes(message.type)) return;
-    if (message.type === 'refreshClaudeUsage') return this.checkClaudeUsage(true);
+    if (message.type === 'refreshClaudeUsage') return this.checkClaudeUsage(true, true);
     if (message.type === 'toolbar' && message.command === 'refresh') void this.checkClaudeUsage(true);
     if (message.type === 'saveFirstUse') return this.model.saveFirstUse(message.emoji, message.sections, message.codex, message.claude);
     if (message.type === 'usagePeriod' && ['recent', 'month', 'cycle'].includes(message.period)) {
@@ -564,11 +572,14 @@ class SidebarView {
     if (message.type === 'refreshDetails' && this.model.details && !this.model.detailsBusy) return this.model.loadDetails();
     if (message.type === 'redeemReset') return this.model.redeemReset();
     if (message.type === 'newGroupChat' && typeof message.id === 'string') return this.model.newChat(message.id);
-    if (message.type === 'saveRename' || message.type === 'saveGroupRename') {
+    if (message.type === 'saveRename' || message.type === 'saveGroupRename' || message.type === 'createGroup') {
       const web = this.view?.webview;
       let error;
       try {
-        if (message.type === 'saveGroupRename') {
+        if (message.type === 'createGroup') {
+          if (typeof message.name !== 'string') throw new Error('Enter a group name.');
+          await this.model.groupName(undefined, message.name);
+        } else if (message.type === 'saveGroupRename') {
           if (!this.model.preferences.groups.some((g) => g.id === message.id) || typeof message.name !== 'string') throw new Error('Invalid group.');
           await this.model.groupName(message.id, message.name);
         } else if (this.claudeRow(message.id)) {
@@ -658,7 +669,7 @@ class SidebarView {
     if (!this.ready || !this.visible) return;
     const { scope, usageRows, accountLabel } = this.model;
     const enabled = scope.folders.length > 0;
-    this.publish('usage', usageHtml(enabled ? usageRows : [{ label: scope.message }], accountLabel, enabled),
+    this.publish('usage', usageHtml(enabled ? usageRows : [{ label: scope.message }], accountLabel, enabled, Date.now(), this.model.usageChecked),
       { top: vscode.workspace.getConfiguration('workspaceChats').get('usagePosition') === 'top' });
   }
 
@@ -750,22 +761,73 @@ class SidebarView {
     return this.claudeMark;
   }
 
-  async checkClaudeUsage(force = false) {
-    const cwd = this.model.scope.folders[0];
+  async checkClaudeUsage(force = false, interactive = false) {
+    const scope = this.model.scope;
+    const storage = this.model.context.globalState;
+    const key = 'workspaceChats.lastClaudeUsageFolder';
+    const saved = storage.get(key);
+    // Claude account limits are not project-specific. Never accept a folder trust dialog.
+    let cwd = scope.noFolder && typeof saved === 'string' && path.isAbsolute(saved) ? saved : scope.folders[0];
+    if (!this.claudeEnabled() || !cwd || !scope.folders.length || !this.visible || !this.ready || this.usageCheck) return;
+    if (this.authFlight) return;
+    if (force || Date.now() - (this.lastAuth || 0) >= claudeUsage.refreshInterval) {
+      this.authFlight = true;
+      let account;
+      try { account = await claudeUsage.readAccount(vscode, cwd); }
+      finally { this.authFlight = false; }
+      if (scope !== this.model.scope || !this.claudeEnabled() || !this.visible || !this.ready) return;
+      if (this.claudeAccount?.identity !== account?.identity) {
+        this.accountWindows = this.checkedClaude = this.lastAttempt = undefined;
+      }
+      this.claudeAccount = account;
+      this.lastAuth = Date.now();
+    }
+    const root = this.model.context.globalStorageUri?.fsPath;
+    const dir = root && this.claudeAccount ? path.join(root, this.claudeAccount.identity) : undefined;
+    const adopt = () => {
+      const snapshot = claudeUsage.readSnapshot(dir);
+      if (!snapshot || snapshot.checked < (this.checkedClaude || 0)) return false;
+      this.accountWindows = snapshot.rows;
+      this.checkedClaude = snapshot.checked;
+      return true;
+    };
     const expired = this.accountWindows?.some(row => row.reset && row.reset <= Date.now());
-    if (!this.claudeEnabled() || !cwd || !this.visible || !this.ready || this.usageCheck ||
-        Date.now() - (this.lastAttempt || 0) < (force ? 0 : expired ? 60000 : 900000)) return;
+    const interval = expired || !this.accountWindows?.length ? 60000 : claudeUsage.refreshInterval;
+    if (!force && adopt()) { this.renderProviders(); return; }
+    if (!force && Date.now() - (this.lastAttempt || 0) < interval) return;
+    const release = force ? () => {} : claudeUsage.claimProbe(dir);
+    if (!release) return; // Another window is checking. Pick up its result on the next poll.
     const check = this.usageCheck = new AbortController();
     this.lastAttempt = Date.now();
     this.renderProviders();
-    let rows;
-    try { rows = await claudeUsage.readUsage(vscode, cwd, check.signal); }
-    catch { rows = []; }
-    if (check !== this.usageCheck) return;
-    this.usageCheck = undefined;
-    this.accountWindows = rows;
-    this.checkedClaude = rows.length ? Date.now() : undefined;
-    this.renderProviders();
+    try {
+      if (interactive && scope.noFolder && !this.accountWindows?.length) {
+        const selected = await vscode.window.showOpenDialog({
+          title: 'Choose a folder already trusted by Claude Code for account limits only',
+          openLabel: 'Check Claude usage', canSelectFiles: false, canSelectFolders: true, canSelectMany: false,
+          defaultUri: vscode.Uri.file(cwd)
+        });
+        if (!selected?.length || selected[0].scheme !== 'file' || check.signal.aborted || scope !== this.model.scope) return;
+        cwd = selected[0].fsPath;
+      }
+      let rows;
+      try { rows = await claudeUsage.readUsage(vscode, cwd, check.signal); }
+      catch { rows = []; }
+      if (check.signal.aborted || scope !== this.model.scope) return;
+      if (!rows.length && adopt()) return;
+      this.accountWindows = rows;
+      this.checkedClaude = rows.length ? Date.now() : undefined;
+      if (rows.length) {
+        if (cwd !== saved) void storage.update(key, cwd).then(undefined, () => {});
+        await claudeUsage.shareSnapshot(dir, this.checkedClaude, rows);
+      }
+    } finally {
+      release();
+      if (check === this.usageCheck) {
+        this.usageCheck = undefined;
+        this.renderProviders();
+      }
+    }
   }
 
   renderProviders() {
@@ -776,14 +838,14 @@ class SidebarView {
     if (this.claudeFailed || totals.length < rows.length) total += ' (partial)';
     if (!claude) {
       this.usageCheck?.abort();
-      this.usageCheck = this.lastAttempt = this.accountWindows = this.checkedClaude = undefined;
+      this.claudeAccount = this.lastAuth = this.usageCheck = this.lastAttempt = this.accountWindows = this.checkedClaude = undefined;
     }
     const windows = this.accountWindows || [];
     const status = this.usageCheck ? 'Checking limits…' : this.checkedClaude ?
-      'Checked ' + new Date(this.checkedClaude).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) :
+      checkedTime(this.checkedClaude) :
       'Plan limits unavailable';
-    this.publish('providers', claudeUsage.meters(windows), { ...this.model.providers, total, status,
-      checking: !!this.usageCheck, codexMark: claude && this.model.providers.codex && this.codexProviderMark(), claudeMark: claude && this.model.providers.codex && this.claudeProviderMark() });
+    this.publish('providers', claudeUsage.meters(windows), { ...this.model.providers, total, status, account: this.claudeAccount?.label || 'Claude',
+      noFolder: !!this.model.scope.noFolder, checking: !!this.usageCheck, codexMark: claude && this.model.providers.codex && this.codexProviderMark(), claudeMark: claude && this.model.providers.codex && this.claudeProviderMark() });
   }
 
   renderStartup() {
@@ -837,9 +899,9 @@ class SidebarView {
     }
     const groupButtons = providerMark ? providerGroupActions(providerMark, this.claudeProviderMark()) :
       codex ? groupActions : showClaude ? claudeGroupActions : actionButtons([['rename', 'Rename group', renameIcon]]);
-    const children = parent => treeNodes({ rows, preferences: this.model.preferences,
+    const children = parent => treeNodes({ rows, scope: this.model.scope, preferences: this.model.preferences,
       chatNotice: rows.size || this.model.preferences.archived || this.model.preferences.groups.length ?
-        this.model.chatNotice : this.model.chatNotice || (codex || showClaude ? 'No chats in this workspace yet.' : undefined) }, parent);
+        this.model.chatNotice : this.model.chatNotice || (codex || showClaude ? (this.model.scope.noFolder ? 'No chats without a folder yet.' : 'No chats in this workspace yet.') : undefined) }, parent);
     const ranks = new Map(sortChats([...rows.values()], this.model.preferences).map((r, i) => [r.id, i]));
     const render = (node, group = '') => {
       const item = tree.getTreeItem(node, rows);

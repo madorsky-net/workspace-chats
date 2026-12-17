@@ -243,23 +243,32 @@ select { font: inherit; padding: 2px 7px; border-radius: var(--sidebar-control-r
 #claude-details { color: var(--vscode-descriptionForeground); background: transparent; border: 0; padding: 0;
   text-decoration: underline; text-underline-offset: 2px; font: inherit; white-space: nowrap; cursor: pointer }
 #claude-details:hover { color: var(--vscode-textLink-activeForeground) }
-#claude-checked { color: var(--vscode-descriptionForeground) }
+.usage-checked { color: var(--vscode-descriptionForeground); flex: none }
+footer > :last-child { margin-left: auto; flex: none; white-space: nowrap }
+@media (max-width: 310px) {
+  footer:has(.usage-checked) { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px 6px }
+  footer:has(.usage-checked) > :first-child { grid-column: 1 / -1 }
+}
 #usage, #claude-usage, #claude-report { container-type: inline-size }
 /* Separate provider sections share column sizes even when a reset or credit row is absent. */
 .limits, #claude-meters, #claude-limits {
-  display: grid; grid-template-columns: 6.6em minmax(18px,1fr) 3.6em 4.8em;
+  display: grid; grid-template-columns: 6.6em minmax(18px,1fr) 3.8em 6.1em;
   column-gap: 8px; align-items: center; font-variant-numeric: tabular-nums }
 .row, .claude-meter { display: grid; grid-column: 1/-1; grid-template-columns: subgrid;
   row-gap: 2px; align-items: center; min-height: 21px }
-.row time, .claude-meter time { text-align: right; white-space: normal }
+.row time, .claude-meter time { text-align: right; white-space: nowrap }
 .claude-meter.credit .percent { grid-column: 3/-1; white-space: normal; overflow-wrap: anywhere }
 .claude-meter.credit time { grid-column: 1/-1; text-align: right }
 progress.near-limit::-webkit-progress-value { background: var(--vscode-editorWarning-foreground) }
-@container (max-width: 20em) {
-  .limits, #claude-meters, #claude-limits { grid-template-columns: 6.6em minmax(18px,1fr) min(6em, 36%); column-gap: 6px }
-  .row, .claude-meter { padding-block: 3px }
-  .row time, .claude-meter time { grid-column: 1/-1 }
+@container (max-width: 22em) {
+  .limits, #claude-meters, #claude-limits { grid-template-columns: 6.6em minmax(0,1fr) 3em 6.1em; column-gap: 4px }
   :is(.row, .claude-meter) .percent { padding-inline-start: 0 }
+}
+@container (max-width: 17.5em) {
+  .limits, #claude-meters, #claude-limits { grid-template-columns: minmax(0,1fr) 3em 6.1em; column-gap: 4px }
+  :is(.row, .claude-meter) progress { display: none }
+  :is(.row, .claude-meter) > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .claude-meter.credit .percent { grid-column: 2/-1 }
 }
 progress { appearance: none; width: 100%; height: 5px; border: 0; border-radius: 4px; overflow: hidden }
 progress::-webkit-progress-bar { background: color-mix(in srgb, var(--vscode-foreground) 18%, var(--vscode-sideBar-background)); border-radius: 4px }

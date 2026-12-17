@@ -427,6 +427,117 @@ test('Claude-only bypasses Codex usage, history, pending archives, group sync an
   assert.throws(() => model.backend(), /Enable Codex/);
 });
 
+test('Claude usage accepts a redraw but requires the built-in command description', () => {
+  const { usageSuggested } = require('../src/claudeUsage');
+  assert.ok(usageSuggested('/usage Show session cost, plan usage'));
+  assert.ok(usageSuggested('/usage>/usage\x1b[0mXShow session cost, plan usage, and activity'));
+  assert.ok(!usageSuggested('/usage Trust this folder?'));
+  assert.ok(!usageSuggested('/usage-custom Show session cost, plan usage'));
+});
+
+test('Claude usage reuses a successful folder in empty windows without changing history scope', async t => {
+  const usage = require('../src/claudeUsage');
+  const { SidebarView } = require('../src/sidebar');
+  const read = usage.readUsage;
+  t.after(() => { usage.readUsage = read; });
+  const calls = [];
+  let saved;
+  usage.readUsage = async (_, cwd) => { calls.push(cwd); return [{ label: 'Weekly limit', used: 21 }]; };
+  const view = Object.assign(Object.create(SidebarView.prototype), {
+    ready: true, renderProviders() {}, model: { providers: { claude: true }, scope: { folders: [project] },
+      context: { globalState: { get: () => saved, update: async (_, value) => { saved = value; } } } }
+  });
+  Object.defineProperty(view, 'visible', { value: true });
+  await view.checkClaudeUsage(true);
+  view.model.scope = { noFolder: true, folders: [os.homedir()] };
+  await view.checkClaudeUsage(true);
+  assert.deepEqual(calls, [project, project]);
+  assert.deepEqual(view.model.scope.folders, [os.homedir()]);
+});
+
+test('empty window recovers a newer Claude report before retry, without shared in-memory state', async t => {
+  const usage = require('../src/claudeUsage');
+  const { SidebarView } = require('../src/sidebar');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'usage-share-'));
+  const original = usage.readUsage;
+  const auth = usage.readAccount;
+  usage.readAccount = async () => ({ label: 'demo@example.invalid', identity: 'demo' });
+  t.after(() => { usage.readAccount = auth; });
+  t.after(() => { usage.readUsage = original; fs.rmSync(dir, { recursive: true, force: true }); });
+  const calls = [];
+  usage.readUsage = async (_, cwd) => {
+    calls.push(cwd);
+    return cwd === project ? [{ label: 'Weekly limit', used: 22, reset: Date.now() + 3600000, secret: 'excluded' }] : [];
+  };
+  function windowFor(scope) {
+    const model = { providers: { claude: true }, scope, context: {
+      globalStorageUri: { fsPath: dir }, globalState: { get: () => undefined, update: async () => {} }
+    } };
+    const view = Object.assign(Object.create(SidebarView.prototype), { ready: true, renderProviders() {}, model });
+    Object.defineProperty(view, 'visible', { value: true });
+    return view;
+  }
+  const root = { noFolder: true, folders: [os.homedir()] };
+  const empty = windowFor(root);
+  await empty.checkClaudeUsage();
+  assert.deepEqual(empty.accountWindows, []);
+  const folder = windowFor({ folders: [project] });
+  await folder.checkClaudeUsage();
+  for (const view of [empty, windowFor(root)]) {
+    await view.checkClaudeUsage();
+    assert.equal(view.checkedClaude, folder.checkedClaude);
+    assert.equal(view.accountWindows[0].used, 22);
+    assert.equal(view.accountWindows[0].secret, undefined);
+  }
+  assert.deepEqual(calls, [os.homedir(), project]);
+  assert.equal(usage.readSnapshot(path.join(dir, 'demo'), folder.checkedClaude + 89999).rows[0].used, 22);
+  assert.equal(usage.readSnapshot(path.join(dir, 'demo'), folder.checkedClaude + 90000), undefined);
+  const next = windowFor({ folders: [project] });
+  await next.checkClaudeUsage();
+  assert.equal(calls.length, 2);
+  await next.checkClaudeUsage(true);
+  assert.equal(calls.length, 3);
+  usage.readAccount = async () => ({ label: 'other@example.invalid', identity: 'other' });
+  await empty.checkClaudeUsage(true);
+  assert.deepEqual(empty.accountWindows, []);
+  assert.equal(empty.checkedClaude, undefined);
+  const release = usage.claimProbe(dir);
+  assert.equal(usage.claimProbe(dir), undefined);
+  release();
+  usage.claimProbe(dir)();
+  await usage.shareSnapshot(dir, Date.now(), [{ label: 'Weekly limit', used: 22, reset: Date.now() - 1 }]);
+  assert.equal(usage.readSnapshot(dir), undefined);
+});
+
+test('inline group creation validates names, inserts first and acknowledges the temporary row', async () => {
+  const { SidebarView } = require('../src/sidebar');
+  const model = Object.assign(Object.create(Sidebar.prototype), {
+    preferences: { groups: [{ id: 'old', label: 'Existing' }] }, save: async () => {}, syncGroups: async () => {}
+  });
+  const results = [];
+  const view = Object.assign(Object.create(SidebarView.prototype), { model,
+    view: { webview: { postMessage: msg => results.push(msg) } } });
+  for (const name of [' ', 'existing', 'New group']) await view.handleAction({ type: 'createGroup', id: ':create', name });
+  assert.deepEqual(results.map(r => !!r.error), [true, true, false]);
+  assert.equal(results[2].id, ':create');
+  assert.deepEqual(model.preferences.groups.map(g => g.label), ['New group', 'Existing']);
+});
+
+test('no-folder Claude history reads only the home transcript bucket and exact cwd', async t => {
+  const { loadClaude } = require('../src/claude');
+  const config = fs.mkdtempSync(path.join(os.tmpdir(), 'empty-claude-'));
+  t.after(() => fs.rmSync(config, { recursive: true, force: true }));
+  const home = os.homedir();
+  const dir = path.join(config, 'projects', home.replace(/[^a-zA-Z0-9]/g, '-'));
+  fs.mkdirSync(dir, { recursive: true });
+  for (const [sessionId, cwd] of [[ids[0], home], [ids[1], path.join(home, 'other')]]) {
+    const message = { id: 'test', usage: { output_tokens: 8 } };
+    fs.writeFileSync(path.join(dir, sessionId + '.jsonl'), JSON.stringify({ type: 'assistant', sessionId, cwd, message }));
+  }
+  const { rows } = await loadClaude([home], new Map(), config);
+  assert.deepEqual([...rows.keys()], ['claude:' + ids[0]]);
+});
+
 test('Claude totals isolate workspaces and count repeated assistant messages once', async t => {
   const { loadClaude } = require('../src/claude');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'workspace-claude-'));
@@ -784,11 +895,17 @@ test('both new-chat buttons wait for startup and stop if history fails or the wo
   }
 });
 
-test('empty, remote, virtual, untrusted and WSL windows never query local history', () => {
+test('trusted empty windows use home, while remote, virtual, untrusted and WSL windows stay blocked', () => {
   vs.workspace.isTrusted = false; vs.workspace.workspaceFolders = [];
   assert.deepEqual(workspaceScope().folders, []);
   vs.workspace.isTrusted = true;
+  vs.workspace.getConfiguration = () => ({ get: () => false });
+  assert.deepEqual(workspaceScope(), { folders: [os.homedir()], noFolder: true });
+  vs.workspace.workspaceFolders = undefined;
+  assert.deepEqual(workspaceScope(false).folders, [os.homedir()]);
+  vs.env.remoteName = 'ssh-remote';
   assert.deepEqual(workspaceScope().folders, []);
+  vs.env.remoteName = undefined;
   vs.workspace.workspaceFolders = [{ uri: { scheme: 'file', fsPath: project } }];
   vs.workspace.getConfiguration = () => ({ get: () => false });
   vs.env.remoteName = 'ssh-remote';
@@ -872,6 +989,27 @@ test('first-message titles select a concrete subject before shortening a convers
   assert.equal(topicTitle('Can you look up what is happening with the kiln controller? Can you look it up?'), 'Investigate the kiln controller');
   assert.equal(topicTitle('Our Atlas relay disconnected yesterday. Please check it. Please check it again. I am stuck here.'), 'Atlas relay disconnected');
   assert.equal(topicTitle("What's going on? I open Quartz Studio and keep getting weird errors. What's going on?"), 'Quartz Studio errors');
+});
+
+test('empty-window Codex history includes exact home and explicit projectless IDs only', async t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'empty-window-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const file = path.join(home, '.codex-global-state.json');
+  const client = Object.assign(Object.create(Codex.prototype), { noFolder: true, codexHome: home });
+  const child = path.join(home, 'unrelated');
+  client.request = async (_, p) => {
+    assert.equal(p.currentAccountOnly, true);
+    return { data: [input(ids[0], home), input(ids[1], project), input(ids[2], child)] };
+  };
+  fs.writeFileSync(file, JSON.stringify({ 'projectless-thread-ids': [ids[1], 'invalid'] }));
+  assert.deepEqual((await client.list([home])).map(r => r.id), ids.slice(0, 2));
+  assert.deepEqual(await client.list([home], false, ids[2]), []);
+  assert.equal((await client.list([home], true, ids[1]))[0].archived, true);
+  client.noFolder = false;
+  assert.deepEqual((await client.list([home])).map(r => r.id), [ids[0]]);
+  client.noFolder = true;
+  fs.writeFileSync(file, '{');
+  assert.deepEqual((await client.list([home])).map(r => r.id), [ids[0]]);
 });
 
 test('every history page is scoped to the account and the roots, foreign rows are rejected independently', async () => {
@@ -979,6 +1117,7 @@ test('usage renders only the account windows actually returned', () => {
   const window = (m, pct) => ({ windowDurationMins: m, usedPercent: pct, resetsAt: 1890000000 });
   const rows = usageRows({ rateLimitsByLimitId: { codex: { primary: window(10080, 37) } } });
   assert.equal(rows.length, 1); assert.equal(rows[0].label, 'Weekly limit'); assert.equal(rows[0].resetAt, 1890000000000);
+  assert.match(usageHtml(rows, 'demo@example.invalid', true, Date.now(), Date.now()), /demo@example.invalid.*Checked .*View details/);
   const html = usageHtml(rows, 'a<&b', true, rows[0].resetAt - (4 * 24 + 4) * 3600000);
   assert.match(html, /<progress max="100" value="37"/);
   assert.equal(html.split('37%').length, 2);
@@ -1143,6 +1282,9 @@ test('workspace groups survive storage, ignore cancelled input and keep chats af
   assert.equal(p.groups.length, 0);
   assert.equal(Object.keys(p.assignments).length, 0);
   assert.equal(treeNodes(m).length, 2);
+  const emptyWindow = { ...m, scope: { noFolder: true } };
+  assert.deepEqual(treeNodes(emptyWindow), [{ kind: 'group', id: ':ungrouped', label: 'Ungrouped', count: 2 }]);
+  assert.equal(treeNodes(emptyWindow, treeNodes(emptyWindow)[0]).length, 2);
   p.archived = true;
   assert.equal(treeNodes(m).at(-1).id, ':archived');
   assert.deepEqual(treeNodes(m, { kind: 'group', id: ':archived' }).map((r) => r.id), [ids[2]]);

@@ -36,10 +36,15 @@ function providers() {
 function workspaceScope(useCodex = true) {
   const folders = vscode.workspace.workspaceFolders || [];
   if (!vscode.workspace.isTrusted) return { folders: [], message: 'Trust this workspace to browse its chats.' };
-  if (!folders.length) return { folders: [], message: 'Open a folder to see its chats.' };
   const wsl = useCodex && process.platform === 'win32' && vscode.workspace.getConfiguration('chatgpt').get('runCodexInWindowsSubsystemForLinux');
   if (vscode.env.remoteName || wsl || folders.some((f) => f.uri.scheme !== 'file')) {
     return { folders: [], message: 'Workspace Chats requires local folders and local providers.' };
+  }
+  if (!folders.length) {
+    const home = require('node:os').homedir();
+    if (!home || !path.isAbsolute(home) || home === path.parse(home).root)
+      return { folders: [], message: 'Could not identify your local home folder.' };
+    return { folders: [home], noFolder: true };
   }
   return { folders: folders.map((f) => f.uri.fsPath) };
 }
@@ -288,7 +293,7 @@ class Sidebar {
     this.inFlight = undefined;
     this.usageFlight = undefined;
     this.nextUsage = 0;
-    this.accountLabel = undefined;
+    this.accountLabel = this.usageChecked = undefined;
     this.closeDetails();
     this.providers = providers();
     const { codex, claude } = this.providers;
@@ -316,6 +321,7 @@ class Sidebar {
     const official = vscode.extensions.getExtension('openai.chatgpt');
     if (!official) throw new Error('The official OpenAI Codex extension is required.');
     const client = new Codex(official.extensionPath, this.context.extension.packageJSON.version);
+    client.noFolder = this.scope?.noFolder;
     const epoch = this.epoch;
     client.on('status', (id, status) => {
       if (epoch !== this.epoch || this.client !== client) return;
@@ -337,6 +343,7 @@ class Sidebar {
 
   applyUsage(result) {
     const entries = usageRows(result);
+    this.usageChecked = entries.length ? Date.now() : undefined;
     if (result?.accountId) {
       const key = 'workspaceChats.dailyAllowance';
       const previous = this.allowanceBaseline ?? this.context.globalState.get(key);
@@ -447,7 +454,7 @@ class Sidebar {
         }
       } catch {
         if (epoch !== this.epoch) return;
-        this.accountLabel = undefined;
+        this.accountLabel = this.usageChecked = undefined;
         this.usageRows = [{ label: 'Usage unavailable', detail: 'Check Codex sign-in or refresh' }];
         this.renderUsage();
         if (details && this.details === details && !this.detailsBusy) {
@@ -586,6 +593,7 @@ class Sidebar {
   }
 
   sectionDefaults() {
+    if (this.scope.noFolder) return 'No folder';
     const folders = this.scope.folders;
     return folders.length === 1 ? path.basename(folders[0]) : vscode.workspace.name || 'Workspace';
   }
@@ -678,8 +686,8 @@ class Sidebar {
   async applyTitleEmoji(row) {
     const cwd = pathKey(row.cwd);
     const folder = vscode.workspace.workspaceFolders?.find((f) => pathKey(f.uri.fsPath) === cwd);
-    if (!folder) return;
-    const settings = vscode.workspace.getConfiguration('workspaceChats', folder.uri);
+    if (!folder && !this.scope?.noFolder) return;
+    const settings = vscode.workspace.getConfiguration('workspaceChats', folder?.uri);
     const autoEmoji = settings.get('autoTitleEmoji');
     const rules = settings.get('titleEmojiRules');
     const original = row.savedName;
@@ -843,12 +851,13 @@ class Sidebar {
     }
     const exists = () => this.preferences.groups.some((g) => g.id === groupId);
     if (groupId !== undefined && !exists()) return;
-    const folders = vscode.workspace.workspaceFolders;
-    const folder = folders.length === 1 ? folders[0] : await vscode.window.showWorkspaceFolderPick({ placeHolder: 'Choose a folder for this chat' });
-    if (!folder || epoch !== this.epoch || groupId !== undefined && !exists()) return;
+    const folders = vscode.workspace.workspaceFolders || [];
+    const cwd = this.scope.noFolder ? this.scope.folders[0] : (folders.length === 1 ? folders[0] :
+      await vscode.window.showWorkspaceFolderPick({ placeHolder: 'Choose a folder for this chat' }))?.uri.fsPath;
+    if (!cwd || epoch !== this.epoch || groupId !== undefined && !exists()) return;
     const official = vscode.extensions.getExtension('openai.chatgpt');
     if (!official) throw new Error('The official OpenAI Codex extension is required.');
-    const id = await Codex.createDraft(official.extensionPath, this.context.extension.packageJSON.version, folder.uri.fsPath);
+    const id = await Codex.createDraft(official.extensionPath, this.context.extension.packageJSON.version, cwd);
     if (epoch !== this.epoch) return;
     if (groupId !== undefined && exists()) {
       this.preferences.assignments[id] = groupId;
@@ -886,7 +895,7 @@ class Sidebar {
     const error = typeof input === 'string' ? validate(input) : 'Enter a group name.';
     if (error) throw new Error(error);
     if (group) { group.label = input.trim(); delete group.fromClaude; }
-    else this.preferences.groups.push({ id: randomUUID(), label: input.trim() });
+    else this.preferences.groups.unshift({ id: randomUUID(), label: input.trim() });
     if (this.chatNotice === 'No Codex chats in this workspace yet.') this.chatNotice = undefined;
     await this.save();
     await this.syncGroups();
@@ -1249,7 +1258,7 @@ async function activate(context) {
     modelDefaults: () => sidebar.chooseModelDefaults(),
     new: () => sidebar.newChat(), open: (n) => sidebar.open(n), find: () => sidebar.find(), refresh: () => sidebar.refresh(true),
     usageDetails: () => sidebar.usageDetails(), statusKey: () => showStatusKey(sidebar.icons),
-    newGroup: () => sidebar.groupName(), renameGroup: (n) => sidebar.sessions.beginRename(n?.id), removeGroup: (n) => sidebar.removeGroup(n),
+    newGroup: () => sidebar.sessions.createGroup(), renameGroup: (n) => sidebar.sessions.beginRename(n?.id), removeGroup: (n) => sidebar.removeGroup(n),
     markRead: (n) => sidebar.mark(n, 'read'), markUnread: (n) => sidebar.mark(n, 'unread'),
     copyId: (n) => sidebar.rows.has(n?.id) && vscode.env.clipboard.writeText(n.id),
     reopen: (n) => sidebar.reopen(n), rename: (n) => sidebar.sessions.beginRename(n?.id), move: (n) => sidebar.move(n), pin: (n) => sidebar.pin(n, true), unpin: (n) => sidebar.pin(n, false), sort: () => sidebar.sort(),

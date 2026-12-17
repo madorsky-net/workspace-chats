@@ -26,7 +26,11 @@ function progressHtml(label, percent, amount) {
     ' aria-label="' + escapeHtml(label) + ' used"' + valueText + '></progress>';
 }
 
-function usageHtml(rows, account, showDetails = true, now = Date.now()) {
+function checkedTime(time) {
+  return 'Checked ' + new Date(time).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+}
+
+function usageHtml(rows, account, showDetails = true, now = Date.now(), checked) {
   const items = rows.map(({ label, percent, resetAt }) => {
     if (!Number.isFinite(percent)) return '<div class="notice">' + escapeHtml(label) + '</div>';
     const limit = escapeHtml(label);
@@ -35,8 +39,10 @@ function usageHtml(rows, account, showDetails = true, now = Date.now()) {
       '<span class="percent">' + percent + '%</span>' + reset + '</div>';
   }).join('');
   const footer = showDetails ? '<footer><span aria-description="' + escapeHtml(account) + '">' +
-    escapeHtml(account || 'Codex') + '</span><a href="command:workspaceChats.usageDetails">View details</a></footer>' : '';
+    escapeHtml(account || 'Codex') + '</span>' +
+    (checked ? '<span class="usage-checked">' + escapeHtml(checkedTime(checked)) + '</span>' : '') +
+    '<a href="command:workspaceChats.usageDetails">View details</a></footer>' : '';
   return '<div class="limits">' + items + '</div>' + footer;
 }
 
-module.exports = { escapeHtml, usageHtml, resetHtml, progressHtml };
+module.exports = { checkedTime, escapeHtml, usageHtml, resetHtml, progressHtml };

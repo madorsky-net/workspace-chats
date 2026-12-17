@@ -101,6 +101,7 @@ document.querySelector('.browse-tools').addEventListener('click', (event) => {
   if (button === archiveToggle) revealArchive = button.getAttribute('aria-checked') !== 'true';
   if (moreTools.contains(button)) moreTools.querySelector('summary').focus();
   moreTools.open = false;
+  if (button.dataset.command === 'newGroup') { event.stopPropagation(); return createGroup(); }
   api.postMessage({ type: 'toolbar', command: button.dataset.command });
 });
 for (const type of ['focusin', 'pointerdown']) document.addEventListener(type, (event) => {
@@ -283,7 +284,10 @@ function finishRename(restoreFocus) {
   editor.remove();
   label.hidden = false;
   row.classList.remove('renaming');
-  if (restoreFocus) focus(row);
+  if (row.dataset.id === ':create') {
+    row.remove();
+    if (restoreFocus) document.querySelector('[data-command=newGroup]')?.focus();
+  } else if (restoreFocus) focus(row);
   if (pendingChats) {
     const data = pendingChats;
     pendingChats = undefined;
@@ -291,8 +295,22 @@ function finishRename(restoreFocus) {
   }
 }
 
+function createGroup() {
+  if (editingTitle?.saving) return;
+  if (editingTitle) finishRename(false);
+  const row = document.createElement('div');
+  row.setAttribute('role', 'treeitem');
+  row.dataset.kind = 'group';
+  row.dataset.id = ':create';
+  row.innerHTML = '<svg class="group-icon" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M1 3h5l2 2h7v8H1z"/></svg><span class="label"></span>';
+  tree.prepend(row);
+  tree.scrollTop = 0;
+  beginRename(row);
+}
+
 function beginRename(row) {
-  if (!row?.querySelector('[data-action=rename]') || editingTitle?.saving) return;
+  const creating = row?.dataset.id === ':create';
+  if ((!creating && !row?.querySelector('[data-action=rename]')) || editingTitle?.saving) return;
   if (editingTitle) {
     const id = row.dataset.id;
     finishRename(false);
@@ -306,7 +324,8 @@ function beginRename(row) {
   const input = document.createElement('input');
   input.className = 'chat-title-input';
   const group = row.dataset.kind === 'group';
-  input.setAttribute('aria-label', group ? 'Rename group' : 'Rename chat');
+  if (creating) input.placeholder = 'Group name';
+  input.setAttribute('aria-label', creating ? 'New group name' : group ? 'Rename group' : 'Rename chat');
   input.setAttribute('aria-description', 'Enter to save, Escape to cancel');
   input.value = label.textContent;
   const confirm = document.createElement('button');
@@ -319,7 +338,7 @@ function beginRename(row) {
   cancel.type = 'button';
   cancel.className = 'rename-cancel';
   cancel.textContent = '×';
-  cancel.dataset.tooltip = 'Cancel rename';
+  cancel.dataset.tooltip = creating ? 'Cancel group creation' : 'Cancel rename';
   cancel.setAttribute('aria-label', cancel.dataset.tooltip);
   editor.append(input, confirm, cancel);
   const edit = { row, editor, input, confirm, cancel, label, saving: false };
@@ -343,7 +362,7 @@ function beginRename(row) {
     edit.saving = input.readOnly = true;
     confirm.setAttribute('aria-disabled', 'true');
     cancel.disabled = true;
-    api.postMessage({ type: group ? 'saveGroupRename' : 'saveRename', id: row.dataset.id, name });
+    api.postMessage({ type: creating ? 'createGroup' : group ? 'saveGroupRename' : 'saveRename', id: row.dataset.id, name });
   }
   confirm.onclick = submit;
   cancel.onclick = () => { if (editingTitle === edit && !edit.saving) finishRename(true); };
@@ -685,8 +704,12 @@ window.addEventListener('message', ({ data }) => {
     document.getElementById('claude-total').textContent = data.total;
     document.getElementById('claude-meters').innerHTML = data.html;
     document.getElementById('claude-limits').innerHTML = data.html;
+    const account = document.getElementById('claude-account');
+    account.textContent = data.account;
+    account.setAttribute('aria-description', data.account);
     document.getElementById('claude-checked').textContent = data.status;
     document.getElementById('claude-status').textContent = data.html || data.checking ? data.status :
+      data.noFolder ? 'Select Refresh to choose a folder Claude Code already trusts. This checks account limits without changing your chat list.' :
       'Claude Code did not report limits. Check /usage in a trusted local workspace or open usage online.';
     document.getElementById('refresh-claude').disabled = data.checking;
     const codex = document.querySelector('[data-command=new]');
@@ -740,6 +763,7 @@ window.addEventListener('message', ({ data }) => {
     sectionName.focus();
     return;
   }
+  if (data.type === 'createGroup') return createGroup();
   if (data.type === 'beginRename') {
     beginRename(visibleRows().find((row) => row.dataset.id === data.id));
     return;

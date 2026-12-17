@@ -1,6 +1,66 @@
 'use strict';
 
 const path = require('node:path');
+const fs = require('node:fs');
+const { createHash, randomUUID } = require('node:crypto');
+
+// Extension hosts can keep different in-memory globalState snapshots. Share
+// only the latest limit rows within this local profile and CLI configuration.
+function snapshotPath(dir) {
+  const config = process.env.CLAUDE_CONFIG_DIR || '';
+  const key = createHash('sha256').update(config).digest('hex').slice(0, 16);
+  return path.join(dir, 'claude-limits-' + key + '.json');
+}
+
+const refreshInterval = 90000;
+
+// A probe times out after 15 seconds. A crashed host must not block the
+// remaining windows indefinitely. A read-only profile can still probe locally.
+function claimProbe(dir) {
+  const local = () => {};
+  if (!dir) return local;
+  const lock = snapshotPath(dir) + '.lock';
+  const token = randomUUID();
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    try {
+      fs.writeFileSync(lock, token, { flag: 'wx', mode: 0o600 });
+    } catch (error) {
+      if (error.code !== 'EEXIST') return local;
+      if (Date.now() - fs.statSync(lock).mtimeMs > 30000) fs.unlinkSync(lock);
+      return;
+    }
+    return () => {
+      try { if (fs.readFileSync(lock, 'utf8') === token) fs.unlinkSync(lock); } catch {}
+    };
+  } catch { return local; }
+}
+
+function readSnapshot(dir, now = Date.now()) {
+  if (!dir) return;
+  try {
+    const { checked, rows } = JSON.parse(fs.readFileSync(snapshotPath(dir), 'utf8'));
+    if (!Number.isFinite(checked) || checked > now || now - checked >= refreshInterval ||
+        !Array.isArray(rows) || !rows.length || !rows.every(row => typeof row?.label === 'string' &&
+          Number.isFinite(row.used) && (row.reset == null || Number.isFinite(row.reset) && row.reset > now))) return;
+    return { checked, rows };
+  } catch { return; }
+}
+
+async function shareSnapshot(dir, checked, rows) {
+  if (!dir || !rows.length) return;
+  const file = snapshotPath(dir);
+  const temp = file + '.' + randomUUID();
+  try {
+    await fs.promises.mkdir(dir, { recursive: true });
+    const limits = rows.map(({ label, used, amount, reset }) => ({ label, used, amount, reset }));
+    await fs.promises.writeFile(temp, JSON.stringify({ checked, rows: limits }), { mode: 0o600, flag: 'wx' });
+    await fs.promises.rename(temp, file);
+  } catch {
+    // A read-only profile must not prevent the live result being displayed.
+    await fs.promises.unlink(temp).catch(() => {});
+  }
+}
 const { stripVTControlCharacters } = require('node:util');
 const { escapeHtml: esc, resetHtml, progressHtml } = require('./usage');
 
@@ -58,6 +118,26 @@ function meters(rows, now = Date.now()) {
   }).join('');
 }
 
+// A cursor redraw can leave an X between the command and its description.
+function usageSuggested(output) {
+  return /\/usageX?Showsessioncost,planusage/i.test(stripVTControlCharacters(output).replace(/\s/g, ''));
+}
+
+async function readAccount(vscode, cwd) {
+  try {
+    const extension = vscode.extensions.getExtension('anthropic.claude-code');
+    if (!extension || !cwd || !vscode.workspace.isTrusted || vscode.env.remoteName) return;
+    const binary = path.join(extension.extensionPath, 'resources', 'native-binary', process.platform === 'win32' ? 'claude.exe' : 'claude');
+    const exec = require('node:util').promisify(require('node:child_process').execFile);
+    const { stdout } = await exec(binary, ['auth', 'status', '--json'],
+      { cwd, windowsHide: true, timeout: 6000, maxBuffer: 65536 });
+    const { loggedIn, email, orgId } = JSON.parse(stdout);
+    if (!loggedIn || typeof email !== 'string' || !email.trim() || email.length > 320) return;
+    const identity = createHash('sha256').update(JSON.stringify([email, orgId])).digest('hex');
+    return { label: email.trim(), identity };
+  } catch { return undefined; }
+}
+
 // Use the official extension binary in a private terminal. Never send Enter
 // until Claude identifies /usage as a built-in command in its completion menu.
 function readUsage(vscode, cwd, signal) {
@@ -95,7 +175,8 @@ function readUsage(vscode, cwd, signal) {
       if (done) return;
       output = (output + chunk).slice(-65536);
       if (!submitted) {
-        if (/\/usageShowsessioncost,planusage/i.test(stripVTControlCharacters(output).replace(/\s/g, ''))) {
+        if (/safetycheck.*trust/i.test(stripVTControlCharacters(output).replace(/\s/g, ''))) return abort();
+        if (usageSuggested(output)) {
           submitted = true;
           output = '';
           send('\r');
@@ -110,4 +191,4 @@ function readUsage(vscode, cwd, signal) {
   });
 }
 
-module.exports = { parseUsage, meters, readUsage };
+module.exports = { readAccount, parseUsage, meters, readUsage, usageSuggested, readSnapshot, shareSnapshot, claimProbe, refreshInterval };
