@@ -12,6 +12,10 @@ Find the conversation you started in this project and pick up where you left off
 2. Install [Workspace Chats](https://marketplace.visualstudio.com/items?itemName=madorsky-net.workspace-chats) and use a trusted local window in desktop VS Code 1.140.0 or later.
 3. Open **Workspace Chats** in the Activity Bar, select your providers and choose **Save choices**. Click **+** to start a chat. With both providers enabled, use the badge on each plus button to choose one.
 
+![Codex and Claude new chat buttons beside Create Group](docs/screenshots/v0.20.27/create-actions.png)
+
+**Figure: Start a Codex chat with the white badge or a Claude chat with the orange badge. Use the folder with a plus to create a group.**
+
 ## Find and organize chats
 
 Search both providers by title, or use the filter to see which chats need a reply. Open **…** for workspace actions. Right-click a conversation to rename, pin, move or archive just that chat.
