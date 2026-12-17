@@ -513,7 +513,7 @@ class Sidebar {
       if (epoch !== this.epoch) return;
     }
     const client = this.backend();
-    const showArchive = this.preferences.archived;
+    const chosen = this.preferences.archived, showArchive = this.sessions.archiveShown();
     const [active, archived] = await Promise.all([client.list(folders), showArchive ? client.list(folders, true) : []]);
     if (epoch !== this.epoch) return;
     const observations = this.activity.get(active);
@@ -536,7 +536,7 @@ class Sidebar {
       }
     };
     await Promise.all(Array.from({ length: Math.min(4, missing.length) }, worker));
-    if (epoch !== this.epoch || showArchive !== this.preferences.archived) return;
+    if (epoch !== this.epoch || chosen !== this.preferences.archived) return;
     const rows = new Map();
     const listed = [...active, ...archived];
     const inspect = new Set(this.openIds);
@@ -544,7 +544,7 @@ class Sidebar {
       if (this.rows.get(row.id)?.externalWriter || observations.get(row.id)?.owner === 'present') inspect.add(row.id);
     }
     const writers = await this.activity.writerOwners(active, inspect);
-    if (epoch !== this.epoch || showArchive !== this.preferences.archived) return;
+    if (epoch !== this.epoch || chosen !== this.preferences.archived) return;
     const totals = this.activity.tokenTotals(listed);
     for (const row of listed) {
       const writer = writers[row.id];
@@ -565,6 +565,7 @@ class Sidebar {
     });
     const previousRows = this.rows;
     this.rows = rows;
+    this.archiveListed = showArchive;
     if (this.startupPhase === 'loading') {
       this.startupPhase = 'ready';
       this.sessions.renderStartup();
@@ -583,6 +584,7 @@ class Sidebar {
       }
     }
     this.hasChatSnapshot = true;
+    void this.listArchive();
     for (const id of this.fallback.keys()) if (!rows.has(id)) this.fallback.delete(id);
     this.chatNotice = undefined;
     this.tree.event.fire();
@@ -1053,8 +1055,18 @@ class Sidebar {
     await this.refresh();
   }
 
+  // Claude archives can reveal Archived after Codex was listed without its own.
+  async listArchive() {
+    const { epoch } = this;
+    const missing = () => epoch === this.epoch && !this.closed && this.providers.codex && this.hasChatSnapshot &&
+      !this.archiveListed && this.sessions.archiveShown();
+    if (!missing()) return;
+    await this.inFlight;
+    if (missing()) await this.refreshHistory();
+  }
+
   async showArchive() {
-    this.preferences.archived = !(this.sessions.archiveVisible ?? this.preferences.archived);
+    this.preferences.archived = !this.sessions.archiveShown();
     this.preferences.archiveVisibilityChosen = true;
     await this.save();
     await this.reloadAfterChange();

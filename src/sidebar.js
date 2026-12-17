@@ -276,6 +276,15 @@ class SidebarView {
     return !!this.nativeArchive?.has(row.sessionId) && !this.model.preferences.claude?.[row.id]?.restoredHere;
   }
 
+  // Claude Code archives reveal the Archived group until the user shows or hides it.
+  autoArchive() {
+    const { preferences, providers, scope } = this.model;
+    return !!providers.claude && this.claudeScope === scope && !preferences.archiveVisibilityChosen && !preferences.archived &&
+      [...this.claudeRows.values()].some(row => this.archivedByClaude(row));
+  }
+
+  archiveShown() { return !!this.model.preferences.archived || this.autoArchive(); }
+
   claudeRow(id) {
     const row = this.claudeRows?.get(id);
     if (!row || !this.claudeEnabled() || this.claudeScope !== this.model.scope ||
@@ -915,6 +924,7 @@ class SidebarView {
       if (this.model.startupPhase === 'loading') this.renderStartup();
       else this.renderProviders();
       this.renderChats();
+      void this.model.listArchive?.();
     } finally {
       if (cache === this.claudeCache && scope === this.claudeFlight) this.claudeFlight = undefined;
     }
@@ -1056,9 +1066,8 @@ class SidebarView {
     const { codex, claude: showClaude } = this.model.providers;
     const providerMark = showClaude && codex ? this.codexProviderMark() : '';
     const rows = new Map(this.model.rows);
-    const autoArchive = showClaude && this.claudeScope === this.model.scope && !this.model.preferences.archiveVisibilityChosen &&
-      !this.model.preferences.archived && [...this.claudeRows.values()].some(r => this.archivedByClaude(r));
-    const archived = this.model.preferences.archived || autoArchive;
+    const autoArchive = this.autoArchive();
+    const archived = this.archiveShown();
     if (showClaude && this.claudeScope === this.model.scope) {
       const matches = this.claudeTabs();
       for (const id of this.claudeRows.keys()) {
@@ -1133,12 +1142,11 @@ class SidebarView {
     };
     const active = [...rows.values()].find(row => row.provider === 'Claude' && row.active && !row.archived)?.id ?? this.model.editorChatId;
     const { sort } = this.model.preferences;
-    this.archiveVisible = archived;
     this.publish('chats', children().map((node) => render(node)).join(''), {
       history: state || historyState(this.model, this.claudeScope, this.claudeFailed, rows.size),
       title: this.title, activeChatId: rows.has(active) ? active : null,
       sortLabel: (sortOptions.find((option) => option.sort === sort) || sortOptions[0]).label,
-      showArchived: !!archived, autoArchive: !!autoArchive,
+      showArchived: archived, autoArchive,
     });
   }
 

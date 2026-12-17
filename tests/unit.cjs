@@ -2218,3 +2218,50 @@ test('Claude renames use the native box for an open tab and the transcript other
   assert.equal(view.claudeRow(id).title, 'Open title');
   assert.deepEqual(boxes, [[id, ids[0], 'Open title']]);
 });
+
+test('an automatic Archived group lists Codex archives, even when Claude finishes after Codex', async () => {
+  const { Sidebar } = require('../src/extension');
+  const { SidebarView } = require('../src/sidebar');
+  const setup = (preferences, late) => {
+    const scope = { folders: [project] }, session = ids[2], id = 'claude:' + session;
+    const listed = [];
+    const model = Object.assign(Object.create(Sidebar.prototype), {
+      epoch: 1, scope, scopeStarted: 0, preferences: { groups: [], assignments: {}, pins: [], seen: {}, ...preferences }, startupPhase: 'ready',
+      providers: { codex: true, claude: true }, rows: new Map(), openIds: new Set(), fallback: new Map(), newTitleTabs: new Set(),
+      tree: { event: { fire() {} } }, recordActive: async () => {}, updateTabTitleOffer() {}, syncGroups: async () => {},
+      activity: { get: () => new Map([[ids[0], {}]]), writerOwners: async () => ({}), tokenTotals: () => new Map(), loadUsage() {}, writer: () => 'gone' },
+    });
+    const view = model.sessions = Object.assign(Object.create(SidebarView.prototype), { model, claudeRows: new Map([[id, { id, sessionId: session }]]),
+      claudeScope: scope, nativeArchive: late ? undefined : new Set([session]) });
+    model.backend = () => ({ list: async (folders, archived = false) => {
+      listed.push(archived);
+      if (!archived && late) view.nativeArchive = new Set([session]);
+      return [{ id: ids[archived ? 1 : 0], archived, updated: 1, created: 0 }];
+    } });
+    return { model, view, listed };
+  };
+  const settle = async model => { do await new Promise(setImmediate); while (model.inFlight); };
+  for (const late of [false, true]) {
+    const { model, listed } = setup({}, late);
+    await model.refreshHistory();
+    await settle(model);
+    assert.deepEqual([...model.rows.keys()], [ids[0], ids[1]], late ? 'Claude finished last' : 'Claude finished first');
+    assert.equal(listed.filter(Boolean).length, 1, 'Codex archives are requested once');
+    await model.listArchive();
+    assert.equal(listed.filter(Boolean).length, 1);
+  }
+  // Claude can also finish once Codex is completely done.
+  const after = setup({}, false);
+  after.view.nativeArchive = new Set();
+  await after.model.refreshHistory();
+  await settle(after.model);
+  assert.deepEqual([...after.model.rows.keys()], [ids[0]]);
+  after.view.nativeArchive = new Set([ids[2]]);
+  await after.model.listArchive();
+  assert.deepEqual([...after.model.rows.keys()], [ids[0], ids[1]]);
+  const hidden = setup({ archived: false, archiveVisibilityChosen: true }, false);
+  await hidden.model.refreshHistory();
+  await settle(hidden.model);
+  assert.deepEqual(hidden.listed, [false], 'a hidden archive stays hidden for both providers');
+  assert.equal(hidden.view.archiveShown(), false);
+});
