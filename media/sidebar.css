@@ -31,6 +31,7 @@ body[data-startup=loading] #startup-message::before, #history-state[data-kind=lo
 .renaming [data-action=refreshTabTitle] { display: none }
 .browse-tools { display: flex; align-items: center; justify-content: flex-end; gap: 2px; padding: 6px 5px }
 .browse-tools > button, #more-tools { flex: none }
+.browse-tools > button:is([data-command=new], [data-command=newClaude], [data-command=newGroup]) { margin-inline-end: 8px }
 #more-tools summary { display: grid; place-items: center; width: 26px; height: 24px; border-radius: 4px; cursor: pointer; list-style: none }
 #more-tools summary:hover, #more-tools[open] summary { background: var(--vscode-toolbar-hoverBackground) }
 #browse button { font: inherit; color: inherit; background: transparent; border: 0; cursor: pointer; border-radius: 4px }

@@ -4,6 +4,10 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Added space between the new chat and group buttons to reduce accidental clicks. Local build 0.20.27, issue #133, PR #134.
+
+## 0.20.164 - Stable - 2026-12-17
+
 - Drag group headings to reorder them in a workspace. Right-click a group to archive its chats after confirmation. Local build 0.20.25, issues #127 and #128, PR #129.
 - Recognize native Claude archives, forked conversations, workspace folder aliases and open tabs with a unique saved session binding. Issue #132, PR #129.
 
