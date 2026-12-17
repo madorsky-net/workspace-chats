@@ -1903,3 +1903,47 @@ test('Claude discovery retains known chats on read failure but clears them after
   assert.equal(cleared.failed,false);
   assert.equal(cleared.rows.size,0);
 });
+
+test('native archive ids classify known sessions without importing other projects or mutating Claude', t => {
+  const { readArchived, readGroups } = require('../src/claudeGroups');
+  const { SidebarView } = require('../src/sidebar');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-scope-'));
+  t.after(() => fs.rmSync(root, {recursive:true,force:true}));
+  const storage = path.join(root,'workspace-chats');
+  const db = new DatabaseSync(path.join(root,'state.vscdb'));
+  db.exec('CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value BLOB)');
+  const data = { hiddenSessionIds:[ids[0],ids[1],'remote:other'],
+    ['sessionGroups:'+root+path.sep]:[{id:'team-A',name:'Planning',sessionIds:[ids[0]]}] };
+  db.prepare('INSERT INTO ItemTable VALUES (?,?)').run('Anthropic.Claude-Code',JSON.stringify(data));
+  db.close();
+  assert.equal(readGroups(storage,root)[0].id,'team-A');
+  const scope = {folders:[root]}, id='claude:'+ids[0];
+  const view = Object.assign(Object.create(SidebarView.prototype),{
+    model:{scope,preferences:{},providers:{claude:true}},claudeScope:scope,
+    claudeRows:new Map([[id,{id,sessionId:ids[0],cwd:root,title:'Example',display:'finished'}]]),
+    nativeArchive:readArchived(storage)
+  });
+  assert.equal(view.claudeRow(id).display,'archived');
+  assert.equal(view.claudeRow('claude:'+ids[1]),undefined);
+  view.nativeArchive = new Set();
+  assert.equal(view.claudeRow(id).display,'finished');
+  assert.deepEqual(view.model.preferences,{});
+});
+
+test('an open native Claude panel can be selected before its transcript appears', () => {
+  const { includeOpenPanels, matchPanels } = require('../src/claudeGroups');
+  const tab = {label:'Review plan',input:{viewType:'claudeVSCodePanel'}};
+  const panel = {title:tab.label,sessionId:ids[0]};
+  const rows = new Map();
+  includeOpenPanels(rows,[tab,{...tab}],[panel],project);
+  includeOpenPanels(rows,[tab],[{...panel,inferred:true}],project);
+  includeOpenPanels(rows,[tab],[panel,{...panel,sessionId:ids[1]}],project);
+  assert.equal(rows.size,0);
+  includeOpenPanels(rows,[tab],[panel],project);
+  const id='claude:'+ids[0];
+  assert.equal(matchPanels(rows,[tab],[panel]).get(tab),id);
+  assert.equal(rows.get(id).panelOnly,true);
+  rows.set(id,{sessionId:ids[0],title:'Saved title'});
+  includeOpenPanels(rows,[tab],[panel],project);
+  assert.equal(rows.get(id).title,'Saved title');
+});

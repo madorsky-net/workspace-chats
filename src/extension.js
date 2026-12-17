@@ -1033,7 +1033,8 @@ class Sidebar {
   }
 
   async showArchive() {
-    this.preferences.archived = !this.preferences.archived;
+    this.preferences.archived = !(this.sessions.archiveVisible ?? this.preferences.archived);
+    this.preferences.archiveVisibilityChosen = true;
     await this.save();
     await this.reloadAfterChange();
   }

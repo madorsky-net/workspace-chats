@@ -118,6 +118,7 @@ let editingTitle;
 let pendingChats;
 query.value = saved.query || '';
 for (const box of checks) box.checked = (saved.filters || []).includes(box.value);
+let autoArchiveSeen = false;
 const collapsed = new Set(saved.groups || []);
 const selected = new Set(saved.selected || []);
 let focusId = saved.focusId;
@@ -880,6 +881,8 @@ function updateChats(data) {
     tree.setAttribute('aria-label', data.title);
     const followEditor = data.activeChatId !== lastEditorChat;
     if (followEditor) revealEditorChat = data.activeChatId;
+    if (data.autoArchive && !saved.groups && !autoArchiveSeen) collapsed.add(':archived');
+    if (data.autoArchive) autoArchiveSeen = true;
     if (revealArchive && data.showArchived) collapsed.delete(':archived');
     renderList();
     let activeRow;

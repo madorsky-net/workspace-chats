@@ -7,7 +7,7 @@ const readline = require('node:readline');
 const { validId, pathKey, plain } = require('./catalog');
 const { claudeSamples, summarize } = require('./chatUsage');
 
-async function readSession(file, cwd, sessionId, stat) {
+async function readSession(file, cwd, sessionId, stat, roots) {
   const input = fs.createReadStream(file, { encoding: 'utf8' });
   const lines = readline.createInterface({ input, crlfDelay: Infinity });
   const messages = new Map();
@@ -21,7 +21,7 @@ async function readSession(file, cwd, sessionId, stat) {
       if (event.type === 'custom-title') custom = plain(event.customTitle);
       if (event.type !== 'user' && event.type !== 'assistant') continue;
       if (!matched && event.cwd) {
-        if (pathKey(event.cwd) !== pathKey(cwd)) return;
+        if (!roots.has(pathKey(event.cwd))) return;
         matched = true;
       }
       if (event.type === 'user' && !event.isMeta) prompt ||= plain(event.message?.content, 80);
@@ -71,8 +71,17 @@ async function liveStates(home, rows) {
 async function loadClaude(folders, cache, home = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')) {
   const rows = new Map(), seen = new Set();
   let failed = false;
+  const buckets = new Map();
   for (const cwd of folders) {
-    const dir = path.join(home, 'projects', path.resolve(cwd).replace(/[^a-zA-Z0-9]/g, '-'));
+    const aliases = new Set([path.resolve(cwd)]);
+    try { aliases.add(await fs.promises.realpath(cwd)); } catch { /* Keep the original local path. */ }
+    const roots = new Set([...aliases].map(name => pathKey(name)));
+    for (const name of aliases) {
+      const dir = path.join(home, 'projects', name.replace(/[^a-zA-Z0-9]/g, '-'));
+      buckets.set(JSON.stringify([cwd, pathKey(dir)]), { dir, cwd, roots });
+    }
+  }
+  for (const { dir, cwd, roots } of buckets.values()) {
     let files;
     try { files = await fs.promises.readdir(dir, { withFileTypes: true }); }
     catch (error) {
@@ -95,9 +104,9 @@ async function loadClaude(folders, cache, home = process.env.CLAUDE_CONFIG_DIR |
       seen.add(file);
       try {
         const stat = await fs.promises.stat(file);
-        const revision = [cwd, stat.mtimeMs, stat.size].join(':');
+        const revision = [cwd, ...roots, stat.mtimeMs, stat.size].join(':');
         if (cache.get(file)?.revision !== revision) {
-          cache.set(file, { revision, row: await readSession(file, cwd, id, stat) });
+          cache.set(file, { revision, row: await readSession(file, cwd, id, stat, roots) });
         }
         const row = cache.get(file).row;
         if (row) rows.set(row.id, row);
