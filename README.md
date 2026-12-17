@@ -18,6 +18,12 @@ Find the conversation you started in this project and pick up where you left off
 
 ## Find and organize chats
 
+Chats start in **Ungrouped**. You can open them there without creating a group. If you use a mapped drive, Workspace Chats also looks for Codex chats saved under the folder’s network path when Windows can resolve it.
+
+![Ungrouped with one Claude chat and two Codex chats in a folder without custom groups](docs/screenshots/v0.21.1/ungrouped.png)
+
+**Figure: Ungrouped shows chats from both providers before you create your first group.**
+
 Search both providers by title, or use the filter to see which chats need a reply. Open **…** for workspace actions. Right-click a conversation to rename, pin, move or archive just that chat.
 
 | Workspace menu | Chat menu |

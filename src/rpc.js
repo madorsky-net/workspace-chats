@@ -40,6 +40,21 @@ async function projectlessIds(home = process.env.CODEX_HOME || path.join(require
   return new Set();
 }
 
+// Codex may store the UNC target of a mapped drive or the target of a junction.
+// Resolve only the folders VS Code opened, never paths supplied by history.
+async function historyFolders(folders) {
+  const roots = new Map(folders.map(folder => [pathKey(folder), folder]));
+  const paths = [...folders];
+  const resolved = await Promise.all(folders.map(folder => fs.promises.realpath(folder).catch(() => undefined)));
+  for (const [i, target] of resolved.entries()) {
+    const key = pathKey(target);
+    if (!key || roots.has(key)) continue;
+    roots.set(key, folders[i]);
+    paths.push(target);
+  }
+  return { roots, paths };
+}
+
 class Codex extends EventEmitter {
   constructor(extensionRoot, version) {
     super();
@@ -114,20 +129,24 @@ class Codex extends EventEmitter {
   async list(folders, archived = false, onlyId) {
     if (!folders.length || onlyId !== undefined && !validId(onlyId)) return [];
     await this.ready;
-    const roots = new Set(folders.map((f) => pathKey(f)));
+    const { roots, paths } = await historyFolders(folders);
     const extra = this.noFolder ? await projectlessIds(this.codexHome) : undefined;
     const seen = new Set(), chats = new Map();
     let cursor = null;
     do {
       const page = await this.request('thread/list', {
-        ...(extra?.size ? {} : { cwd: folders }), archived, currentAccountOnly: true, useStateDbOnly: true, sourceKinds: [],
+        ...(extra?.size ? {} : { cwd: paths }), archived, currentAccountOnly: true, useStateDbOnly: true, sourceKinds: [],
         limit: 60, sortKey: 'updated_at', cursor,
       });
       for (const row of page.data) {
         const cwd = pathKey(row.cwd);
         if (!cwd || (!roots.has(cwd) && !extra?.has(row.id))) continue;
         const chat = workspaceChat(row, page.readStates?.[row.id], roots.has(cwd) ? roots : new Set([cwd]), archived);
-        if (chat && (!onlyId || chat.id === onlyId)) chats.set(chat.id, chat);
+        if (chat && (!onlyId || chat.id === onlyId)) {
+          // Keep folder-specific settings and hover text tied to the open workspace.
+          chat.cwd = roots.get(cwd) ?? chat.cwd;
+          chats.set(chat.id, chat);
+        }
       }
       if (onlyId && chats.has(onlyId)) break;
       cursor = page.nextCursor;

@@ -114,7 +114,15 @@ exports.run = async function () {
     assert.ok(!sidebar.preferences.pins.includes(fixture.ids[0]));
     await sidebar.backend().accountLabel();
     pass('Usage Position switched between top and bottom in VS Code, and the packaged account-label request succeeded');
-    assert.equal(sidebar.tree.getChildren().length, 2);
+    const roots = sidebar.tree.getChildren();
+    assert.deepEqual(roots, [{ kind: 'group', id: ':ungrouped', label: 'Ungrouped', count: 2 }]);
+    assert.deepEqual(sidebar.tree.getChildren(roots[0]).map(n => n.id).sort(), fixture.ids.slice(0, 2).sort());
+    const alias = path.join(fixture.dir, 'project-alias');
+    fs.symlinkSync(fixture.folders[0], alias, process.platform === 'win32' ? 'junction' : 'dir');
+    const aliased = await sidebar.backend().list([alias]);
+    assert.deepEqual(aliased.map(r => r.id).sort(), fixture.ids.slice(0, 2).sort());
+    assert.ok(aliased.every(r => r.cwd === alias));
+    pass('Ungrouped shows both Codex chats before group creation and folder aliases return the same two chats');
     const item = sidebar.tree.getTreeItem({ kind: 'chat', id: fixture.ids[0] });
     assert.equal(item.iconPath, sidebar.icons.unread);
     assert.match(item.tooltip, /reply you haven’t read/);

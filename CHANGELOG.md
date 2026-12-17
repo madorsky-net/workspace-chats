@@ -4,6 +4,10 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Show chats under Ungrouped before the first custom group is created. Find Codex chats saved under the resolved path of a mapped drive or folder alias. Local build 0.21.1, issue #144, PR #145.
+
+## 0.21.173 — Stable — 2026-12-18
+
 - Retry Claude archive reads and honor manual refresh during discovery. Run Workspace Chats: Check Claude Archive to compare profile and workspace counts. Local build 0.20.28, issue #132, PR #135.
 - Rename or restore archived chats with their row buttons or the right-click menu. An archived Codex chat returns to the archive after its rename. Local build 0.20.29, issue #136, PR #135.
 - Renaming a Claude chat now renames it in Claude Code too, including closed and archived chats. Later renames in Claude Code show here. Local build 0.20.30, issue #137, PR #139.

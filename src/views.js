@@ -43,8 +43,7 @@ function treeNodes(model, parent) {
   const output = p.groups.map((g) => ({ kind: 'group', id: g.id, label: g.label,
     count: active.filter((r) => p.assignments[r.id] === g.id).length }));
   const ungrouped = active.filter((row) => !p.groups.some((g) => g.id === p.assignments[row.id]));
-  if (p.groups.length || (model.scope?.noFolder && ungrouped.length)) output.push({ kind: 'group', id: ':ungrouped', label: 'Ungrouped', count: ungrouped.length });
-  else output.push(...sortChats(ungrouped, p).map((row) => ({ kind: 'chat', id: row.id })));
+  if (p.groups.length || ungrouped.length) output.push({ kind: 'group', id: ':ungrouped', label: 'Ungrouped', count: ungrouped.length });
   if (p.archived) output.push({ kind: 'group', id: ':archived', label: 'Archived', count: rows.filter((r) => r.archived).length });
   if (model.chatNotice) output.unshift({ kind: 'notice', label: model.chatNotice });
   return output;

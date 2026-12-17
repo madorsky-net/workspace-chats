@@ -1012,6 +1012,38 @@ test('empty-window Codex history includes exact home and explicit projectless ID
   assert.deepEqual((await client.list([home])).map(r => r.id), [ids[0]]);
 });
 
+test('a mapped drive includes its UNC history alongside Claude without a custom group', { skip: process.platform !== 'win32' }, async t => {
+  const drive = 'Z:\\demo', share = '\\\\files.example.invalid\\projects\\demo';
+  const stored = path.toNamespacedPath(share);
+  const client = Object.create(Codex.prototype);
+  const model = { rows: new Map(), preferences: { groups: [], assignments: {}, pins: [], sort: 'updated' } };
+  assert.deepEqual(treeNodes(model), []);
+  const claude = 'claude:' + ids[2];
+  model.rows.set(claude, { id: claude, provider: 'Claude', updated: 100 });
+  let online = true;
+  t.mock.method(fs.promises, 'realpath', async folder => {
+    assert.equal(folder, drive);
+    if (!online) throw new Error('Unavailable');
+    return share;
+  });
+  client.request = async (method, params) => {
+    assert.equal(method, 'thread/list');
+    assert.equal(params.currentAccountOnly, true);
+    assert.deepEqual(params.cwd, online ? [drive, share] : [drive]);
+    return { data: [input(ids[0], stored), input(ids[1], drive), input(ids[0], stored), input(ids[2], share + '-old')] };
+  };
+  for (const chat of await client.list([drive])) {
+    assert.equal(chat.cwd, drive);
+    model.rows.set(chat.id, chat);
+  }
+  const [group] = treeNodes(model);
+  assert.deepEqual(group, { kind: 'group', id: ':ungrouped', label: 'Ungrouped', count: 3 });
+  assert.deepEqual(treeNodes(model, group).map(n => n.id).sort(), [ids[0], ids[1], claude].sort());
+  assert.equal((await client.list([drive], true, ids[0]))[0].archived, true);
+  online = false;
+  assert.deepEqual((await client.list([drive])).map(r => r.id), [ids[1]]);
+});
+
 test('every history page is scoped to the account and the roots, foreign rows are rejected independently', async () => {
   let call = 0;
   const client = Object.create(Codex.prototype);
@@ -1281,7 +1313,8 @@ test('workspace groups survive storage, ignore cancelled input and keep chats af
   await m.removeGroup({ id: group.id });
   assert.equal(p.groups.length, 0);
   assert.equal(Object.keys(p.assignments).length, 0);
-  assert.equal(treeNodes(m).length, 2);
+  assert.deepEqual(treeNodes(m), [{ kind: 'group', id: ':ungrouped', label: 'Ungrouped', count: 2 }]);
+  assert.deepEqual(treeNodes(m, treeNodes(m)[0]).map(n => n.id), ids.slice(0, 2));
   const emptyWindow = { ...m, scope: { noFolder: true } };
   assert.deepEqual(treeNodes(emptyWindow), [{ kind: 'group', id: ':ungrouped', label: 'Ungrouped', count: 2 }]);
   assert.equal(treeNodes(emptyWindow, treeNodes(emptyWindow)[0]).length, 2);
