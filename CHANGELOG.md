@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Show loading while enabled providers discover chats, distinguish read errors from empty history and keep available conversations visible. Local build 0.20.23, issue #130.
+
 - Show the account and check time together for both providers. Issue #126, PR #123.
 - Create groups inline at the top of the chat list. Visible windows check Claude limits about every 90 seconds and share fresh reports across the same profile. Issues #121, #124 and #125, PR #123.
 
