@@ -90,6 +90,27 @@ const filterFields = filters.map(([legend, choices]) => '<fieldset>' + (legend ?
   choices.map(([key, label]) => '<label><input class="sidebar-checkbox" type="checkbox" value="' + key + '"><span>' + label +
     '</span><small>0</small></label>').join('') + '</fieldset>').join('');
 
+// A completed Codex snapshot says nothing about an outstanding Claude scan.
+function historyState(model, claudeScope, claudeFailed, hasRows) {
+  const { scope, providers, preferences } = model;
+  if (!scope.folders.length || (!providers.codex && !providers.claude)) return;
+  const pending = [];
+  const errors = [];
+  if (providers.codex) {
+    if (model.chatNotice && model.startupPhase !== 'loading') errors.push('Could not refresh Codex chats.');
+    else if (!model.hasChatSnapshot || model.startupPhase === 'loading') pending.push('Codex');
+  }
+  if (providers.claude) {
+    if (claudeScope !== scope) pending.push('Claude');
+    else if (claudeFailed) errors.push('Some Claude chats could not be read.');
+  }
+  if (pending.length) return { kind: 'loading', text: 'Loading ' + pending.join(' and ') + ' chats…' };
+  if (errors.length) return { kind: 'error', text: errors.join(' ') };
+  if (!hasRows && !preferences.groups.length && !preferences.archived) {
+    return { kind: 'empty', text: scope.noFolder ? 'No chats without a folder yet' : 'No chats in this workspace yet' };
+  }
+}
+
 class SidebarView {
   constructor(model, extensionUri) {
     this.model = model;
@@ -183,6 +204,11 @@ class SidebarView {
         <button data-provider="codex" hidden>Find Codex</button>
         <button data-provider="claude" hidden>Find Claude Code</button>
         <button data-provider="settings">Settings</button>
+      </div>
+      <div id="history-state" role="status" hidden>
+        <span id="history-message"></span>
+        <div id="history-hint" hidden>Use + above to start a chat.</div>
+        <button id="history-retry" type="button" hidden>Retry</button>
       </div>
       <div id="no-matches" role="status" hidden>No matching chats</div>
       <div id="chats" role="tree" tabindex="0" aria-label="Workspace chats" aria-multiselectable="true"></div>
@@ -715,6 +741,8 @@ class SidebarView {
     if (!this.claudeEnabled() || !scope.folders.length) {
       this.claudeCache = new Map();
       this.claudeRows.clear();
+      this.claudeScope = undefined;
+      this.claudeFailed = false;
       this.groupDrafts.clear();
       this.claudeFlight = undefined;
       return;
@@ -723,7 +751,18 @@ class SidebarView {
     this.claudeFlight = scope;
     const cache = this.claudeCache;
     try {
-      const { rows, failed } = await loadClaude(scope.folders, cache);
+      let result;
+      try { result = await loadClaude(scope.folders, cache); }
+      catch {
+        if (scope !== this.model.scope || cache !== this.claudeCache || !this.claudeEnabled()) return;
+        if (this.claudeScope !== scope) this.claudeRows.clear();
+        this.claudeScope = scope;
+        this.claudeFailed = true;
+        this.renderStartup();
+        this.renderChats();
+        return;
+      }
+      const { rows, failed } = result;
       if (scope !== this.model.scope || cache !== this.claudeCache || !this.claudeEnabled()) return;
       const finished = [...rows.values()].filter(row => row.display === 'finished' &&
         ['running', 'waiting'].includes(this.claudeRows.get(row.id)?.display) &&
@@ -743,7 +782,8 @@ class SidebarView {
         }
       }
       void this.checkClaudeUsage();
-      this.renderProviders();
+      if (this.model.startupPhase === 'loading') this.renderStartup();
+      else this.renderProviders();
       this.renderChats();
     } finally {
       if (cache === this.claudeCache && scope === this.claudeFlight) this.claudeFlight = undefined;
@@ -852,8 +892,10 @@ class SidebarView {
     this.renderProviders();
     this.renderRowLayout();
     this.renderFirstUse();
-    this.publish('startup', '', { phase: this.model.startupPhase, message: this.model.startupMessage ||
-      (this.model.providers.codex && !this.model.providers.claude ? 'Loading Codex…' : undefined) });
+    // Only relax the presentation gate. Codex actions still await its own startup.
+    const partial = this.model.startupPhase === 'loading' && this.claudeEnabled() && this.claudeScope === this.model.scope;
+    this.publish('startup', '', { phase: partial ? 'ready' : this.model.startupPhase, message: this.model.startupMessage ||
+      (this.model.providers.codex && !this.model.providers.claude ? 'Loading Codex…' : 'Loading Codex and Claude chats…') });
     if (this.claudeDetailsPending && this.ready && this.visible) {
       this.claudeDetailsPending = false;
       this.showClaudeDetails();
@@ -866,7 +908,9 @@ class SidebarView {
   }
 
   renderChats() {
-    if (this.model.hasChatSnapshot) {
+    const state = historyState(this.model, this.claudeScope, this.claudeFailed, true);
+    if (state) this.title = 'Workspace Chats';
+    else if (this.model.hasChatSnapshot) {
       let count = [...this.model.rows.values()].filter(row => !row.archived).length;
       if (this.claudeScope === this.model.scope && this.claudeEnabled()) {
         for (const id of this.claudeRows.keys()) if (!this.model.preferences.claude?.[id]?.archived) count++;
@@ -899,9 +943,7 @@ class SidebarView {
     }
     const groupButtons = providerMark ? providerGroupActions(providerMark, this.claudeProviderMark()) :
       codex ? groupActions : showClaude ? claudeGroupActions : actionButtons([['rename', 'Rename group', renameIcon]]);
-    const children = parent => treeNodes({ rows, scope: this.model.scope, preferences: this.model.preferences,
-      chatNotice: rows.size || this.model.preferences.archived || this.model.preferences.groups.length ?
-        this.model.chatNotice : this.model.chatNotice || (codex || showClaude ? (this.model.scope.noFolder ? 'No chats without a folder yet.' : 'No chats in this workspace yet.') : undefined) }, parent);
+    const children = parent => treeNodes({ rows, scope: this.model.scope, preferences: this.model.preferences }, parent);
     const ranks = new Map(sortChats([...rows.values()], this.model.preferences).map((r, i) => [r.id, i]));
     const render = (node, group = '') => {
       const item = tree.getTreeItem(node, rows);
@@ -956,6 +998,7 @@ class SidebarView {
     const active = [...rows.values()].find(row => row.provider === 'Claude' && row.active && !row.archived)?.id ?? this.model.editorChatId;
     const { sort, archived } = this.model.preferences;
     this.publish('chats', children().map((node) => render(node)).join(''), {
+      history: state || historyState(this.model, this.claudeScope, this.claudeFailed, rows.size),
       title: this.title, activeChatId: rows.has(active) ? active : null,
       sortLabel: (sortOptions.find((option) => option.sort === sort) || sortOptions[0]).label,
       showArchived: !!archived,
@@ -969,4 +1012,4 @@ class SidebarView {
   }
 }
 
-module.exports = { SidebarView };
+module.exports = { SidebarView, historyState };

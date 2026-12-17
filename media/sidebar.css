@@ -7,8 +7,24 @@ body { margin: 0; padding: 0; display: flex; flex-direction: column;
 #chats { flex: 1 1 0; min-height: 0; overflow: auto; padding-block: 2px; outline: none }
 #browse { position: relative; flex: none; z-index: 2; border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border) }
 body:not([data-startup=ready]) > :not(#startup, #first-use, #provider-help), body[data-startup=unavailable] :is(#first-use, #provider-help), body[data-startup=ready] #startup { display: none !important }
-#startup { padding: 12px; color: var(--vscode-descriptionForeground) }
-#startup-retry { margin-left: 8px; cursor: pointer; font: inherit; background: transparent; border: 0; text-decoration: underline; color: var(--vscode-textLink-foreground) }
+#startup, #history-state, #no-matches {
+  margin: 12px auto; width: min(340px, calc(100% - 24px)); padding: 14px 10px;
+  border: 1px solid var(--vscode-widget-border, color-mix(in srgb, currentColor 24%, transparent));
+  border-radius: var(--sidebar-control-radius); text-align: center; line-height: 1.5;
+  color: var(--vscode-descriptionForeground); overflow-wrap: anywhere;
+}
+#history-state[data-kind=loading] { flex: none; padding-block: 6px; margin-block: 6px }
+#history-state[data-kind=empty] #history-message { font-weight: 600; color: var(--vscode-foreground) }
+#history-hint { margin-top: 3px }
+body[data-startup=loading] #startup-message::before, #history-state[data-kind=loading] #history-message::before {
+  content: ''; display: inline-block; vertical-align: -1px; width: .7em; height: .7em; margin-right: 7px;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  animation: move-spin 1s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  body[data-startup=loading] #startup-message::before, #history-state[data-kind=loading] #history-message::before { animation: none }
+}
+#history-retry, #startup-retry { margin-left: 8px; cursor: pointer; font: inherit; background: transparent; border: 0; text-decoration: underline; color: var(--vscode-textLink-foreground) }
 [data-action=refreshTabTitle] { flex: none; white-space: nowrap; background: transparent; border: 0; padding: 1px 2px;
   color: var(--vscode-textLink-foreground); font: inherit; font-size: .92em; text-decoration: underline; cursor: pointer }
 [data-action=refreshTabTitle]:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px }
@@ -65,7 +81,7 @@ input.sidebar-checkbox:focus, #browse [role=checkbox]:focus { outline: none }
 #reset-filters { padding: 4px 6px }
 #reset-filters:disabled { display: none }
 #browse [hidden] { display: none }
-#no-matches { padding: 9px 12px; color: var(--vscode-descriptionForeground) }
+
 .label mark { background: var(--vscode-editor-findMatchHighlightBackground, var(--vscode-list-filterMatchBackground)); color: inherit; font-weight: 600 }
 #chats::-webkit-scrollbar { width: 8px; height: 8px }
 #chats::-webkit-scrollbar-thumb { background: var(--vscode-scrollbarSlider-background) }

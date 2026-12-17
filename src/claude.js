@@ -16,7 +16,7 @@ async function readSession(file, cwd, sessionId, stat) {
     for await (const line of lines) {
       let event;
       try { event = JSON.parse(line); } catch { continue; }
-      if (event.sessionId !== sessionId || event.isSidechain) continue;
+      if (event?.sessionId !== sessionId || event.isSidechain) continue;
       if (event.type === 'ai-title') generated = plain(event.aiTitle);
       if (event.type === 'custom-title') custom = plain(event.customTitle);
       if (event.type !== 'user' && event.type !== 'assistant') continue;
@@ -75,7 +75,19 @@ async function loadClaude(folders, cache, home = process.env.CLAUDE_CONFIG_DIR |
     const dir = path.join(home, 'projects', path.resolve(cwd).replace(/[^a-zA-Z0-9]/g, '-'));
     let files;
     try { files = await fs.promises.readdir(dir, { withFileTypes: true }); }
-    catch (error) { if (error.code !== 'ENOENT') failed = true; continue; }
+    catch (error) {
+      if (error.code !== 'ENOENT') {
+        failed = true;
+        // Keep known chats on transient access failures, never across workspaces.
+        for (const [file, { row }] of cache) {
+          if (row?.cwd === cwd && path.dirname(file) === dir) {
+            seen.add(file);
+            rows.set(row.id, row);
+          }
+        }
+      }
+      continue;
+    }
     for (const entry of files) {
       const id = path.basename(entry.name, '.jsonl');
       if (!entry.isFile() || !entry.name.endsWith('.jsonl') || !validId(id)) continue;
@@ -89,7 +101,12 @@ async function loadClaude(folders, cache, home = process.env.CLAUDE_CONFIG_DIR |
         }
         const row = cache.get(file).row;
         if (row) rows.set(row.id, row);
-      } catch { failed = true; }
+      } catch (error) {
+        if (error.code === 'ENOENT') continue;
+        failed = true;
+        const previous = cache.get(file)?.row;
+        if (previous?.cwd === cwd) rows.set(previous.id, previous);
+      }
     }
   }
   for (const file of cache.keys()) if (!seen.has(file)) cache.delete(file);
