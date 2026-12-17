@@ -1011,10 +1011,19 @@ class Sidebar {
     if (typeof name !== 'string' || !name.trim() || plain(name, 180) !== name.trim()) {
       throw new Error('Enter a single-line title of up to 180 characters, with one space between words.');
     }
-    if (!await this.member(id, false)) throw new Error('This chat is no longer available in this workspace.');
+    const archived = this.rows.get(id)?.archived === true;
+    if (!await this.member(id, archived)) throw new Error('This chat is no longer available in this workspace.');
     await this.naming.get(id)?.catch(() => {});
     if (epoch !== this.epoch) throw new Error('The workspace changed. Reopen the chat list and try again.');
-    await this.backend().rename(id, name.trim());
+    if (archived) {
+      const jobs = this.archiveJobs ??= new Map();
+      if (jobs.has(id)) throw new Error('Wait for the current archive change to finish, then try again.');
+      const job = this.backend().renameArchived(id, name.trim());
+      jobs.set(id, job);
+      try { await job; }
+      catch (error) { await this.reloadAfterChange().catch(() => {}); throw error; }
+      finally { jobs.delete(id); }
+    } else await this.backend().rename(id, name.trim());
     if (placeholderTitle(name.trim()) || this.preferences.keepTitle?.[id]) {
       this.preferences.keepTitle ??= {};
       if (placeholderTitle(name.trim())) this.preferences.keepTitle[id] = true;

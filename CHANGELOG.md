@@ -5,6 +5,7 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 ## Unreleased
 
 - Retry Claude archive reads and honor manual refresh during discovery. Run Workspace Chats: Check Claude Archive to compare profile and workspace counts. Local build 0.20.28, issue #132, PR #135.
+- Rename or restore archived chats with their row buttons or the right-click menu. An archived Codex chat returns to the archive after its rename. Local build 0.20.29, issue #136, PR #135.
 
 ## 0.20.167 - Stable - 2026-12-17
 

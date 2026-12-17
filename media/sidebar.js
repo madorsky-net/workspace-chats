@@ -438,6 +438,9 @@ function showRowMenu(row, x, y) {
   for (const button of rowMenu.children) button.hidden = true;
   for (const command of commands) {
     const button = rowMenu.querySelector('[data-row-command="' + command + '"]');
+    if (command === 'restore') {
+      button.querySelector('span').textContent = row.querySelector('[data-action=restore]').getAttribute('aria-label');
+    }
     rowMenu.append(button);
     button.hidden = false;
   }

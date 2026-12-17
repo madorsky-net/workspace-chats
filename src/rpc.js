@@ -205,6 +205,19 @@ class Codex extends EventEmitter {
     return this.request('thread/name/set', { threadId, name });
   }
 
+  // Codex cannot name an archived thread, so restore it only for the rename.
+  async renameArchived(threadId, name) {
+    await this.setArchived(threadId, false);
+    let failure;
+    try { await this.rename(threadId, name); } catch (error) { failure = error; }
+    try { await this.setArchived(threadId, true); }
+    catch {
+      throw new Error((failure ? 'Codex could not rename this chat' : 'The chat was renamed') +
+        ', and Codex could not archive it again. It is now in the regular list.');
+    }
+    if (failure) throw failure;
+  }
+
   static async createDraft(extensionRoot, version, cwd) {
     const client = new Codex(extensionRoot, version);
     const stopped = new Promise((resolve) => client.child.once('close', resolve));

@@ -327,7 +327,11 @@ exports.run = async function () {
     try { assert.equal((await archiveReader.list([fixture.folders[0]], true, fixture.ids[1]))[0]?.id, fixture.ids[1]); }
     finally { archiveReader.close(); }
     assert.ok(sidebar.tree.getChildren().some((g) => g.id === ':archived'));
-    await command('restore', { id: fixture.ids[1] });
+    await sidebar.rename(fixture.ids[1], 'Archived sample');
+    assert.equal(sidebar.rows.get(fixture.ids[1])?.archived, true);
+    assert.equal(sidebar.rows.get(fixture.ids[1])?.title, 'Archived sample');
+    await sidebar.sessions.handleAction({ type: 'restore', id: fixture.ids[1] });
+    assert.equal(sidebar.rows.get(fixture.ids[1])?.title, 'Archived sample');
     assert.equal(sidebar.rows.get(fixture.ids[1])?.archived, false);
     pass('Archiving an open chat closed its editor, kept the neighboring chat open, and round-tripped the official archive');
     const scopes = await sidebar.backend().list(fixture.folders);

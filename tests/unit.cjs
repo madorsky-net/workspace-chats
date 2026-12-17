@@ -2088,3 +2088,46 @@ test('Claude archive check distinguishes unavailable, unmatched and hidden archi
   view.archiveUnavailable = true;
   assert.match(view.archiveReport(), /unavailable/);
 });
+
+test('renaming an archived Codex chat restores it only for the rename and reports a failed return to the archive', async () => {
+  const run = async failing => {
+    const calls = [];
+    const client = Object.assign(Object.create(Codex.prototype), { ready: Promise.resolve(), request: async (method, params) => {
+      calls.push([method, params.name]);
+      if (failing.includes(method)) throw new Error(method + ' declined');
+    } });
+    const error = await client.renameArchived('sample', 'New title').then(() => undefined, e => e.message);
+    return { calls: calls.map(c => c[0]), error };
+  };
+  const all = ['thread/unarchive', 'thread/name/set', 'thread/archive'];
+  assert.deepEqual(await run([]), { calls: all, error: undefined });
+  assert.deepEqual(await run(['thread/unarchive']), { calls: all.slice(0, 1), error: 'thread/unarchive declined' });
+  assert.deepEqual(await run(['thread/name/set']), { calls: all, error: 'thread/name/set declined' });
+  assert.match((await run(['thread/archive'])).error, /was renamed.*regular list/);
+  assert.match((await run(['thread/name/set', 'thread/archive'])).error, /could not rename.*regular list/);
+});
+
+test('an archived rename blocks other archive changes and refreshes the list after a failure', async () => {
+  const { Sidebar } = require('../src/extension');
+  const id = randomUUID();
+  let finish, fail, reloads = 0;
+  const model = Object.assign(Object.create(Sidebar.prototype), {
+    epoch: 1, rows: new Map([[id, { id, archived: true }]]), naming: new Map(), preferences: {}, archiveJobs: new Map(),
+    member: async (_, archived) => archived && { id }, reloadAfterChange: async () => { reloads++; },
+    backend: () => ({ rename: () => assert.fail('archived chats need the archive-aware rename'),
+      renameArchived: () => new Promise((resolve, reject) => { finish = resolve; fail = reject; }) }),
+  });
+  let job = model.rename(id, 'New title');
+  await new Promise(setImmediate);
+  assert.equal(model.archiveJobs.has(id), true);
+  await assert.rejects(model.rename(id, 'Second title'), /Wait for the current archive change/);
+  finish(); await job;
+  assert.equal(model.archiveJobs.size, 0);
+  assert.equal(reloads, 1);
+  job = model.rename(id, 'New title');
+  await new Promise(setImmediate);
+  fail(new Error('declined'));
+  await assert.rejects(job, /declined/);
+  assert.equal(model.archiveJobs.size, 0);
+  assert.equal(reloads, 2);
+});

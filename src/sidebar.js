@@ -60,9 +60,14 @@ const rowActions = actionButtons([
   ['archive', 'Archive session', `<path d="${archivePath}"/>`],
 ]);
 
+const restorePath = 'M2 6h12v8H2zM1 6h14M8 10V1M5 4l3-3 3 3';
+const archiveActions = label => actionButtons([renameAction, ['restore', label, `<path d="${restorePath}"/>`]]);
+const archivedActions = archiveActions('Unarchive chat');
+const nativeArchivedActions = archiveActions('Restore in Workspace Chats');
+
 const chatCommands = ['rename', 'move', 'markUnread', 'markRead', 'copyId', 'reopen'];
 const menuIcons = {
-  archiveGroup: archivePath, archive: archivePath, cancelArchive: cancelPath, restore: 'M3 7V3m0 4h4M3 7a5 5 0 1 1 0 4',
+  archiveGroup: archivePath, archive: archivePath, cancelArchive: cancelPath, restore: restorePath,
   rename: renamePath, renameGroup: renamePath,
   move: folderPath, pin: 'm6 2 6 3-2 1-1 4 1 2-7-3 2-1 2-4zM6 10l-3 4',
   unpin: 'M2 2l12 12M8 2l4 2-2 2M6 7l-2 2 6 3M6 10l-3 4',
@@ -74,8 +79,8 @@ const menuIcons = {
 function rowCommands(model, id, chat = model.rows.get(id)) {
   if (!chat) return id === ':ungrouped' ? ['archiveGroup'] :
     model.preferences.groups.some(g => g.id === id) ? ['renameGroup', 'archiveGroup', 'removeGroup'] : [];
-  if (chat.nativeArchived || chat.panelOnly) return [];
-  if (chat.archived) return ['restore'];
+  if (chat.panelOnly) return [];
+  if (chat.archived) return ['rename', 'restore'];
   const commands = [...chatCommands];
   commands.splice(2, 0, model.preferences.pins.includes(id) ? 'unpin' : 'pin');
   if (model.preferences.pendingArchives?.[id]) commands.unshift('cancelArchive');
@@ -267,12 +272,16 @@ class SidebarView {
     if (!this.searchPending) void this.view.webview.postMessage({ type: 'focusSearch' });
   }
 
+  archivedByClaude(row) {
+    return !!this.nativeArchive?.has(row.sessionId) && !this.model.preferences.claude?.[row.id]?.restoredHere;
+  }
+
   claudeRow(id) {
     const row = this.claudeRows?.get(id);
     if (!row || !this.claudeEnabled() || this.claudeScope !== this.model.scope ||
         !this.model.scope.folders.includes(row.cwd)) return;
     const local = this.model.preferences.claude?.[id];
-    const nativeArchived = !!this.nativeArchive?.has(row.sessionId);
+    const nativeArchived = this.archivedByClaude(row);
     const archived = nativeArchived || !!local?.archived;
     const settings = vscode.workspace.getConfiguration('workspaceChats', vscode.Uri.file(row.cwd));
     const emoji = !local?.title && !/^(?:\p{Extended_Pictographic}|\p{Regional_Indicator})/u.test(row.title) &&
@@ -324,7 +333,14 @@ class SidebarView {
 
   async changeClaude(id, changes) {
     const row = this.claudeRow(id);
-    if (!row || row.nativeArchived || row.panelOnly || row.archived && changes.archived !== false) throw new Error('This Claude chat is no longer available.');
+    const rename = typeof changes.title === 'string' && Object.keys(changes).length === 1;
+    if (!row || row.panelOnly || row.archived && !rename && changes.archived !== false) {
+      throw new Error('This Claude chat is no longer available.');
+    }
+    // Claude Code's unarchive menu targets its own selection, not a session ID.
+    // Keep a local restore only until the native archive has caught up.
+    if (row.nativeArchived && changes.archived === false) changes = { ...changes, restoredHere: true };
+    if (changes.archived === true) changes = { ...changes, restoredHere: false };
     const local = this.model.preferences.claude ??= {};
     local[id] = { ...local[id], ...changes };
     await this.model.save();
@@ -504,7 +520,8 @@ class SidebarView {
   }
 
   beginRename(id) {
-    if (this.claudeRow(id)?.archived === false || this.model.rows.get(id)?.archived === false || this.model.preferences.groups.some((g) => g.id === id)) {
+    const chat = this.claudeRow(id) || this.model.rows.get(id);
+    if ((chat && !chat.panelOnly) || this.model.preferences.groups.some((g) => g.id === id)) {
       return this.view?.webview.postMessage({ type: 'beginRename', id });
     }
   }
@@ -624,6 +641,9 @@ class SidebarView {
       }
       catch (cause) { error = cause.message; }
       return web?.postMessage({ type: 'renameResult', id: message.id, error });
+    }
+    if (message.type === 'restore') {
+      return this.handleAction({ type: 'rowCommand', command: 'restore', id: message.id });
     }
     if (message.type === 'archive' && this.claudeRow(message.id)) return this.changeClaude(message.id, { archived: true });
     if (message.type === 'cancelArchive' && this.model.preferences.pendingArchives?.[message.id]) {
@@ -815,7 +835,17 @@ class SidebarView {
       this.claudeScope = scope;
       this.claudeFailed = failed;
       const native = readGroups(this.model.context?.globalStorageUri?.fsPath, scope.folders[0]);
-      if (importGroups(this.model.preferences, rows, native)) await this.model.save();
+      let changed = importGroups(this.model.preferences, rows, native);
+      if (savedArchive) {
+        for (const [id, row] of rows) {
+          const saved = this.model.preferences.claude?.[id];
+          if (saved?.restoredHere && !savedArchive.has(row.sessionId)) {
+            delete saved.restoredHere;
+            changed = true;
+          }
+        }
+      }
+      if (changed) await this.model.save();
       if (scope !== this.model.scope || !this.claudeEnabled()) return;
       if (this.groupDrafts.size) await this.assignClaudeDrafts();
       for (const row of finished) {
@@ -957,7 +987,7 @@ class SidebarView {
       let count = [...this.model.rows.values()].filter(row => !row.archived).length;
       if (this.claudeScope === this.model.scope && this.claudeEnabled()) {
         for (const [id, row] of this.claudeRows) {
-          if (!this.model.preferences.claude?.[id]?.archived && !this.nativeArchive?.has(row.sessionId)) count++;
+          if (!this.model.preferences.claude?.[id]?.archived && !this.archivedByClaude(row)) count++;
         }
       }
       const title = count + (count === 1 ? ' chat' : ' chats');
@@ -970,7 +1000,7 @@ class SidebarView {
     const providerMark = showClaude && codex ? this.codexProviderMark() : '';
     const rows = new Map(this.model.rows);
     const autoArchive = showClaude && this.claudeScope === this.model.scope && !this.model.preferences.archiveVisibilityChosen &&
-      !this.model.preferences.archived && [...this.claudeRows.values()].some(r => this.nativeArchive?.has(r.sessionId));
+      !this.model.preferences.archived && [...this.claudeRows.values()].some(r => this.archivedByClaude(r));
     const archived = this.model.preferences.archived || autoArchive;
     if (showClaude && this.claudeScope === this.model.scope) {
       const matches = this.claudeTabs();
@@ -1039,7 +1069,8 @@ class SidebarView {
           claude ? ' data-claude="true" data-movable="true"' : ' data-movable="true"') +
         '>' + (moving ? '' : tip) + icon + title + '<span class="meta">' + (moving ? '<span class="move-spinner" aria-hidden="true"></span>' + esc(movingText) :
         pin + (claude && providerMark ? this.claudeProviderMark() : chat ? providerMark : '') + esc(item.description)) + '</span>' +
-        (moving ? '' : item.contextValue === 'customGroup' ? groupButtons : chat && !chat.archived && !chat.panelOnly ? (pending ? pendingActions : writer ? lockedActions : rowActions) : '') + '</div>';
+        (moving ? '' : item.contextValue === 'customGroup' ? groupButtons : chat && !chat.panelOnly ?
+          (chat.archived ? (chat.nativeArchived ? nativeArchivedActions : archivedActions) : pending ? pendingActions : writer ? lockedActions : rowActions) : '') + '</div>';
       return isGroup ? '<div class="chat-group" role="presentation">' + row + '<div role="group">' +
         children(node).map((child) => render(child, node.id)).join('') + '</div></div>' : row;
     };
