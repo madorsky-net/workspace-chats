@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Remove empty linked groups from Workspace Chats and move populated groups' Claude chats to Ungrouped before removal. Claude Code keeps the empty group. Issue #119.
+
 - Hover over a chat to compare model, effort and advisor usage. Models with multiple efforts show a subtotal. Choose one of eight currencies for compact chat costs and daily price and exchange-rate updates. Rubles and yen round to whole units. Open and Closed show tab status without attributing unread marks to a user. Local build 0.20.20, issue #110, PR #111.
 
 - Settings carried over from 0.20.86 and earlier (`codexChats.*`) are copied to the new `workspaceChats.*` names once per scope, and the old entries stay in place. A synced machine or a rollback to an older version still finds your values, and resetting a new setting doesn't bring the old value back. Local builds now refuse a `--version` at or below the Marketplace version. Local build 0.20.129, issue #113, PR #118.

@@ -33,11 +33,15 @@ const holding = name => typeof name === 'string' && name.trim().toLowerCase() ==
 
 function importGroups(prefs, rows, all) {
   if (!all) return false;
-  const groups = all.filter(g => !holding(g.name));
+  // Suppress only the exact empty group removed here. Native reuse restores it.
+  const hidden = prefs.hiddenClaudeGroups || [];
+  const retained = hidden.filter(id => all.some(g => g.id === id && !g.sessionIds.length));
+  if (retained.length !== hidden.length) prefs.hiddenClaudeGroups = retained;
+  const groups = all.filter(g => !holding(g.name) && !retained.includes(g.id));
   const before = prefs.claudeMembership || {};
   const next = { ...before };
   const members = new Map();
-  let changed = false;
+  let changed = retained.length !== hidden.length;
   const ids = new Set(groups.map(g => g.id));
   for (const group of prefs.groups.slice()) {
     if (!group.nativeClaudeId || ids.has(group.nativeClaudeId)) continue;

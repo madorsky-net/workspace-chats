@@ -97,7 +97,7 @@ Open **… → Settings**. Choose **User** for all projects or **Workspace** for
 Claude Code lets other extensions move a chat only into a group. These Claude actions therefore work differently:
 
 - **Ungrouping a Claude chat** moves it into a Claude Code group named **Ungrouped (Claude)**, which Workspace Chats creates the first time. Workspace Chats lists those chats under **Ungrouped**. Claude Code’s own sessions list shows **Ungrouped (Claude)** as an ordinary group.
-- **Deleting a group that also exists in Claude Code** has to happen in Claude Code’s sessions list. Right-click the group and choose **Delete group**. Workspace Chats then moves its chats to **Ungrouped**.
+- **Remove Group** removes a linked group from Workspace Chats. Claude chats move to **Ungrouped (Claude)** first. The empty group remains in Claude Code and reappears here if you add chats to it there.
 - **Claude moves need the window focused.** Each move briefly opens the chat and uses Claude Code’s group picker, so switching windows during a move cancels it.
 
 ## Privacy and compatibility

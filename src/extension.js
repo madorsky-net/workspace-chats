@@ -895,17 +895,40 @@ class Sidebar {
   async removeGroup(node) {
     const removed = this.preferences.groups.find(g => g.id === node?.id);
     if (!removed) return;
-    // Claude Code offers no command to delete its group, and the next refresh
-    // would import it again. Its own sessions list must delete it.
     if (removed.nativeClaudeId) {
-      const { readGroups } = require('./claudeGroups');
-      const native = readGroups(this.context.globalStorageUri?.fsPath, this.scope?.folders[0]);
-      if (!native || native.some(g => g.id === removed.nativeClaudeId)) {
-        const open = 'Open Claude sessions';
-        const choice = await vscode.window.showInformationMessage('“' + removed.label + '” is also a Claude Code group.',
-          { modal: true, detail: 'Delete it in Claude Code’s sessions list. Workspace Chats will follow and move its chats to Ungrouped.' }, open);
-        if (choice === open) await vscode.commands.executeCommand('claudeVSCodeSessionsList.focus').then(undefined, () => {});
-        return;
+      // Claude's deleteGroup is bound to its own context menu, not a group ID.
+      const { readGroups, holding } = require('./claudeGroups');
+      const scope = this.scope;
+      const nativeId = removed.nativeClaudeId;
+      const read = () => readGroups(this.context.globalStorageUri?.fsPath, scope?.folders[0]);
+      const current = () => this.scope === scope && this.preferences.groups.includes(removed) &&
+        removed.nativeClaudeId === nativeId;
+      const warn = () => vscode.window.showWarningMessage('Could not confirm the Claude group is empty. Refresh and try again.');
+      let native = read();
+      if (!native) return warn();
+      const source = native.find(g => g.id === nativeId);
+      if (source?.sessionIds.length) {
+        const ids = [...source.sessionIds];
+        const chats = ids.map(id => 'claude:' + id);
+        if (!this.sessions?.claudeEnabled() || chats.some(id => this.sessions.claudeRow(id)?.archived !== false ||
+          this.sessions.pendingClaudeMoves?.has(id))) return warn();
+        const action = 'Move and remove';
+        const choice = await vscode.window.showInformationMessage('Remove "' + removed.label + '" from Workspace Chats?',
+          { modal: true, detail: 'Move Claude chats to Ungrouped (Claude) and keep all chats. The empty group stays in Claude Code.' }, action);
+        if (choice !== action || !current()) return;
+        const members = read()?.find(g => g.id === nativeId)?.sessionIds;
+        if (!members || members.length !== ids.length || !ids.every(id => members.includes(id))) return warn();
+        await this.sessions.moveClaudeChats(chats, ':ungrouped');
+        if (!current()) return;
+        native = read();
+        if (!native || native.some(g => g.id === nativeId && g.sessionIds.length) ||
+          !ids.every(id => native.some(g => holding(g.name) && g.sessionIds.includes(id)))) return warn();
+      }
+      if (native.some(g => g.id === nativeId)) {
+        this.preferences.hiddenClaudeGroups = [...new Set([...(this.preferences.hiddenClaudeGroups || []), nativeId])];
+      }
+      for (const [id, group] of Object.entries(this.preferences.claudeMembership || {})) {
+        if (group === nativeId) delete this.preferences.claudeMembership[id];
       }
     }
     this.preferences.groups = this.preferences.groups.filter((g) => g.id !== node.id);
