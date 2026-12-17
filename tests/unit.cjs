@@ -427,6 +427,21 @@ test('Claude-only bypasses Codex usage, history, pending archives, group sync an
   assert.throws(() => model.backend(), /Enable Codex/);
 });
 
+test('no-folder Claude history reads only the home transcript bucket and exact cwd', async t => {
+  const { loadClaude } = require('../src/claude');
+  const config = fs.mkdtempSync(path.join(os.tmpdir(), 'empty-claude-'));
+  t.after(() => fs.rmSync(config, { recursive: true, force: true }));
+  const home = os.homedir();
+  const dir = path.join(config, 'projects', home.replace(/[^a-zA-Z0-9]/g, '-'));
+  fs.mkdirSync(dir, { recursive: true });
+  for (const [sessionId, cwd] of [[ids[0], home], [ids[1], path.join(home, 'other')]]) {
+    const message = { id: 'test', usage: { output_tokens: 8 } };
+    fs.writeFileSync(path.join(dir, sessionId + '.jsonl'), JSON.stringify({ type: 'assistant', sessionId, cwd, message }));
+  }
+  const { rows } = await loadClaude([home], new Map(), config);
+  assert.deepEqual([...rows.keys()], ['claude:' + ids[0]]);
+});
+
 test('Claude totals isolate workspaces and count repeated assistant messages once', async t => {
   const { loadClaude } = require('../src/claude');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'workspace-claude-'));
@@ -784,11 +799,17 @@ test('both new-chat buttons wait for startup and stop if history fails or the wo
   }
 });
 
-test('empty, remote, virtual, untrusted and WSL windows never query local history', () => {
+test('trusted empty windows use home, while remote, virtual, untrusted and WSL windows stay blocked', () => {
   vs.workspace.isTrusted = false; vs.workspace.workspaceFolders = [];
   assert.deepEqual(workspaceScope().folders, []);
   vs.workspace.isTrusted = true;
+  vs.workspace.getConfiguration = () => ({ get: () => false });
+  assert.deepEqual(workspaceScope(), { folders: [os.homedir()], noFolder: true });
+  vs.workspace.workspaceFolders = undefined;
+  assert.deepEqual(workspaceScope(false).folders, [os.homedir()]);
+  vs.env.remoteName = 'ssh-remote';
   assert.deepEqual(workspaceScope().folders, []);
+  vs.env.remoteName = undefined;
   vs.workspace.workspaceFolders = [{ uri: { scheme: 'file', fsPath: project } }];
   vs.workspace.getConfiguration = () => ({ get: () => false });
   vs.env.remoteName = 'ssh-remote';
@@ -872,6 +893,27 @@ test('first-message titles select a concrete subject before shortening a convers
   assert.equal(topicTitle('Can you look up what is happening with the kiln controller? Can you look it up?'), 'Investigate the kiln controller');
   assert.equal(topicTitle('Our Atlas relay disconnected yesterday. Please check it. Please check it again. I am stuck here.'), 'Atlas relay disconnected');
   assert.equal(topicTitle("What's going on? I open Quartz Studio and keep getting weird errors. What's going on?"), 'Quartz Studio errors');
+});
+
+test('empty-window Codex history includes exact home and explicit projectless IDs only', async t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'empty-window-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const file = path.join(home, '.codex-global-state.json');
+  const client = Object.assign(Object.create(Codex.prototype), { noFolder: true, codexHome: home });
+  const child = path.join(home, 'unrelated');
+  client.request = async (_, p) => {
+    assert.equal(p.currentAccountOnly, true);
+    return { data: [input(ids[0], home), input(ids[1], project), input(ids[2], child)] };
+  };
+  fs.writeFileSync(file, JSON.stringify({ 'projectless-thread-ids': [ids[1], 'invalid'] }));
+  assert.deepEqual((await client.list([home])).map(r => r.id), ids.slice(0, 2));
+  assert.deepEqual(await client.list([home], false, ids[2]), []);
+  assert.equal((await client.list([home], true, ids[1]))[0].archived, true);
+  client.noFolder = false;
+  assert.deepEqual((await client.list([home])).map(r => r.id), [ids[0]]);
+  client.noFolder = true;
+  fs.writeFileSync(file, '{');
+  assert.deepEqual((await client.list([home])).map(r => r.id), [ids[0]]);
 });
 
 test('every history page is scoped to the account and the roots, foreign rows are rejected independently', async () => {

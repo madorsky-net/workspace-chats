@@ -839,7 +839,7 @@ class SidebarView {
       codex ? groupActions : showClaude ? claudeGroupActions : actionButtons([['rename', 'Rename group', renameIcon]]);
     const children = parent => treeNodes({ rows, preferences: this.model.preferences,
       chatNotice: rows.size || this.model.preferences.archived || this.model.preferences.groups.length ?
-        this.model.chatNotice : this.model.chatNotice || (codex || showClaude ? 'No chats in this workspace yet.' : undefined) }, parent);
+        this.model.chatNotice : this.model.chatNotice || (codex || showClaude ? (this.model.scope.noFolder ? 'No chats without a folder yet.' : 'No chats in this workspace yet.') : undefined) }, parent);
     const ranks = new Map(sortChats([...rows.values()], this.model.preferences).map((r, i) => [r.id, i]));
     const render = (node, group = '') => {
       const item = tree.getTreeItem(node, rows);

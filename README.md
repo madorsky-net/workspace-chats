@@ -9,7 +9,7 @@ Find the conversation you started in this project and pick up where you left off
 ## Get started
 
 1. Install and sign in to [Codex](https://marketplace.visualstudio.com/items?itemName=openai.chatgpt), [Claude Code](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code), or both. Workspace Chats installs neither automatically.
-2. Install [Workspace Chats](https://marketplace.visualstudio.com/items?itemName=madorsky-net.workspace-chats) and open a trusted local folder in desktop VS Code 1.140.0 or later.
+2. Install [Workspace Chats](https://marketplace.visualstudio.com/items?itemName=madorsky-net.workspace-chats) and use a trusted local window in desktop VS Code 1.140.0 or later.
 3. Open **Workspace Chats** in the Activity Bar, select your providers and choose **Save choices**. Click **+** to start a chat. With both providers enabled, use the badge on each plus button to choose one.
 
 ## Find and organize chats
@@ -32,6 +32,8 @@ Create a group with the folder button. Click **+** on the group to start a conve
 **Figure: The dashed outline shows where the chat will land when you release it.**
 
 To bring a chat back, choose **… → Show archived chats**, right-click the conversation and select **Restore Chat**. Codex uses its own archive. Claude archives and renamed titles apply to this workspace’s sidebar.
+
+**No folder open?** Workspace Chats shows conversations started in your home directory and chats Codex marks as projectless. Opening a folder switches the list back to that project.
 
 **Missing a chat?** Open the folder where you started it and clear the search and filters. A separate Git worktree has its own history. If a Codex tab fails to load, copy any draft and save attachments before choosing **Reopen Chat Editor**.
 
@@ -64,6 +66,10 @@ While pricing is enabled, Workspace Chats checks [Models.dev](https://models.dev
 **Figure: A single effort fits beside the model name, with input and output counts on the right.**
 
 ### Account limits
+
+![Single-line reset times for both providers in a narrow sidebar](docs/screenshots/v0.20.21/usage-330.png)
+
+**Figure: The bars adjust to keep hours and minutes together.**
 
 Hover over a countdown for the local reset time. Choose **View details** to see the numbers behind a meter.
 
@@ -101,6 +107,8 @@ Claude Code lets other extensions move a chat only into a group. These Claude ac
 - **Claude moves need the window focused.** Each move briefly opens the chat and uses Claude Code’s group picker, so switching windows during a move cancels it.
 
 ## Privacy and compatibility
+
+In a window without folders, Workspace Chats reads the projectless thread IDs in local Codex state and filters current-account history against those IDs and your home directory. It checks only the home project in Claude Code.
 
 Workspace Chats reads local history and activity for enabled providers and stores organization preferences in VS Code. It uses your existing sign-ins to check account usage. It sends no chat prompts and collects no telemetry. Screenshots use sample data.
 
