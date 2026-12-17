@@ -110,6 +110,9 @@ for (const type of ['focusin', 'pointerdown']) document.addEventListener(type, (
 const resetFilters = document.getElementById('reset-filters');
 const checks = [...filterPanel.querySelectorAll('input')];
 const empty = document.getElementById('no-matches');
+const historyState = document.getElementById('history-state');
+const historyRetry = document.getElementById('history-retry');
+historyRetry.onclick = () => api.postMessage({ type: 'retryStartup' });
 let listHtml = '';
 let editingTitle;
 let pendingChats;
@@ -192,7 +195,7 @@ function renderList() {
     }
   }
   for (const box of checks) box.closest('label').querySelector('small').textContent = counts.get(box.value);
-  empty.hidden = !(text || flags.size) || results.length !== 0 || !!tree.querySelector('.notice');
+  empty.hidden = !(text || flags.size) || results.length !== 0 || !historyState.hidden;
   filterButton.classList.toggle('applied', flags.size > 0);
   resetFilters.disabled = !flags.size;
   placeTitleRefresh();
@@ -873,6 +876,14 @@ window.addEventListener('message', ({ data }) => {
   }
 });
 function updateChats(data) {
+    const state = data.history;
+    historyState.hidden = !state;
+    historyState.dataset.kind = state?.kind || '';
+    const message = document.getElementById('history-message');
+    if (message.textContent !== (state?.text || '')) message.textContent = state?.text || '';
+    document.getElementById('history-hint').hidden = state?.kind !== 'empty';
+    historyRetry.hidden = state?.kind !== 'error';
+    tree.setAttribute('aria-busy', String(state?.kind === 'loading'));
     sortLabel.textContent = 'Sort chats (' + data.sortLabel + ')';
     archiveToggle.setAttribute('aria-checked', String(data.showArchived));
     const heldFocus = tree.contains(document.activeElement);

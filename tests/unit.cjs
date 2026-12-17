@@ -1906,3 +1906,52 @@ test('group archive confirms once, rechecks membership, skips busy chats and con
   assert.match(messages.at(-1),/Archived 2 of 7 chats. Skipped 4.*Could not archive 1/);
   assert.equal(m.preferences.groups.length,1);
 });
+
+test('history status waits for both providers in either order and separates errors from empty', () => {
+  const { historyState } = require('../src/sidebar');
+  const scope = { folders:[project] };
+  const model = { scope, providers:{codex:true,claude:true}, preferences:{groups:[]}, startupPhase:'loading' };
+  const state = (current,failed=false,rows=false) => historyState(model,current,failed,rows);
+  assert.equal(state().text,'Loading Codex and Claude chats…');
+  assert.equal(state(scope,false,true).text,'Loading Codex chats…');
+  model.hasChatSnapshot = true;
+  model.startupPhase = 'ready';
+  assert.equal(state(undefined,false,true).text,'Loading Claude chats…');
+  assert.equal(state({...scope}).kind,'loading');
+  assert.equal(state(scope).kind,'empty');
+  assert.equal(state(scope,false,true),undefined);
+  assert.equal(state(scope,true).kind,'error');
+  assert.equal(state(scope,true,true).kind,'error');
+  model.chatNotice = 'Failed';
+  assert.equal(state(scope).kind,'error');
+  model.providers.codex = false;
+  assert.equal(state().kind,'loading');
+  scope.noFolder = true;
+  assert.match(state(scope).text,/without a folder/);
+  model.preferences.groups.push({id:'saved'});
+  assert.equal(state(scope),undefined);
+  model.providers.claude = false;
+  assert.equal(state(),undefined);
+});
+
+test('Claude discovery retains known chats on read failure but clears them after confirmed removal', async t => {
+  const { loadClaude } = require('../src/claude');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(),'discovery-'));
+  t.after(() => fs.rmSync(home,{recursive:true,force:true}));
+  const dir = path.join(home,'projects',path.resolve(project).replace(/[^a-zA-Z0-9]/g,'-'));
+  fs.mkdirSync(dir,{recursive:true});
+  const file = path.join(dir,ids[0]+'.jsonl');
+  fs.writeFileSync(file,'null\n'+JSON.stringify({sessionId:ids[0],cwd:project,type:'user',message:{content:'Test'}}));
+  const cache = new Map();
+  const scan = () => loadClaude([project],cache,home);
+  assert.equal((await scan()).rows.size,1);
+  fs.renameSync(dir,dir+'-saved');
+  fs.writeFileSync(dir,'blocked');
+  const result = await scan();
+  assert.equal(result.failed,true);
+  assert.equal(result.rows.size,1);
+  fs.unlinkSync(dir);
+  const cleared = await scan();
+  assert.equal(cleared.failed,false);
+  assert.equal(cleared.rows.size,0);
+});
