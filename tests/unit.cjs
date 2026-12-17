@@ -1854,3 +1854,55 @@ test('disabling pricing cancels active requests and ignores late results', async
   assert.ok(signals.every(signal => signal.aborted));
   assert.equal(rates.timer, undefined);
 });
+
+test('dragging groups persists both directions without changing membership or system groups', async () => {
+  const m = Object.create(Sidebar.prototype);
+  const groups = ['a','b','c'].map(id => ({ id }));
+  m.preferences = { groups, assignments: { chat:'b' } };
+  const saved = [];
+  m.save = async () => saved.push(groups.map(g => g.id).join(''));
+  await m.reorderGroup('a','c',true);
+  await m.reorderGroup('a','b',false);
+  await m.reorderGroup('a','b',false);
+  await m.reorderGroup('a',':archived',true);
+  await m.reorderGroup(':ungrouped','a',false);
+  await m.reorderGroup('a','a',true);
+  assert.deepEqual(saved, ['bca','abc']);
+  assert.equal(m.preferences.assignments.chat,'b');
+});
+
+test('group archive confirms once, rechecks membership, skips busy chats and continues after failures', async t => {
+  const m = Object.create(Sidebar.prototype);
+  const old = vs.window, location = vs.ProgressLocation;
+  t.after(() => { vs.window = old; vs.ProgressLocation = location; });
+  vs.ProgressLocation = { Notification: 1 };
+  const messages = [], changes = [];
+  let confirm = false;
+  vs.window = { tabGroups:{ all:[] },
+    showWarningMessage: async (msg, opts, action) => {
+      messages.push(msg);
+      if (confirm && opts?.modal) { m.preferences.assignments.moved = 'other'; return action; }
+    },
+    withProgress: (_,work) => work({ report() {} },{}),
+    showInformationMessage: msg => messages.push(msg)
+  };
+  m.providers = {codex:true};
+  m.rows = new Map(['busy','open','locked','failed','ok','moved'].map(id => [id, {
+    id, open:id==='open', externalWriter:id==='locked', display:id==='busy'?'waiting':'finished'
+  }]));
+  m.sessions = { claudeRows:new Map([['claude',{}]]), claudeTabs:()=>new Map(),
+    claudeRow:id=>id==='claude'?{id}:undefined, changeClaude:async(id,opts)=>changes.push([id,opts.archived]) };
+  m.preferences = { groups:[{id:'g',label:'Planning'}], assignments:Object.fromEntries([...m.rows.keys(),'claude'].map(id=>[id,'g'])) };
+  m.member = async id => m.rows.get(id);
+  m.activity = { writerOwners:async()=>({}),writer:()=> 'gone', get:()=>new Map() };
+  m.backend = () => ({setArchived:async(id,value)=>{ if(id==='failed') throw Error('busy'); changes.push([id,value]); }});
+  m.reloadAfterChange = async () => {};
+  await m.archiveGroup('g');
+  assert.deepEqual(changes,[]);
+  confirm = true;
+  await m.archiveGroup('g');
+  assert.match(messages[0],/7 chats/);
+  assert.deepEqual(changes,[['ok',true],['claude',true]]);
+  assert.match(messages.at(-1),/Archived 2 of 7 chats. Skipped 4.*Could not archive 1/);
+  assert.equal(m.preferences.groups.length,1);
+});

@@ -2,7 +2,7 @@
   "name": "workspace-chats",
   "displayName": "Workspace Chats for Codex and Claude",
   "description": "Organize Codex and Claude Code chats by project in VS Code. Use either provider or both, track usage and reopen conversations in native editor tabs.",
-  "version": "0.20.21",
+  "version": "0.20.22",
   "icon": "media/ink-cyan.png",
   "license": "MIT",
   "publisher": "madorsky-net",
@@ -130,6 +130,7 @@
       { "command": "workspaceChats.cancelArchive", "category": "Workspace Chats", "title": "Cancel Pending Archive", "icon": "$(close)" },
       { "command": "workspaceChats.restore", "category": "Workspace Chats", "title": "Restore Chat", "icon": "$(discard)" },
       { "command": "workspaceChats.renameGroup", "category": "Workspace Chats", "title": "Rename Group…" },
+      { "command": "workspaceChats.archiveGroup", "category": "Workspace Chats", "title": "Archive All Chats" },
       { "command": "workspaceChats.removeGroup", "category": "Workspace Chats", "title": "Remove Group" }
     ],
     "menus": {
@@ -147,6 +148,7 @@
         { "command": "workspaceChats.cancelArchive", "when": "false" },
         { "command": "workspaceChats.restore", "when": "false" },
         { "command": "workspaceChats.renameGroup", "when": "false" },
+        { "command": "workspaceChats.archiveGroup", "when": "false" },
         { "command": "workspaceChats.removeGroup", "when": "false" }
       ]
     }

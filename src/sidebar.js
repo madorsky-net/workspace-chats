@@ -62,7 +62,7 @@ const rowActions = actionButtons([
 
 const chatCommands = ['rename', 'move', 'markUnread', 'markRead', 'copyId', 'reopen'];
 const menuIcons = {
-  archive: archivePath, cancelArchive: cancelPath, restore: 'M3 7V3m0 4h4M3 7a5 5 0 1 1 0 4',
+  archiveGroup: archivePath, archive: archivePath, cancelArchive: cancelPath, restore: 'M3 7V3m0 4h4M3 7a5 5 0 1 1 0 4',
   rename: renamePath, renameGroup: renamePath,
   move: folderPath, pin: 'm6 2 6 3-2 1-1 4 1 2-7-3 2-1 2-4zM6 10l-3 4',
   unpin: 'M2 2l12 12M8 2l4 2-2 2M6 7l-2 2 6 3M6 10l-3 4',
@@ -72,7 +72,8 @@ const menuIcons = {
 };
 
 function rowCommands(model, id, chat = model.rows.get(id)) {
-  if (!chat) return model.preferences.groups.some(g => g.id === id) ? ['renameGroup', 'removeGroup'] : [];
+  if (!chat) return id === ':ungrouped' ? ['archiveGroup'] :
+    model.preferences.groups.some(g => g.id === id) ? ['renameGroup', 'archiveGroup', 'removeGroup'] : [];
   if (chat.archived) return ['restore'];
   const commands = [...chatCommands];
   commands.splice(2, 0, model.preferences.pins.includes(id) ? 'unpin' : 'pin');
@@ -549,6 +550,7 @@ class SidebarView {
     }
     if (message.type === 'retryStartup') return this.model.refresh(true);
     if (message.type === 'refreshTabTitle') return this.model.refreshTabTitle(message);
+    if (message.type === 'reorderGroup') return this.model.reorderGroup(message.id, message.target, message.after);
     if (message.type === 'rowCommand') {
       const claude = this.claudeRow(message.id);
       if (claude) return this.claudeCommand(claude, message.command);
@@ -945,7 +947,7 @@ class SidebarView {
         '" data-kind="' + node.kind + '" data-id="' + id + '" data-group="' + esc(group) +
         '"' + facets + ' data-commands="' + (moving ? '' : commands) + '" data-tooltip="' + esc([movingText || item.tooltip || item.label, archiveHint].filter(Boolean).join('\n')) +
         '" aria-label="' + esc([item.accessibilityInformation?.label || item.label, movingText, lockText, archiveHint].filter(Boolean).join(', ')) + '"' +
-        (isGroup ? ' aria-expanded="true"' : chat?.archived ? '' : moving ? ' data-claude="true" data-claude-moving aria-busy="true"' :
+        (isGroup ? ' aria-expanded="true"' + (item.contextValue === 'customGroup' ? ' data-reorder' : '') : chat?.archived ? '' : moving ? ' data-claude="true" data-claude-moving aria-busy="true"' :
           claude ? ' data-claude="true" data-movable="true"' : ' data-movable="true"') +
         '>' + (moving ? '' : tip) + icon + title + '<span class="meta">' + (moving ? '<span class="move-spinner" aria-hidden="true"></span>' + esc(movingText) :
         pin + (claude && providerMark ? this.claudeProviderMark() : chat ? providerMark : '') + esc(item.description)) + '</span>' +

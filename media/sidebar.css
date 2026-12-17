@@ -77,7 +77,10 @@ input.sidebar-checkbox:focus, #browse [role=checkbox]:focus { outline: none }
 [role=treeitem][aria-selected=true]:focus { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground) }
 [role=treeitem]:focus-visible { outline: 1px solid var(--vscode-focusBorder) }
 [role=group] > [role=treeitem] { padding-left: 24px }
-.chat-group.drop { background: var(--vscode-list-dropBackground); outline: 2px dashed var(--vscode-focusBorder); outline-offset: -2px }
+[data-reorder] .label { cursor: grab }
+.chat-group[data-insert=before] { box-shadow: inset 0 2px var(--vscode-focusBorder) }
+.chat-group[data-insert=after] { box-shadow: inset 0 -2px var(--vscode-focusBorder) }
+.chat-group.drop:not([data-insert]) { background: var(--vscode-list-dropBackground); outline: 2px dashed var(--vscode-focusBorder); outline-offset: -2px }
 .chat-group.drop [role=treeitem]:hover { background: transparent }
 .moving { opacity: .65; outline: 1px solid var(--vscode-descriptionForeground) }
 .editor-target #browse::after { content: 'Drop to open in active editor group'; position: absolute; inset: 2px 5px;

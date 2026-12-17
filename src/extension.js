@@ -901,6 +901,18 @@ class Sidebar {
     await this.syncGroups();
   }
 
+  async reorderGroup(id, target, after) {
+    const groups = this.preferences.groups;
+    const source = groups.findIndex(g => g.id === id);
+    const dest = groups.findIndex(g => g.id === target);
+    if (typeof after !== 'boolean' || source < 0 || dest < 0 || source === dest) return;
+    const index = dest + Number(after) - Number(source < dest);
+    if (index === source) return;
+    const [group] = groups.splice(source, 1);
+    groups.splice(index, 0, group);
+    await this.save();
+  }
+
   async removeGroup(node) {
     const removed = this.preferences.groups.find(g => g.id === node?.id);
     if (!removed) return;
@@ -1038,10 +1050,65 @@ class Sidebar {
     await this.reloadAfterChange();
   }
 
-  async archive(node, archived) {
+  async archiveGroup(groupId) {
+    if (this.archivingGroup) return;
+    const epoch = this.epoch;
+    const group = this.preferences.groups.find(g => g.id === groupId);
+    if (!group && groupId !== ':ungrouped') return;
+    const member = id => {
+      const { groups, assignments } = this.preferences;
+      if (this.closed || this.epoch !== epoch) return;
+      if (group ? !groups.includes(group) || assignments[id] !== groupId :
+          groups.some(g => g.id === assignments[id])) return;
+      const row = this.rows.get(id) || this.sessions.claudeRow(id);
+      if (row && !row.archived) return row;
+    };
+    const ids = [...new Set([...this.rows.keys(), ...this.sessions.claudeRows.keys()])].filter(member);
+    if (!ids.length) return vscode.window.showInformationMessage('No chats to archive in this group.');
+    this.archivingGroup = true;
+    try {
+      const action = 'Archive All Chats';
+      const choice = await vscode.window.showWarningMessage(
+        'Archive ' + ids.length + (ids.length === 1 ? ' chat' : ' chats') + ' in ?' + (group?.label || 'Ungrouped') + '??',
+        { modal: true, detail: 'Includes filtered chats from enabled providers. Open, busy or locked chats are skipped. Claude chats are archived only in Workspace Chats. The group stays in place.' }, action);
+      if (choice !== action || epoch !== this.epoch) return;
+      let count = 0, failed = 0;
+      await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Archiving chats', cancellable: true },
+        async (progress, token) => {
+          for (const id of ids) {
+            if (token.isCancellationRequested || epoch !== this.epoch || this.closed) break;
+            progress.report({ increment: 100 / ids.length });
+            const available = () => {
+              const row = member(id);
+              return row && !row.open && !row.externalWriter && !['running', 'waiting'].includes(row.display) &&
+                !this.preferences.pendingArchives?.[id] && !this.sessions.pendingClaudeMoves?.has(id);
+            };
+            if (!available() || this.archiveJobs?.has(id)) continue;
+            try {
+              if (this.rows.has(id)) {
+                if (!await this.archive({ id }, true, () => !token.isCancellationRequested && available())) continue;
+              } else {
+                if ([...this.sessions.claudeTabs(true).values()].includes(id)) continue;
+                await this.sessions.changeClaude(id, { archived: true });
+              }
+              count++;
+            } catch { failed++; }
+          }
+        });
+      if (epoch !== this.epoch || this.closed) return;
+      if (count && this.providers.codex) await this.reloadAfterChange();
+      const summary = 'Archived ' + count + ' of ' + ids.length + ' chats. Skipped ' + (ids.length - count - failed) + '.';
+      if (failed) return vscode.window.showWarningMessage(summary + ' Could not archive ' + failed + '.');
+      return vscode.window.showInformationMessage(summary);
+    } finally {
+      this.archivingGroup = false;
+    }
+  }
+
+  async archive(node, archived, batchGuard) {
     const jobs = this.archiveJobs ??= new Map();
     if (jobs.has(node?.id)) return jobs.get(node.id);
-    const job = this.changeArchived(node, archived);
+    const job = this.changeArchived(node, archived, batchGuard);
     jobs.set(node?.id, job);
     try { return await job; } finally { jobs.delete(node?.id); }
   }
@@ -1120,7 +1187,7 @@ class Sidebar {
     return true;
   }
 
-  async changeArchived(node, archived) {
+  async changeArchived(node, archived, batchGuard) {
     const epoch = this.epoch;
     const row = await this.member(node?.id, !archived);
     if (!row) return;
@@ -1140,6 +1207,7 @@ class Sidebar {
     const owner = await queryOwner();
     if (epoch !== this.epoch) return;
     const tabs = vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(tab => tabChatId(tab) === row.id);
+    if (batchGuard && (tabs.length || owner || this.activity.writer(row.id) === 'present' || !batchGuard())) return false;
     if (owner && !owner.local || !tabs.length && !owner && this.activity.writer(row.id) === 'present') reportLock(owner);
     const activity = reconcileWriter(this.activity.get([row]).get(row.id), owner);
     if (row.status === 'active' || activity?.status === 'inProgress' && activity.owner !== 'gone') {
@@ -1152,6 +1220,7 @@ class Sidebar {
       try { await this.backend().setArchived(row.id, true); return true; }
       catch (error) { if (error.code !== -32600) throw error; return false; }
     };
+    if (batchGuard) return attempt();
     if (!tabs.length && owner?.local) {
       if (await attempt()) return this.reloadAfterChange();
       if (!stillClosed()) return;
@@ -1258,6 +1327,7 @@ async function activate(context) {
     modelDefaults: () => sidebar.chooseModelDefaults(),
     new: () => sidebar.newChat(), open: (n) => sidebar.open(n), find: () => sidebar.find(), refresh: () => sidebar.refresh(true),
     usageDetails: () => sidebar.usageDetails(), statusKey: () => showStatusKey(sidebar.icons),
+    archiveGroup: (n) => sidebar.archiveGroup(n?.id),
     newGroup: () => sidebar.sessions.createGroup(), renameGroup: (n) => sidebar.sessions.beginRename(n?.id), removeGroup: (n) => sidebar.removeGroup(n),
     markRead: (n) => sidebar.mark(n, 'read'), markUnread: (n) => sidebar.mark(n, 'unread'),
     copyId: (n) => sidebar.rows.has(n?.id) && vscode.env.clipboard.writeText(n.id),
