@@ -1855,6 +1855,58 @@ test('disabling pricing cancels active requests and ignores late results', async
   assert.equal(rates.timer, undefined);
 });
 
+test('dragging groups persists both directions without changing membership or system groups', async () => {
+  const m = Object.create(Sidebar.prototype);
+  const groups = ['a','b','c'].map(id => ({ id }));
+  m.preferences = { groups, assignments: { chat:'b' } };
+  const saved = [];
+  m.save = async () => saved.push(groups.map(g => g.id).join(''));
+  await m.reorderGroup('a','c',true);
+  await m.reorderGroup('a','b',false);
+  await m.reorderGroup('a','b',false);
+  await m.reorderGroup('a',':archived',true);
+  await m.reorderGroup(':ungrouped','a',false);
+  await m.reorderGroup('a','a',true);
+  assert.deepEqual(saved, ['bca','abc']);
+  assert.equal(m.preferences.assignments.chat,'b');
+});
+
+test('group archive confirms once, rechecks membership, skips busy chats and continues after failures', async t => {
+  const m = Object.create(Sidebar.prototype);
+  const old = vs.window, location = vs.ProgressLocation;
+  t.after(() => { vs.window = old; vs.ProgressLocation = location; });
+  vs.ProgressLocation = { Notification: 1 };
+  const messages = [], changes = [];
+  let confirm = false;
+  vs.window = { tabGroups:{ all:[] },
+    showWarningMessage: async (msg, opts, action) => {
+      messages.push(msg);
+      if (confirm && opts?.modal) { m.preferences.assignments.moved = 'other'; return action; }
+    },
+    withProgress: (_,work) => work({ report() {} },{}),
+    showInformationMessage: msg => messages.push(msg)
+  };
+  m.providers = {codex:true};
+  m.rows = new Map(['busy','open','locked','failed','ok','moved'].map(id => [id, {
+    id, open:id==='open', externalWriter:id==='locked', display:id==='busy'?'waiting':'finished'
+  }]));
+  m.sessions = { claudeRows:new Map([['claude',{}]]), claudeTabs:()=>new Map(),
+    claudeRow:id=>id==='claude'?{id}:undefined, changeClaude:async(id,opts)=>changes.push([id,opts.archived]) };
+  m.preferences = { groups:[{id:'g',label:'Planning'}], assignments:Object.fromEntries([...m.rows.keys(),'claude'].map(id=>[id,'g'])) };
+  m.member = async id => m.rows.get(id);
+  m.activity = { writerOwners:async()=>({}),writer:()=> 'gone', get:()=>new Map() };
+  m.backend = () => ({setArchived:async(id,value)=>{ if(id==='failed') throw Error('busy'); changes.push([id,value]); }});
+  m.reloadAfterChange = async () => {};
+  await m.archiveGroup('g');
+  assert.deepEqual(changes,[]);
+  confirm = true;
+  await m.archiveGroup('g');
+  assert.match(messages[0],/7 chats/);
+  assert.deepEqual(changes,[['ok',true],['claude',true]]);
+  assert.match(messages.at(-1),/Archived 2 of 7 chats. Skipped 4.*Could not archive 1/);
+  assert.equal(m.preferences.groups.length,1);
+});
+
 test('history status waits for both providers in either order and separates errors from empty', () => {
   const { historyState } = require('../src/sidebar');
   const scope = { folders:[project] };
@@ -1902,4 +1954,92 @@ test('Claude discovery retains known chats on read failure but clears them after
   const cleared = await scan();
   assert.equal(cleared.failed,false);
   assert.equal(cleared.rows.size,0);
+});
+
+test('native archive ids classify known sessions without importing other projects or mutating Claude', t => {
+  const { readArchived, readGroups } = require('../src/claudeGroups');
+  const { SidebarView } = require('../src/sidebar');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-scope-'));
+  t.after(() => fs.rmSync(root, {recursive:true,force:true}));
+  const storage = path.join(root,'workspace-chats');
+  const db = new DatabaseSync(path.join(root,'state.vscdb'));
+  db.exec('CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value BLOB)');
+  const data = { hiddenSessionIds:[ids[0],ids[1],'remote:other'],
+    ['sessionGroups:'+root+path.sep]:[{id:'team-A',name:'Planning',sessionIds:[ids[0]]}] };
+  db.prepare('INSERT INTO ItemTable VALUES (?,?)').run('Anthropic.Claude-Code',JSON.stringify(data));
+  db.close();
+  assert.equal(readGroups(storage,root)[0].id,'team-A');
+  const scope = {folders:[root]}, id='claude:'+ids[0];
+  const view = Object.assign(Object.create(SidebarView.prototype),{
+    model:{scope,preferences:{},providers:{claude:true}},claudeScope:scope,
+    claudeRows:new Map([[id,{id,sessionId:ids[0],cwd:root,title:'Example',display:'finished'}]]),
+    nativeArchive:readArchived(storage)
+  });
+  assert.equal(view.claudeRow(id).display,'archived');
+  assert.equal(view.claudeRow('claude:'+ids[1]),undefined);
+  view.nativeArchive = new Set();
+  assert.equal(view.claudeRow(id).display,'finished');
+  assert.deepEqual(view.model.preferences,{});
+});
+
+test('an open native Claude panel can be selected before its transcript appears', () => {
+  const { includeOpenPanels, matchPanels } = require('../src/claudeGroups');
+  const tab = {label:'Review plan',input:{viewType:'claudeVSCodePanel'}};
+  const panel = {title:tab.label,sessionId:ids[0]};
+  const rows = new Map();
+  includeOpenPanels(rows,[tab,{...tab}],[panel],project);
+  includeOpenPanels(rows,[tab],[{...panel,inferred:true}],project);
+  includeOpenPanels(rows,[tab],[panel,{...panel,sessionId:ids[1]}],project);
+  assert.equal(rows.size,0);
+  includeOpenPanels(rows,[tab],[panel],project);
+  const id='claude:'+ids[0];
+  assert.equal(matchPanels(rows,[tab],[panel]).get(tab),id);
+  assert.equal(rows.get(id).panelOnly,true);
+  rows.set(id,{sessionId:ids[0],title:'Saved title'});
+  includeOpenPanels(rows,[tab],[panel],project);
+  assert.equal(rows.get(id).title,'Saved title');
+});
+
+test('native Claude group and archive counts include forks and exclude unrelated sessions', async t => {
+  const { loadClaude } = require('../src/claude');
+  const { readGroups, readArchived, importGroups } = require('../src/claudeGroups');
+  const { SidebarView } = require('../src/sidebar');
+  const { treeNodes } = require('../src/views');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(),'fork-history-'));
+  t.after(() => fs.rmSync(home,{recursive:true,force:true}));
+  const dir = path.join(home,'projects',home.replace(/[^a-zA-Z0-9]/g,'-'));
+  fs.mkdirSync(dir,{recursive:true});
+  const sessions = Array.from({length:12},()=>randomUUID());
+  const file = id => path.join(dir,id+'.jsonl');
+  for (const [i, sessionId] of sessions.entries()) {
+    const event = { sessionId, type:'user', cwd:i>=9 ? os.tmpdir() : home, message:{content:'Sample '+i} };
+    if (i>=9) event.forkedFrom = {sessionId:i===10 ? randomUUID() : sessions[0],messageUuid:randomUUID()};
+    const events = [event];
+    if (i===11) events.push({sessionId,type:'user',cwd:os.tmpdir(),message:{content:'Other workspace'}});
+    fs.writeFileSync(file(sessionId),events.map(e=>JSON.stringify(e)).join('\n'));
+  }
+  const db = new DatabaseSync(path.join(home,'state.vscdb'));
+  db.exec('CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value BLOB)');
+  db.prepare('INSERT INTO ItemTable VALUES (?,?)').run('anthropic.claude-code',JSON.stringify({
+    ['sessionGroups:'+home]:[{id:'sample',name:'Planning',sessionIds:sessions.slice(0,6)}],
+    hiddenSessionIds:sessions.slice(7)
+  }));
+  db.close();
+  const cache = new Map(), storage=path.join(home,'workspace-chats');
+  const {rows} = await loadClaude([home],cache,home);
+  assert.equal(rows.size,10);
+  const preferences={groups:[],assignments:{},pins:[],archived:true,sort:'updated'};
+  importGroups(preferences,rows,readGroups(storage,home));
+  const scope={folders:[home]};
+  const view = Object.assign(Object.create(SidebarView.prototype),{
+    model:{scope,preferences,providers:{claude:true}},claudeScope:scope,
+    claudeRows:rows,nativeArchive:readArchived(storage)
+  });
+  const model={preferences,rows:new Map([...rows.keys()].map(id=>[id,view.claudeRow(id)]))};
+  assert.deepEqual(treeNodes(model).map(g=>[g.label,g.count]),[['Planning',6],['Ungrouped',1],['Archived',3]]);
+  assert.equal(view.claudeRow('claude:'+sessions[9]).archived,true);
+  fs.unlinkSync(file(sessions[0]));
+  assert.equal((await loadClaude([home],cache,home)).rows.has('claude:'+sessions[9]),false);
+  fs.appendFileSync(file(sessions[9]),'\n'+JSON.stringify({sessionId:sessions[9],type:'user',cwd:home,message:{content:'Local'}}));
+  assert.equal((await loadClaude([home],cache,home)).rows.has('claude:'+sessions[9]),true);
 });

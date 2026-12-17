@@ -79,7 +79,9 @@ class ChatTree {
     const open = row.open || this.model.openIds.has(row.id);
     const status = sessionStatus(row, open);
     if (row.provider === 'Claude') {
-      status.detail = row.archived ? 'Archived in Workspace Chats' :
+      status.detail = row.nativeArchived ? 'Archived in Claude Code. Restore it there.' :
+        row.panelOnly ? 'Open in Claude Code. Local transcript unavailable.' :
+        row.archived ? 'Archived in Workspace Chats' :
         status.detail.replace('Codex', 'Claude Code');
     }
     const pinned = this.model.preferences.pins.includes(row.id);

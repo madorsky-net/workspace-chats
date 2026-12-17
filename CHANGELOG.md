@@ -4,7 +4,14 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
-- Show loading while enabled providers discover chats, distinguish read errors from empty history and keep available conversations visible. Local build 0.20.23, issue #130.
+- Drag group headings to reorder them in a workspace. Right-click a group to archive its chats after confirmation. Local build 0.20.25, issues #127 and #128, PR #129.
+- Recognize native Claude archives, forked conversations, workspace folder aliases and open tabs with a unique saved session binding. Issue #132, PR #129.
+
+## 0.20.160 — Stable — 2026-12-17
+
+- Show loading while enabled providers discover chats, distinguish read errors from empty history and keep available conversations visible. Local build 0.20.23, issue #130, PR #131.
+
+## 0.20.156 — Stable — 2026-12-17
 
 - Show the account and check time together for both providers. Issue #126, PR #123.
 - Create groups inline at the top of the chat list. Visible windows check Claude limits about every 90 seconds and share fresh reports across the same profile. Issues #121, #124 and #125, PR #123.

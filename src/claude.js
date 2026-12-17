@@ -7,11 +7,11 @@ const readline = require('node:readline');
 const { validId, pathKey, plain } = require('./catalog');
 const { claudeSamples, summarize } = require('./chatUsage');
 
-async function readSession(file, cwd, sessionId, stat) {
+async function readSession(file, cwd, sessionId, stat, roots) {
   const input = fs.createReadStream(file, { encoding: 'utf8' });
   const lines = readline.createInterface({ input, crlfDelay: Infinity });
   const messages = new Map();
-  let custom, generated, prompt, finished, matched = false;
+  let custom, generated, prompt, finished, inheritedParent, inheritedMatch = false, matched = false;
   try {
     for await (const line of lines) {
       let event;
@@ -20,8 +20,14 @@ async function readSession(file, cwd, sessionId, stat) {
       if (event.type === 'ai-title') generated = plain(event.aiTitle);
       if (event.type === 'custom-title') custom = plain(event.customTitle);
       if (event.type !== 'user' && event.type !== 'assistant') continue;
-      if (!matched && event.cwd) {
-        if (pathKey(event.cwd) !== pathKey(cwd)) return;
+      // Copied turns in a fork carry the original session's working directory.
+      // Prefer the fork's own first turn, and verify copy-only forks after scanning.
+      const parent = event.forkedFrom?.sessionId;
+      if (validId(parent)) {
+        if (!inheritedParent) inheritedParent = parent;
+        if (roots.has(pathKey(event.cwd))) inheritedMatch = true;
+      } else if (!matched && event.cwd) {
+        if (!roots.has(pathKey(event.cwd))) return;
         matched = true;
       }
       if (event.type === 'user' && !event.isMeta) prompt ||= plain(event.message?.content, 80);
@@ -33,9 +39,10 @@ async function readSession(file, cwd, sessionId, stat) {
       messages.set(message.id, claudeSamples(event));
     }
   } finally { input.destroy(); }
-  if (!matched) return;
+  if (!matched && !inheritedMatch && !inheritedParent) return;
   const usage = summarize([...messages.values()].flat());
   return { id: 'claude:' + sessionId, sessionId, cwd, provider: 'Claude',
+    requiresParent: matched || inheritedMatch ? undefined : inheritedParent,
     display: finished ? 'finished' : 'unknown',
     title: custom || generated || prompt || 'Claude session', named: !!(custom || generated), updated: stat.mtimeMs / 1000,
     created: stat.birthtimeMs / 1000, usage, tokens: usage?.tokens };
@@ -71,8 +78,17 @@ async function liveStates(home, rows) {
 async function loadClaude(folders, cache, home = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')) {
   const rows = new Map(), seen = new Set();
   let failed = false;
+  const buckets = new Map();
   for (const cwd of folders) {
-    const dir = path.join(home, 'projects', path.resolve(cwd).replace(/[^a-zA-Z0-9]/g, '-'));
+    const aliases = new Set([path.resolve(cwd)]);
+    try { aliases.add(await fs.promises.realpath(cwd)); } catch { /* Keep the original local path. */ }
+    const roots = new Set([...aliases].map(name => pathKey(name)));
+    for (const name of aliases) {
+      const dir = path.join(home, 'projects', name.replace(/[^a-zA-Z0-9]/g, '-'));
+      buckets.set(JSON.stringify([cwd, pathKey(dir)]), { dir, cwd, roots });
+    }
+  }
+  for (const { dir, cwd, roots } of buckets.values()) {
     let files;
     try { files = await fs.promises.readdir(dir, { withFileTypes: true }); }
     catch (error) {
@@ -95,9 +111,9 @@ async function loadClaude(folders, cache, home = process.env.CLAUDE_CONFIG_DIR |
       seen.add(file);
       try {
         const stat = await fs.promises.stat(file);
-        const revision = [cwd, stat.mtimeMs, stat.size].join(':');
+        const revision = [cwd, ...roots, stat.mtimeMs, stat.size].join(':');
         if (cache.get(file)?.revision !== revision) {
-          cache.set(file, { revision, row: await readSession(file, cwd, id, stat) });
+          cache.set(file, { revision, row: await readSession(file, cwd, id, stat, roots) });
         }
         const row = cache.get(file).row;
         if (row) rows.set(row.id, row);
@@ -110,6 +126,11 @@ async function loadClaude(folders, cache, home = process.env.CLAUDE_CONFIG_DIR |
     }
   }
   for (const file of cache.keys()) if (!seen.has(file)) cache.delete(file);
+  for (const [id, row] of rows) {
+    if (!row.requiresParent) continue;
+    const parent = rows.get('claude:' + row.requiresParent);
+    if (!parent || parent.requiresParent || parent.cwd !== row.cwd) rows.delete(id);
+  }
   for (const [id, state] of await liveStates(home, rows)) {
     rows.set(id, { ...rows.get(id), display: state.display, observation: { owner: 'present' } });
   }
