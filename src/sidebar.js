@@ -12,7 +12,7 @@ const { Codex } = require('./rpc');
 const claudeUsage = require('./claudeUsage');
 const { pickerPlan, landedGroup, landedOnTarget, driveGroupPicker, driveRenameBox } = require('./claudePicker');
 const { UNGROUPED, readGroups, importGroups, readPanels, matchPanels, readArchived, includeOpenPanels } = require('./claudeGroups');
-const { loadClaude } = require('./claude');
+const { loadClaude, saveTitle, followClaudeTitles } = require('./claude');
 const { treeNodes } = require('./views');
 const { prefixedTitle } = require('./titleEmoji');
 
@@ -331,10 +331,66 @@ class SidebarView {
     });
   }
 
+  // Claude Code owns the title. An open tab is renamed through Claude's own box,
+  // which also tells its running process. Other chats get the saved title record.
+  async renameClaude(id, title, wait = ms => new Promise(resolve => setTimeout(resolve, ms))) {
+    const row = this.claudeRow(id), scope = this.model.scope;
+    if (!row || row.panelOnly) throw new Error('This Claude chat is no longer available.');
+    const current = () => {
+      if (scope !== this.model.scope || !this.claudeRow(id)) throw new Error('The workspace changed. Reopen the chat list and try again.');
+    };
+    const inTab = [...this.claudeTabs(true).values()].includes(id);
+    if (inTab) {
+      const run = () => { current(); return this.renameClaudeTab(id, row.sessionId, title, wait); };
+      const job = (this.claudeMoveQueue ?? Promise.resolve()).then(run, run);
+      this.claudeMoveQueue = job.catch(() => {});
+      await job;
+    } else {
+      const files = [...this.claudeCache].filter(([, entry]) => entry.row?.id === id).map(([file]) => file);
+      await saveTitle(files, row.sessionId, title);
+    }
+    for (let n = 0; n < 12; n++) {
+      await this.refreshClaude(true);
+      current();
+      if (this.claudeRows.get(id).custom === title) {
+        const local = this.model.preferences.claude?.[id];
+        if (local?.title) {
+          delete local.title;
+          delete local.titleBase;
+          await this.model.save();
+        }
+        this.renderChats();
+        return;
+      }
+      await wait(250);
+    }
+    throw new Error('Claude Code did not confirm the new title. Check the chat in Claude Code and try again.');
+  }
+
+  async renameClaudeTab(id, sessionId, title, wait) {
+    const active = () => vscode.window.state.focused &&
+      this.claudeTabs(true).get(vscode.window.tabGroups.activeTabGroup.activeTab) === id;
+    if (!active()) {
+      await vscode.commands.executeCommand('claude-vscode.editor.open', sessionId, undefined, vscode.ViewColumn.Active);
+      for (let n = 0; n < 40 && !active(); n++) await wait(150);
+      await wait(400);
+    }
+    const failed = 'Claude Code did not open its rename box. Select the chat’s tab and try again.';
+    const drive = () => {
+      if (!active()) throw new Error(failed);
+      return driveRenameBox({ title, wait, clipboard: vscode.env.clipboard,
+        execute: (command, ...args) => vscode.commands.executeCommand(command, ...args) });
+    };
+    let box = await drive();
+    if (!box.opened && box.retry) { await wait(1200); box = await drive(); }
+    if (!box.opened) throw new Error(failed);
+    await Promise.race([box.command, wait(3000)]);
+    if (vscode.window.state.focused) await vscode.commands.executeCommand('workspaceChats.sessions.focus').then(undefined, () => {});
+  }
+
   async changeClaude(id, changes) {
     const row = this.claudeRow(id);
-    const rename = typeof changes.title === 'string' && Object.keys(changes).length === 1;
-    if (!row || row.panelOnly || row.archived && !rename && changes.archived !== false) {
+    if (!row || row.panelOnly || row.archived && changes.archived !== false) {
       throw new Error('This Claude chat is no longer available.');
     }
     // Claude Code's unarchive menu targets its own selection, not a session ID.
@@ -636,7 +692,7 @@ class SidebarView {
           if (typeof name !== 'string' || !name.trim() || plain(name) !== name.trim()) {
             throw new Error('Enter a single-line title of up to 180 characters, with one space between words.');
           }
-          await this.changeClaude(message.id, { title: name.trim() });
+          await this.renameClaude(message.id, name.trim());
         } else await this.model.rename(message.id, message.name);
       }
       catch (cause) { error = cause.message; }
@@ -845,6 +901,7 @@ class SidebarView {
           }
         }
       }
+      if (followClaudeTitles(this.model.preferences.claude, rows)) changed = true;
       if (changed) await this.model.save();
       if (scope !== this.model.scope || !this.claudeEnabled()) return;
       if (this.groupDrafts.size) await this.assignClaudeDrafts();

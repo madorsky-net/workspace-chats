@@ -643,7 +643,7 @@ test('Claude organization survives refresh and never enters the Codex section qu
   assert.equal(view.claudeRow(id).display, 'unread');
   await action('markRead');
   assert.equal(view.claudeRow(id).display, undefined);
-  await view.handleAction({ type: 'saveRename', id, name: 'Manual title' });
+  await view.changeClaude(id, { title: 'Manual title' }); // Saved by an earlier version.
   await view.handleAction({ type: 'archive', id });
   view.claudeRows.set(id, { ...row, title: 'Updated elsewhere' });
   assert.equal(view.claudeRow(id).archived, true);
@@ -2130,4 +2130,91 @@ test('an archived rename blocks other archive changes and refreshes the list aft
   await assert.rejects(job, /declined/);
   assert.equal(model.archiveJobs.size, 0);
   assert.equal(reloads, 2);
+});
+
+const titleFixture = t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'workspace-claude-title-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const dir = path.join(home, 'projects', project.replace(/[^a-zA-Z0-9]/g, '-'));
+  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(path.join(home, 'sessions'));
+  const file = path.join(dir, ids[0] + '.jsonl');
+  // No final newline, as after an interrupted write.
+  fs.writeFileSync(file, JSON.stringify({ type: 'user', sessionId: ids[0], cwd: project, message: { content: 'Sample prompt' } }));
+  return { home, file, live: path.join(home, 'sessions', process.pid + '.json') };
+};
+
+test('a closed Claude chat gets a native title record, and a chat in use is never written', async t => {
+  const { loadClaude, saveTitle } = require('../src/claude');
+  const { home, file, live } = titleFixture(t);
+  const before = fs.readFileSync(file, 'utf8');
+  for (const record of [JSON.stringify({ sessionId: ids[0] }), '{']) {
+    fs.writeFileSync(live, record);
+    await assert.rejects(saveTitle([file], ids[0], 'New title', home), /using this chat/);
+  }
+  assert.equal(fs.readFileSync(file, 'utf8'), before);
+  fs.writeFileSync(live, JSON.stringify({ sessionId: ids[1] }));
+  await saveTitle([file], ids[0], 'New "title" 🧪', home);
+  await saveTitle([file], ids[0], 'Latest title', home);
+  const lines = fs.readFileSync(file, 'utf8').split('\n');
+  assert.equal(lines[0], before);
+  assert.deepEqual(lines.slice(1, 3).map(JSON.parse), ['New "title" 🧪', 'Latest title'].map(customTitle =>
+    ({ type: 'custom-title', sessionId: ids[0], customTitle })));
+  assert.equal(lines[3], '');
+  assert.equal((await loadClaude([project], new Map(), home)).rows.get('claude:' + ids[0]).title, 'Latest title');
+  const missing = file + '.missing';
+  await assert.rejects(saveTitle([missing], ids[0], 'Title', home));
+  assert.equal(fs.existsSync(missing), false);
+  await assert.rejects(saveTitle([], ids[0], 'Title', home), /no saved/);
+});
+
+test('a Claude title saved by an earlier version yields to a later rename in Claude Code', () => {
+  const { followClaudeTitles } = require('../src/claude');
+  const saved = { a: { title: 'Local', archived: true } };
+  const rows = custom => new Map([['a', { custom }]]);
+  assert.equal(followClaudeTitles(saved, rows('Old')), true);
+  assert.equal(followClaudeTitles(saved, rows('Old')), false);
+  assert.equal(saved.a.title, 'Local');
+  assert.equal(followClaudeTitles(saved, rows('Renamed in Claude')), true);
+  assert.deepEqual(saved.a, { archived: true });
+  assert.equal(followClaudeTitles(undefined, rows('Old')), false);
+});
+
+test('Claude renames use the native box for an open tab and the transcript otherwise, then drop the local title', async t => {
+  const { loadClaude } = require('../src/claude');
+  const { SidebarView } = require('../src/sidebar');
+  const { home, file } = titleFixture(t);
+  const saved = { workspace: vs.workspace, config: process.env.CLAUDE_CONFIG_DIR };
+  process.env.CLAUDE_CONFIG_DIR = home;
+  t.after(() => {
+    vs.workspace = saved.workspace;
+    if (saved.config === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = saved.config;
+  });
+  vs.workspace = { getConfiguration: () => ({ get: () => false }) };
+  const id = 'claude:' + ids[0], wait = async () => {};
+  const view = Object.create(SidebarView.prototype);
+  let saves = 0, tabs = new Map(), boxes = [];
+  view.model = { scope: { folders: [project] }, save: async () => { saves++; },
+    preferences: { claude: { [id]: { title: 'Local', titleBase: '', archived: true } } } };
+  view.claudeScope = view.model.scope;
+  view.claudeEnabled = () => true;
+  view.claudeTabs = () => tabs;
+  view.renderChats = () => {};
+  view.claudeCache = new Map();
+  view.refreshClaude = async () => { view.claudeRows = (await loadClaude([project], view.claudeCache)).rows; };
+  await view.refreshClaude();
+  await view.renameClaude(id, 'Closed title', wait);
+  assert.equal(view.claudeRow(id).title, 'Closed title');
+  assert.deepEqual(view.model.preferences.claude[id], { archived: true });
+  assert.equal(saves, 1);
+  tabs = new Map([[{}, id]]);
+  const size = fs.statSync(file).size;
+  view.renameClaudeTab = async (...args) => { boxes.push(args.slice(0, 3)); };
+  await assert.rejects(view.renameClaude(id, 'Open title', wait), /did not confirm/);
+  assert.equal(fs.statSync(file).size, size, 'an open chat is left to Claude Code');
+  view.renameClaudeTab = async (_, sessionId, customTitle) =>
+    fs.appendFileSync(file, JSON.stringify({ type: 'custom-title', sessionId, customTitle }) + '\n');
+  await view.renameClaude(id, 'Open title', wait);
+  assert.equal(view.claudeRow(id).title, 'Open title');
+  assert.deepEqual(boxes, [[id, ids[0], 'Open title']]);
 });
