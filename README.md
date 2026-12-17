@@ -21,7 +21,11 @@ Search both providers by title, or use the filter to see which chats need a repl
 | ![More menu open below the three dots next to the search field](docs/screenshots/v0.20.19/toolbar.png) | ![Context menu open beside Add keyboard shortcuts in the Release group](docs/screenshots/v0.20.19/actions.png) |
 | **Figure: Use the toolbar to change sorting or show archived chats.** | **Figure: Right-click a chat to pin it within its group or reopen its editor.** |
 
-Create a group with the folder button. Click **+** on the group to start a conversation there, or drag an existing chat onto it. For Claude, Workspace Chats briefly focuses the chat and makes the move in Claude Code’s own group picker. The row shows **Moving to …** with a spinner, and a notification shows progress until Claude confirms. Keep the window focused during the move. Drag a Claude chat onto **Ungrouped** to take it out of its group.
+Click the folder button and type the group name at the top of the list. Press Enter to save or Escape to cancel. Click **+** on the group to start a conversation there, or drag an existing chat onto it. For Claude, Workspace Chats briefly focuses the chat and makes the move in Claude Code’s own group picker. The row shows **Moving to …** with a spinner, and a notification shows progress until Claude confirms. Keep the window focused during the move. Drag a Claude chat onto **Ungrouped** to take it out of its group.
+
+![New group name field above the chat list](docs/screenshots/v0.20.21/create-group.png)
+
+**Figure: Type a group name directly above your chats and press Enter to save.**
 
 ![Workspace Chats sidebar with a Claude chat showing a spinner and Moving to Charts while Claude Code applies the move](docs/screenshots/v0.20.19/claude-moving.png)
 
@@ -35,7 +39,7 @@ To bring a chat back, choose **… → Show archived chats**, right-click the co
 
 **No folder open?** Workspace Chats shows conversations started in your home directory and chats Codex marks as projectless. Unassigned chats appear under **Ungrouped**. Opening a folder switches the list back to that project.
 
-For Claude account limits, Workspace Chats remembers the last folder where the usage check succeeded. If limits are unavailable in an empty window, select **Claude usage ? View details ? Refresh** and choose a folder Claude Code already trusts. This keeps your chat list unchanged.
+An empty window can use a Claude limits report from another window in the same profile until the next reset or for up to 15 minutes. The local report contains the check time and usage figures only. Workspace Chats also remembers the last folder where the usage check succeeded. If limits are unavailable in an empty window, select **Claude usage ? View details ? Refresh** and choose a folder Claude Code already trusts. This keeps your chat list unchanged.
 
 **Missing a chat?** Open the folder where you started it and clear the search and filters. A separate Git worktree has its own history. If a Codex tab fails to load, copy any draft and save attachments before choosing **Reopen Chat Editor**.
 

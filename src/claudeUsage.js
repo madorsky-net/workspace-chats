@@ -1,6 +1,42 @@
 'use strict';
 
 const path = require('node:path');
+const fs = require('node:fs');
+const { createHash, randomUUID } = require('node:crypto');
+
+// Extension hosts can keep different in-memory globalState snapshots. Share
+// only the latest limit rows within this local profile and CLI configuration.
+function snapshotPath(dir) {
+  const config = process.env.CLAUDE_CONFIG_DIR || '';
+  const key = createHash('sha256').update(config).digest('hex').slice(0, 16);
+  return path.join(dir, 'claude-limits-' + key + '.json');
+}
+
+function readSnapshot(dir, now = Date.now()) {
+  if (!dir) return;
+  try {
+    const { checked, rows } = JSON.parse(fs.readFileSync(snapshotPath(dir), 'utf8'));
+    if (!Number.isFinite(checked) || checked > now || now - checked >= 900000 ||
+        !Array.isArray(rows) || !rows.length || !rows.every(row => typeof row?.label === 'string' &&
+          Number.isFinite(row.used) && (row.reset == null || Number.isFinite(row.reset) && row.reset > now))) return;
+    return { checked, rows };
+  } catch { return; }
+}
+
+async function shareSnapshot(dir, checked, rows) {
+  if (!dir || !rows.length) return;
+  const file = snapshotPath(dir);
+  const temp = file + '.' + randomUUID();
+  try {
+    await fs.promises.mkdir(dir, { recursive: true });
+    const limits = rows.map(({ label, used, amount, reset }) => ({ label, used, amount, reset }));
+    await fs.promises.writeFile(temp, JSON.stringify({ checked, rows: limits }), { mode: 0o600, flag: 'wx' });
+    await fs.promises.rename(temp, file);
+  } catch {
+    // A read-only profile must not prevent the live result being displayed.
+    await fs.promises.unlink(temp).catch(() => {});
+  }
+}
 const { stripVTControlCharacters } = require('node:util');
 const { escapeHtml: esc, resetHtml, progressHtml } = require('./usage');
 
@@ -116,4 +152,4 @@ function readUsage(vscode, cwd, signal) {
   });
 }
 
-module.exports = { parseUsage, meters, readUsage, usageSuggested };
+module.exports = { parseUsage, meters, readUsage, usageSuggested, readSnapshot, shareSnapshot };

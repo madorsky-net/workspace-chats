@@ -122,6 +122,7 @@ class SidebarView {
           this.renderChats();
           this.renderUsage();
           if (this.searchPending) this.focusSearch();
+          if (this.groupPending) this.createGroup();
           if (this.defaultsPending) this.openModelDefaults();
         } else {
           void this.handleAction(message).catch((error) => vscode.window.showWarningMessage(error.message));
@@ -131,6 +132,7 @@ class SidebarView {
         if (view.visible) {
           this.renderStartup();
           if (this.searchPending) this.focusSearch();
+          if (this.groupPending) this.createGroup();
           if (this.defaultsPending) this.openModelDefaults();
           void this.model.refresh();
         }
@@ -224,6 +226,12 @@ class SidebarView {
       <div id="action-tip" role="tooltip" hidden></div>
       <script nonce="${nonce}" src="${asset('sidebar.js')}"></script></body></html>`;
     void this.model.refresh();
+  }
+
+  createGroup() {
+    this.groupPending = !this.ready || !this.visible;
+    if (this.groupPending) return vscode.commands.executeCommand('workspaceChats.sessions.focus');
+    return this.view.webview.postMessage({ type: 'createGroup' });
   }
 
   focusSearch() {
@@ -564,11 +572,14 @@ class SidebarView {
     if (message.type === 'refreshDetails' && this.model.details && !this.model.detailsBusy) return this.model.loadDetails();
     if (message.type === 'redeemReset') return this.model.redeemReset();
     if (message.type === 'newGroupChat' && typeof message.id === 'string') return this.model.newChat(message.id);
-    if (message.type === 'saveRename' || message.type === 'saveGroupRename') {
+    if (message.type === 'saveRename' || message.type === 'saveGroupRename' || message.type === 'createGroup') {
       const web = this.view?.webview;
       let error;
       try {
-        if (message.type === 'saveGroupRename') {
+        if (message.type === 'createGroup') {
+          if (typeof message.name !== 'string') throw new Error('Enter a group name.');
+          await this.model.groupName(undefined, message.name);
+        } else if (message.type === 'saveGroupRename') {
           if (!this.model.preferences.groups.some((g) => g.id === message.id) || typeof message.name !== 'string') throw new Error('Invalid group.');
           await this.model.groupName(message.id, message.name);
         } else if (this.claudeRow(message.id)) {
@@ -757,9 +768,20 @@ class SidebarView {
     const saved = storage.get(key);
     // Claude account limits are not project-specific. Never accept a folder trust dialog.
     let cwd = scope.noFolder && typeof saved === 'string' && path.isAbsolute(saved) ? saved : scope.folders[0];
+    if (!this.claudeEnabled() || !cwd || !scope.folders.length || !this.visible || !this.ready || this.usageCheck) return;
+    const dir = this.model.context.globalStorageUri?.fsPath;
+    const adopt = () => {
+      if (!scope.noFolder) return false;
+      const snapshot = claudeUsage.readSnapshot(dir);
+      if (!snapshot || snapshot.checked < (this.checkedClaude || 0)) return false;
+      this.accountWindows = snapshot.rows;
+      this.checkedClaude = snapshot.checked;
+      return true;
+    };
+    if (!force && adopt()) { this.renderProviders(); return; }
     const expired = this.accountWindows?.some(row => row.reset && row.reset <= Date.now());
-    if (!this.claudeEnabled() || !cwd || !this.visible || !this.ready || this.usageCheck ||
-        Date.now() - (this.lastAttempt || 0) < (force ? 0 : expired || !this.accountWindows?.length ? 60000 : 900000)) return;
+    const interval = expired || !this.accountWindows?.length ? 60000 : 900000;
+    if (!force && Date.now() - (this.lastAttempt || 0) < interval) return;
     const check = this.usageCheck = new AbortController();
     this.lastAttempt = Date.now();
     this.renderProviders();
@@ -786,8 +808,10 @@ class SidebarView {
     if (rows.length && cwd !== saved) {
       void storage.update(key, cwd).then(undefined, () => {});
     }
+    if (!rows.length && adopt()) { this.renderProviders(); return; }
     this.accountWindows = rows;
     this.checkedClaude = rows.length ? Date.now() : undefined;
+    if (rows.length) await claudeUsage.shareSnapshot(dir, this.checkedClaude, rows);
     this.renderProviders();
   }
 

@@ -455,6 +455,57 @@ test('Claude usage reuses a successful folder in empty windows without changing 
   assert.deepEqual(view.model.scope.folders, [os.homedir()]);
 });
 
+test('empty window recovers a newer Claude report before retry, without shared in-memory state', async t => {
+  const usage = require('../src/claudeUsage');
+  const { SidebarView } = require('../src/sidebar');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'usage-share-'));
+  const original = usage.readUsage;
+  t.after(() => { usage.readUsage = original; fs.rmSync(dir, { recursive: true, force: true }); });
+  const calls = [];
+  usage.readUsage = async (_, cwd) => {
+    calls.push(cwd);
+    return cwd === project ? [{ label: 'Weekly limit', used: 22, reset: Date.now() + 3600000, secret: 'excluded' }] : [];
+  };
+  function windowFor(scope) {
+    const model = { providers: { claude: true }, scope, context: {
+      globalStorageUri: { fsPath: dir }, globalState: { get: () => undefined, update: async () => {} }
+    } };
+    const view = Object.assign(Object.create(SidebarView.prototype), { ready: true, renderProviders() {}, model });
+    Object.defineProperty(view, 'visible', { value: true });
+    return view;
+  }
+  const root = { noFolder: true, folders: [os.homedir()] };
+  const empty = windowFor(root);
+  await empty.checkClaudeUsage();
+  assert.deepEqual(empty.accountWindows, []);
+  const folder = windowFor({ folders: [project] });
+  await folder.checkClaudeUsage();
+  for (const view of [empty, windowFor(root)]) {
+    await view.checkClaudeUsage();
+    assert.equal(view.checkedClaude, folder.checkedClaude);
+    assert.equal(view.accountWindows[0].used, 22);
+    assert.equal(view.accountWindows[0].secret, undefined);
+  }
+  assert.deepEqual(calls, [os.homedir(), project]);
+  assert.equal(usage.readSnapshot(dir, folder.checkedClaude + 900000), undefined);
+  await usage.shareSnapshot(dir, Date.now(), [{ label: 'Weekly limit', used: 22, reset: Date.now() - 1 }]);
+  assert.equal(usage.readSnapshot(dir), undefined);
+});
+
+test('inline group creation validates names, inserts first and acknowledges the temporary row', async () => {
+  const { SidebarView } = require('../src/sidebar');
+  const model = Object.assign(Object.create(Sidebar.prototype), {
+    preferences: { groups: [{ id: 'old', label: 'Existing' }] }, save: async () => {}, syncGroups: async () => {}
+  });
+  const results = [];
+  const view = Object.assign(Object.create(SidebarView.prototype), { model,
+    view: { webview: { postMessage: msg => results.push(msg) } } });
+  for (const name of [' ', 'existing', 'New group']) await view.handleAction({ type: 'createGroup', id: ':create', name });
+  assert.deepEqual(results.map(r => !!r.error), [true, true, false]);
+  assert.equal(results[2].id, ':create');
+  assert.deepEqual(model.preferences.groups.map(g => g.label), ['New group', 'Existing']);
+});
+
 test('no-folder Claude history reads only the home transcript bucket and exact cwd', async t => {
   const { loadClaude } = require('../src/claude');
   const config = fs.mkdtempSync(path.join(os.tmpdir(), 'empty-claude-'));

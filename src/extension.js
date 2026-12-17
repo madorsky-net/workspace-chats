@@ -894,7 +894,7 @@ class Sidebar {
     const error = typeof input === 'string' ? validate(input) : 'Enter a group name.';
     if (error) throw new Error(error);
     if (group) { group.label = input.trim(); delete group.fromClaude; }
-    else this.preferences.groups.push({ id: randomUUID(), label: input.trim() });
+    else this.preferences.groups.unshift({ id: randomUUID(), label: input.trim() });
     if (this.chatNotice === 'No Codex chats in this workspace yet.') this.chatNotice = undefined;
     await this.save();
     await this.syncGroups();
@@ -1257,7 +1257,7 @@ async function activate(context) {
     modelDefaults: () => sidebar.chooseModelDefaults(),
     new: () => sidebar.newChat(), open: (n) => sidebar.open(n), find: () => sidebar.find(), refresh: () => sidebar.refresh(true),
     usageDetails: () => sidebar.usageDetails(), statusKey: () => showStatusKey(sidebar.icons),
-    newGroup: () => sidebar.groupName(), renameGroup: (n) => sidebar.sessions.beginRename(n?.id), removeGroup: (n) => sidebar.removeGroup(n),
+    newGroup: () => sidebar.sessions.createGroup(), renameGroup: (n) => sidebar.sessions.beginRename(n?.id), removeGroup: (n) => sidebar.removeGroup(n),
     markRead: (n) => sidebar.mark(n, 'read'), markUnread: (n) => sidebar.mark(n, 'unread'),
     copyId: (n) => sidebar.rows.has(n?.id) && vscode.env.clipboard.writeText(n.id),
     reopen: (n) => sidebar.reopen(n), rename: (n) => sidebar.sessions.beginRename(n?.id), move: (n) => sidebar.move(n), pin: (n) => sidebar.pin(n, true), unpin: (n) => sidebar.pin(n, false), sort: () => sidebar.sort(),
