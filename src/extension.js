@@ -1045,7 +1045,8 @@ class Sidebar {
   }
 
   async showArchive() {
-    this.preferences.archived = !this.preferences.archived;
+    this.preferences.archived = !(this.sessions.archiveVisible ?? this.preferences.archived);
+    this.preferences.archiveVisibilityChosen = true;
     await this.save();
     await this.reloadAfterChange();
   }
@@ -1080,7 +1081,7 @@ class Sidebar {
             progress.report({ increment: 100 / ids.length });
             const available = () => {
               const row = member(id);
-              return row && !row.open && !row.externalWriter && !['running', 'waiting'].includes(row.display) &&
+              return row && !row.panelOnly && !row.open && !row.externalWriter && !['running', 'waiting'].includes(row.display) &&
                 !this.preferences.pendingArchives?.[id] && !this.sessions.pendingClaudeMoves?.has(id);
             };
             if (!available() || this.archiveJobs?.has(id)) continue;

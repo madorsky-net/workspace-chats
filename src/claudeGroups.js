@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { validId, plain } = require('./catalog');
+const { validId, plain, pathKey } = require('./catalog');
 
 // Claude Code keeps the list in its profile memento, scoped to the first folder.
 // Reads never modify the profile. Experimental moves are explicit and guarded.
@@ -12,18 +12,52 @@ function readGroups(storage, folder) {
   let db;
   try {
     const { DatabaseSync } = require('node:sqlite');
-    const root = fs.realpathSync(folder).replace(/[\\/]+$/, '');
+    const roots = new Set([pathKey(folder)]);
+    try { roots.add(pathKey(fs.realpathSync(folder))); } catch { /* A mapped drive may be temporarily offline. */ }
+    roots.delete('');
     db = new DatabaseSync(path.join(storage, '..', 'state.vscdb'), { readOnly: true, allowExtension: false });
-    const match = process.platform === 'win32' ? ' COLLATE NOCASE' : '';
-    const entry = db.prepare("SELECT j.value AS groups FROM ItemTable AS t, json_each(CAST(t.value AS TEXT)) AS j " +
-      "WHERE t.key IN ('Anthropic.claude-code','anthropic.claude-code') AND j.key = ?" + match + " AND j.type = 'array'").get('sessionGroups:' + root);
+    const entries = db.prepare("SELECT j.key AS scope, j.value AS groups FROM ItemTable AS t, json_each(CAST(t.value AS TEXT)) AS j " +
+      "WHERE t.key = 'anthropic.claude-code' COLLATE NOCASE AND j.key GLOB 'sessionGroups:*' AND j.type = 'array'").all();
+    const entry = entries.find(e => roots.has(pathKey(e.scope.slice('sessionGroups:'.length))));
     if (!entry) return;
     const groups = JSON.parse(entry.groups);
-    if (groups.every(g => validId(g?.id) && typeof g.name === 'string' && plain(g.name, 60) &&
+    if (groups.every(g => typeof g?.id === 'string' && plain(g.id, 200) === g.id && g.id && typeof g.name === 'string' && plain(g.name, 60) &&
       Array.isArray(g.sessionIds) && g.sessionIds.every(s => typeof s === 'string'))) return groups;
   } catch {
     // A busy profile or a changed schema must never be treated as an empty list.
   } finally { db?.close(); }
+}
+
+// This profile-wide set only classifies rows already found in this workspace.
+function readArchived(storage) {
+  if (!storage) return;
+  let db;
+  try {
+    const { DatabaseSync } = require('node:sqlite');
+    db = new DatabaseSync(path.join(storage, '..', 'state.vscdb'), { readOnly: true, allowExtension: false });
+    const entry = db.prepare("SELECT json_extract(CAST(value AS TEXT), '$.hiddenSessionIds') AS ids " +
+      "FROM ItemTable WHERE key = 'anthropic.claude-code' COLLATE NOCASE").get();
+    if (!entry) return;
+    const ids = JSON.parse(entry.ids ?? '[]');
+    if (Array.isArray(ids)) return new Set(ids.filter(validId));
+  } catch { /* Keep the previous snapshot while the profile is busy. */ }
+  finally { db?.close(); }
+}
+
+// Show a workspace-bound native tab even before a readable transcript exists.
+// Do not guess from the title alone or import closed panels from another root.
+function includeOpenPanels(rows, tabs, panels, cwd) {
+  const native = tabs.filter(t => t.input?.viewType?.endsWith('claudeVSCodePanel'));
+  for (const tab of native) {
+    const label = tab.label;
+    if (!label || label === 'Claude Code' || native.some(t => t !== tab && t.label === label)) continue;
+    const saved = panels.filter(p => p.title === label);
+    if (saved.length !== 1 || saved[0].inferred || !validId(saved[0].sessionId)) continue;
+    const sessionId = saved[0].sessionId;
+    const id = 'claude:' + sessionId;
+    if (!rows.has(id)) rows.set(id, { id, sessionId, cwd, title: plain(label), provider: 'Claude',
+      display: 'unknown', panelOnly: true, updated: 0, created: 0 });
+  }
 }
 
 // Claude Code cannot remove a chat from its group except through its own context
@@ -103,7 +137,7 @@ function readPanels(storage) {
     const { DatabaseSync } = require('node:sqlite');
     db = new DatabaseSync(path.join(storage, '..', 'state.vscdb'), { readOnly: true, allowExtension: false });
     const entry = db.prepare("SELECT json_extract(CAST(value AS TEXT), '$.panelTabSessions') AS tabs " +
-      "FROM ItemTable WHERE key IN ('Anthropic.claude-code','anthropic.claude-code')").get();
+      "FROM ItemTable WHERE key = 'anthropic.claude-code' COLLATE NOCASE").get();
     const panels = JSON.parse(entry?.tabs ?? '[]');
     if (Array.isArray(panels)) return panels.filter(p => validId(p?.sessionId) && typeof p.title === 'string');
   } catch { /* No saved bindings during startup or in another profile format. */ }
@@ -135,4 +169,4 @@ function matchPanels(rows, tabs, panels = []) {
   return matches;
 }
 
-module.exports = { UNGROUPED, holding, readGroups, importGroups, readPanels, matchPanels };
+module.exports = { readArchived, includeOpenPanels, UNGROUPED, holding, readGroups, importGroups, readPanels, matchPanels };

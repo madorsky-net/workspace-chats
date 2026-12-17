@@ -47,7 +47,13 @@ Click the folder button and type the group name at the top of the list. Press En
 
 **Figure: The dashed outline shows where the chat will land when you release it.**
 
-To bring a chat back, choose **… → Show archived chats**, right-click the conversation and select **Restore Chat**. Codex uses its own archive. Claude archives and renamed titles apply to this workspace’s sidebar.
+To bring a chat back, choose **… → Show archived chats**, right-click the conversation and select **Restore Chat**. Codex uses its own archive. Chats archived here for Claude and renamed titles apply to this workspace’s sidebar. Workspace Chats also reads Claude Code’s own archive. When it finds archived sessions in this workspace, **Archived** appears automatically unless you have chosen to hide it. Restore native archives in Claude Code.
+
+![Open Claude tab highlighted in Planning with the archive collapsed](docs/screenshots/v0.20.25/native-archive.png)
+
+**Figure: The active conversation is selected in Planning. Archived shows one conversation.**
+
+When a saved Claude tab has a unique session binding, Workspace Chats can highlight it even before its transcript becomes available. Chat actions and token totals become available once the transcript loads.
 
 Chats appear as each provider finishes loading. A message above the list names the provider still loading. If a scan fails, select **Retry**.
 
