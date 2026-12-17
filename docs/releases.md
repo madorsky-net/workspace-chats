@@ -12,6 +12,8 @@ The Marketplace ID is `madorsky-net.workspace-chats`. Both channels use this ID.
 
 Run manual operations from `main`. Leaving the SHA blank selects main as it stood when the run started. Selecting a merge commit releases everything through that merge. Later commits stay out. Marketplace requires a unique numeric version for each upload. Both channels use the source major and minor plus the workflow run number as the patch. A stable promotion of the same source therefore receives a fresh version. Stable users receive stable releases. Preview users can receive a newer stable version until the next preview.
 
+The run number also counts pull request checks, so patch numbers skip and do not restart after a minor bump. Raise the minor version in `package.json` in the first feature PR after a stable release. Fixes keep the current minor.
+
 ## First release
 
 The root [changelog](../CHANGELOG.md) keeps one history across both channels. Packaging labels the pending entries with the build’s Marketplace version, channel and Sydney date. The VSIX carries those notes in its native Changelog asset. After a successful upload, record that heading in the source changelog and start a fresh **Unreleased** section. Check the published changelog alongside the README images.

@@ -4,6 +4,14 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Retry Claude archive reads and honor manual refresh during discovery. Run Workspace Chats: Check Claude Archive to compare profile and workspace counts. Local build 0.20.28, issue #132, PR #135.
+- Rename or restore archived chats with their row buttons or the right-click menu. An archived Codex chat returns to the archive after its rename. Local build 0.20.29, issue #136, PR #135.
+- Renaming a Claude chat now renames it in Claude Code too, including closed and archived chats. Later renames in Claude Code show here. Local build 0.20.30, issue #137, PR #139.
+- Archived Codex chats now appear when Archived is shown automatically for Claude chats. Local build 0.20.31, issue #140, PR #141.
+- Put Claude first with the First Provider setting. It changes the order of usage and the new chat buttons. Local build 0.21.0, issue #142, PR #143.
+
+## 0.20.167 - Stable - 2026-12-17
+
 - Added space between the new chat and group buttons to reduce accidental clicks. Local build 0.20.27, issue #133, PR #134.
 
 ## 0.20.164 - Stable - 2026-12-17

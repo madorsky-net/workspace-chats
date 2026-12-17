@@ -51,7 +51,21 @@ Click the folder button and type the group name at the top of the list. Press En
 
 **Figure: The dashed outline shows where the chat will land when you release it.**
 
-To bring a chat back, choose **… → Show archived chats**, right-click the conversation and select **Restore Chat**. Codex uses its own archive. Chats archived here for Claude and renamed titles apply to this workspace’s sidebar. Workspace Chats also reads Claude Code’s own archive. When it finds archived sessions in this workspace, **Archived** appears automatically unless you have chosen to hide it. Restore native archives in Claude Code.
+To bring a chat back, choose **… → Show archived chats**, point to the conversation and select the restore button, or right-click it. The pencil renames a chat and leaves it archived. Codex uses its own archive. Chats archived here for Claude apply to this workspace’s sidebar. Renaming a Claude chat also renames it in Claude Code. An open chat uses Claude Code’s rename box, and a closed chat gets a title record in its saved history. Workspace Chats also reads Claude Code’s own archive. When it finds archived sessions in this workspace, **Archived** appears automatically unless you have chosen to hide it. Restoring one of those chats here does not change its archive in Claude Code.
+
+![Archived group with rename and restore buttons on a sample chat](docs/screenshots/v0.20.29/archived-buttons.png)
+
+**Figure: Archived chats have a pencil and a restore button.**
+
+![Right-click menu on an archived sample chat with Rename Chat and Unarchive chat](docs/screenshots/v0.20.29/archived-menu.png)
+
+**Figure: Right-click an archived chat to rename or restore it.**
+
+If chats are missing, run **Workspace Chats: Check Claude Archive** from the Command Palette. It refreshes Claude and compares the number of local archived sessions in this VS Code profile with the number matched in the open workspace. Expand the notification for details.
+
+![Claude archive check with eight matched sessions](docs/screenshots/v0.20.28/diagnostic.png)
+
+**Figure: The check reports counts without showing chat names or paths.**
 
 ![Open Claude tab highlighted in Planning with the archive collapsed](docs/screenshots/v0.20.25/native-archive.png)
 
@@ -125,11 +139,17 @@ With both providers enabled, open **… → Model configuration (Codex)**. With 
 
 ## Customize your workspace
 
-Open **… → Settings**. Choose **User** for all projects or **Workspace** for just this one. You can switch providers, add topic emojis, move usage below the list or adjust when chat rows wrap.
+Open **… → Settings**. Choose **User** for all projects or **Workspace** for just this one. You can switch providers, choose whether Codex or Claude comes first, add topic emojis, move usage below the list or adjust when chat rows wrap.
 
 ![Workspace Chats settings in VS Code, including providers, titles, groups and usage position](docs/screenshots/v0.20.19/all-settings-10.png)
 
 **Figure: Find extension settings by searching for `@ext:madorsky-net.workspace-chats`.**
+
+If you mostly use Claude, set **Workspace Chats → First Provider** to **Claude**. Its usage moves above Codex usage, and its **+** button moves to the left in the toolbar and on groups.
+
+![Claude usage above Codex usage, with the Claude plus button on the left in the toolbar and on the Planning group](docs/screenshots/v0.21.0/claude-first.png)
+
+**Figure: With First Provider set to Claude, its usage and plus buttons come first.**
 
 
 ## Known limitations

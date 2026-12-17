@@ -115,6 +115,10 @@ class Sidebar {
 
         if (e.affectsConfiguration('workspaceChats.titleEmojiRules') || e.affectsConfiguration('workspaceChats.apiCostCurrency')) this.sessions.renderChats();
         if (e.affectsConfiguration('workspaceChats.usagePosition')) this.renderUsage();
+        if (e.affectsConfiguration('workspaceChats.firstProvider')) {
+          this.sessions.renderProviders();
+          this.sessions.renderChats();
+        }
         if (e.affectsConfiguration('workspaceChats.chatRowWrapWidth')) this.sessions.renderRowLayout();
         if (e.affectsConfiguration('claudeCode.newLook')) syncLook();
       }),
@@ -477,10 +481,10 @@ class Sidebar {
       this.sessions.renderStartup();
     }
     this.renderUsage();
-    if (this.providers?.codex === false) return this.sessions.refreshClaude();
-    void this.sessions?.refreshClaude?.();
+    const claude = this.sessions?.refreshClaude?.(force);
+    if (this.providers?.codex === false) return claude;
     const usage = this.refreshUsage(force);
-    await Promise.all([this.refreshHistory(), usage]);
+    await Promise.all([this.refreshHistory(), usage, force ? claude : undefined]);
   }
 
   refreshHistory() {
@@ -513,7 +517,7 @@ class Sidebar {
       if (epoch !== this.epoch) return;
     }
     const client = this.backend();
-    const showArchive = this.preferences.archived;
+    const chosen = this.preferences.archived, showArchive = this.sessions.archiveShown();
     const [active, archived] = await Promise.all([client.list(folders), showArchive ? client.list(folders, true) : []]);
     if (epoch !== this.epoch) return;
     const observations = this.activity.get(active);
@@ -536,7 +540,7 @@ class Sidebar {
       }
     };
     await Promise.all(Array.from({ length: Math.min(4, missing.length) }, worker));
-    if (epoch !== this.epoch || showArchive !== this.preferences.archived) return;
+    if (epoch !== this.epoch || chosen !== this.preferences.archived) return;
     const rows = new Map();
     const listed = [...active, ...archived];
     const inspect = new Set(this.openIds);
@@ -544,7 +548,7 @@ class Sidebar {
       if (this.rows.get(row.id)?.externalWriter || observations.get(row.id)?.owner === 'present') inspect.add(row.id);
     }
     const writers = await this.activity.writerOwners(active, inspect);
-    if (epoch !== this.epoch || showArchive !== this.preferences.archived) return;
+    if (epoch !== this.epoch || chosen !== this.preferences.archived) return;
     const totals = this.activity.tokenTotals(listed);
     for (const row of listed) {
       const writer = writers[row.id];
@@ -565,6 +569,7 @@ class Sidebar {
     });
     const previousRows = this.rows;
     this.rows = rows;
+    this.archiveListed = showArchive;
     if (this.startupPhase === 'loading') {
       this.startupPhase = 'ready';
       this.sessions.renderStartup();
@@ -583,6 +588,7 @@ class Sidebar {
       }
     }
     this.hasChatSnapshot = true;
+    void this.listArchive();
     for (const id of this.fallback.keys()) if (!rows.has(id)) this.fallback.delete(id);
     this.chatNotice = undefined;
     this.tree.event.fire();
@@ -1011,10 +1017,19 @@ class Sidebar {
     if (typeof name !== 'string' || !name.trim() || plain(name, 180) !== name.trim()) {
       throw new Error('Enter a single-line title of up to 180 characters, with one space between words.');
     }
-    if (!await this.member(id, false)) throw new Error('This chat is no longer available in this workspace.');
+    const archived = this.rows.get(id)?.archived === true;
+    if (!await this.member(id, archived)) throw new Error('This chat is no longer available in this workspace.');
     await this.naming.get(id)?.catch(() => {});
     if (epoch !== this.epoch) throw new Error('The workspace changed. Reopen the chat list and try again.');
-    await this.backend().rename(id, name.trim());
+    if (archived) {
+      const jobs = this.archiveJobs ??= new Map();
+      if (jobs.has(id)) throw new Error('Wait for the current archive change to finish, then try again.');
+      const job = this.backend().renameArchived(id, name.trim());
+      jobs.set(id, job);
+      try { await job; }
+      catch (error) { await this.reloadAfterChange().catch(() => {}); throw error; }
+      finally { jobs.delete(id); }
+    } else await this.backend().rename(id, name.trim());
     if (placeholderTitle(name.trim()) || this.preferences.keepTitle?.[id]) {
       this.preferences.keepTitle ??= {};
       if (placeholderTitle(name.trim())) this.preferences.keepTitle[id] = true;
@@ -1044,8 +1059,18 @@ class Sidebar {
     await this.refresh();
   }
 
+  // Claude archives can reveal Archived after Codex was listed without its own.
+  async listArchive() {
+    const { epoch } = this;
+    const missing = () => epoch === this.epoch && !this.closed && this.providers.codex && this.hasChatSnapshot &&
+      !this.archiveListed && this.sessions.archiveShown();
+    if (!missing()) return;
+    await this.inFlight;
+    if (missing()) await this.refreshHistory();
+  }
+
   async showArchive() {
-    this.preferences.archived = !(this.sessions.archiveVisible ?? this.preferences.archived);
+    this.preferences.archived = !this.sessions.archiveShown();
     this.preferences.archiveVisibilityChosen = true;
     await this.save();
     await this.reloadAfterChange();
@@ -1333,6 +1358,11 @@ async function activate(context) {
     markRead: (n) => sidebar.mark(n, 'read'), markUnread: (n) => sidebar.mark(n, 'unread'),
     copyId: (n) => sidebar.rows.has(n?.id) && vscode.env.clipboard.writeText(n.id),
     reopen: (n) => sidebar.reopen(n), rename: (n) => sidebar.sessions.beginRename(n?.id), move: (n) => sidebar.move(n), pin: (n) => sidebar.pin(n, true), unpin: (n) => sidebar.pin(n, false), sort: () => sidebar.sort(),
+    checkClaudeArchive: async () => {
+      const scope = sidebar.scope;
+      await sidebar.sessions.refreshClaude(true);
+      if (scope === sidebar.scope) void vscode.window.showInformationMessage(sidebar.sessions.archiveReport());
+    },
     showArchive: () => sidebar.showArchive(), archive: (n) => sidebar.archive(n, true), restore: (n) => sidebar.archive(n, false),
     cancelArchive: (n) => sidebar.cancelArchive(n?.id),
   };

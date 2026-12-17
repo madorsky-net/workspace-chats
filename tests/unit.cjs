@@ -643,7 +643,7 @@ test('Claude organization survives refresh and never enters the Codex section qu
   assert.equal(view.claudeRow(id).display, 'unread');
   await action('markRead');
   assert.equal(view.claudeRow(id).display, undefined);
-  await view.handleAction({ type: 'saveRename', id, name: 'Manual title' });
+  await view.changeClaude(id, { title: 'Manual title' }); // Saved by an earlier version.
   await view.handleAction({ type: 'archive', id });
   view.claudeRows.set(id, { ...row, title: 'Updated elsewhere' });
   assert.equal(view.claudeRow(id).archived, true);
@@ -2042,4 +2042,243 @@ test('native Claude group and archive counts include forks and exclude unrelated
   assert.equal((await loadClaude([home],cache,home)).rows.has('claude:'+sessions[9]),false);
   fs.appendFileSync(file(sessions[9]),'\n'+JSON.stringify({sessionId:sessions[9],type:'user',cwd:home,message:{content:'Local'}}));
   assert.equal((await loadClaude([home],cache,home)).rows.has('claude:'+sessions[9]),true);
+});
+
+test('manual Claude refresh during discovery runs one follow-up scan in the same workspace', async () => {
+  const { SidebarView } = require('../src/sidebar');
+  const scope = { folders: ['demo'] };
+  let release, scans = 0;
+  const view = Object.assign(Object.create(SidebarView.prototype), {
+    model: { scope, providers: { claude: true } },
+    async scanClaude() {
+      if (++scans === 1) await new Promise(resolve => { release = resolve; });
+      this.claudeFlight = undefined;
+    }
+  });
+  const first = view.refreshClaude();
+  const next = view.refreshClaude(true);
+  const again = view.refreshClaude(true);
+  await view.refreshClaude();
+  assert.equal(scans, 1);
+  release();
+  await Promise.all([first, next, again]);
+  assert.equal(scans, 2);
+  scans = 0;
+  const stale = view.refreshClaude();
+  const queued = view.refreshClaude(true);
+  view.model.scope = { folders: ['other'] };
+  release();
+  await Promise.all([stale, queued]);
+  assert.equal(scans, 1);
+});
+
+test('Claude archive check distinguishes unavailable, unmatched and hidden archives without revealing identities', () => {
+  const { SidebarView } = require('../src/sidebar');
+  const scope = { folders: ['private-path'] };
+  const view = Object.assign(Object.create(SidebarView.prototype), {
+    model: { scope, providers: { claude: true }, preferences: { archiveVisibilityChosen: true } },
+    claudeScope: scope, nativeArchive: new Set(['private-id']), claudeRows: new Map()
+  });
+  assert.match(view.archiveReport(), /1 in this profile · 0 matched/);
+  view.claudeRows.set('private-id', { sessionId: 'private-id', title: 'private-title' });
+  assert.match(view.archiveReport(), /1 matched.*Turn on Show archived chats/);
+  view.model.preferences.archived = true;
+  assert.match(view.archiveReport(), /expand Archived/);
+  assert.doesNotMatch(view.archiveReport(), /private/);
+  view.archiveUnavailable = true;
+  assert.match(view.archiveReport(), /unavailable/);
+});
+
+test('renaming an archived Codex chat restores it only for the rename and reports a failed return to the archive', async () => {
+  const run = async failing => {
+    const calls = [];
+    const client = Object.assign(Object.create(Codex.prototype), { ready: Promise.resolve(), request: async (method, params) => {
+      calls.push([method, params.name]);
+      if (failing.includes(method)) throw new Error(method + ' declined');
+    } });
+    const error = await client.renameArchived('sample', 'New title').then(() => undefined, e => e.message);
+    return { calls: calls.map(c => c[0]), error };
+  };
+  const all = ['thread/unarchive', 'thread/name/set', 'thread/archive'];
+  assert.deepEqual(await run([]), { calls: all, error: undefined });
+  assert.deepEqual(await run(['thread/unarchive']), { calls: all.slice(0, 1), error: 'thread/unarchive declined' });
+  assert.deepEqual(await run(['thread/name/set']), { calls: all, error: 'thread/name/set declined' });
+  assert.match((await run(['thread/archive'])).error, /was renamed.*regular list/);
+  assert.match((await run(['thread/name/set', 'thread/archive'])).error, /could not rename.*regular list/);
+});
+
+test('an archived rename blocks other archive changes and refreshes the list after a failure', async () => {
+  const { Sidebar } = require('../src/extension');
+  const id = randomUUID();
+  let finish, fail, reloads = 0;
+  const model = Object.assign(Object.create(Sidebar.prototype), {
+    epoch: 1, rows: new Map([[id, { id, archived: true }]]), naming: new Map(), preferences: {}, archiveJobs: new Map(),
+    member: async (_, archived) => archived && { id }, reloadAfterChange: async () => { reloads++; },
+    backend: () => ({ rename: () => assert.fail('archived chats need the archive-aware rename'),
+      renameArchived: () => new Promise((resolve, reject) => { finish = resolve; fail = reject; }) }),
+  });
+  let job = model.rename(id, 'New title');
+  await new Promise(setImmediate);
+  assert.equal(model.archiveJobs.has(id), true);
+  await assert.rejects(model.rename(id, 'Second title'), /Wait for the current archive change/);
+  finish(); await job;
+  assert.equal(model.archiveJobs.size, 0);
+  assert.equal(reloads, 1);
+  job = model.rename(id, 'New title');
+  await new Promise(setImmediate);
+  fail(new Error('declined'));
+  await assert.rejects(job, /declined/);
+  assert.equal(model.archiveJobs.size, 0);
+  assert.equal(reloads, 2);
+});
+
+const titleFixture = t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'workspace-claude-title-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const dir = path.join(home, 'projects', project.replace(/[^a-zA-Z0-9]/g, '-'));
+  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(path.join(home, 'sessions'));
+  const file = path.join(dir, ids[0] + '.jsonl');
+  // No final newline, as after an interrupted write.
+  fs.writeFileSync(file, JSON.stringify({ type: 'user', sessionId: ids[0], cwd: project, message: { content: 'Sample prompt' } }));
+  return { home, file, live: path.join(home, 'sessions', process.pid + '.json') };
+};
+
+test('a closed Claude chat gets a native title record, and a chat in use is never written', async t => {
+  const { loadClaude, saveTitle } = require('../src/claude');
+  const { home, file, live } = titleFixture(t);
+  const before = fs.readFileSync(file, 'utf8');
+  for (const record of [JSON.stringify({ sessionId: ids[0] }), '{']) {
+    fs.writeFileSync(live, record);
+    await assert.rejects(saveTitle([file], ids[0], 'New title', home), /using this chat/);
+  }
+  assert.equal(fs.readFileSync(file, 'utf8'), before);
+  fs.writeFileSync(live, JSON.stringify({ sessionId: ids[1] }));
+  await saveTitle([file], ids[0], 'New "title" 🧪', home);
+  await saveTitle([file], ids[0], 'Latest title', home);
+  const lines = fs.readFileSync(file, 'utf8').split('\n');
+  assert.equal(lines[0], before);
+  assert.deepEqual(lines.slice(1, 3).map(JSON.parse), ['New "title" 🧪', 'Latest title'].map(customTitle =>
+    ({ type: 'custom-title', sessionId: ids[0], customTitle })));
+  assert.equal(lines[3], '');
+  assert.equal((await loadClaude([project], new Map(), home)).rows.get('claude:' + ids[0]).title, 'Latest title');
+  const missing = file + '.missing';
+  await assert.rejects(saveTitle([missing], ids[0], 'Title', home));
+  assert.equal(fs.existsSync(missing), false);
+  await assert.rejects(saveTitle([], ids[0], 'Title', home), /no saved/);
+});
+
+test('a Claude title saved by an earlier version yields to a later rename in Claude Code', () => {
+  const { followClaudeTitles } = require('../src/claude');
+  const saved = { a: { title: 'Local', archived: true } };
+  const rows = custom => new Map([['a', { custom }]]);
+  assert.equal(followClaudeTitles(saved, rows('Old')), true);
+  assert.equal(followClaudeTitles(saved, rows('Old')), false);
+  assert.equal(saved.a.title, 'Local');
+  assert.equal(followClaudeTitles(saved, rows('Renamed in Claude')), true);
+  assert.deepEqual(saved.a, { archived: true });
+  assert.equal(followClaudeTitles(undefined, rows('Old')), false);
+});
+
+test('Claude renames use the native box for an open tab and the transcript otherwise, then drop the local title', async t => {
+  const { loadClaude } = require('../src/claude');
+  const { SidebarView } = require('../src/sidebar');
+  const { home, file } = titleFixture(t);
+  const saved = { workspace: vs.workspace, config: process.env.CLAUDE_CONFIG_DIR };
+  process.env.CLAUDE_CONFIG_DIR = home;
+  t.after(() => {
+    vs.workspace = saved.workspace;
+    if (saved.config === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = saved.config;
+  });
+  vs.workspace = { getConfiguration: () => ({ get: () => false }) };
+  const id = 'claude:' + ids[0], wait = async () => {};
+  const view = Object.create(SidebarView.prototype);
+  let saves = 0, tabs = new Map(), boxes = [];
+  view.model = { scope: { folders: [project] }, save: async () => { saves++; },
+    preferences: { claude: { [id]: { title: 'Local', titleBase: '', archived: true } } } };
+  view.claudeScope = view.model.scope;
+  view.claudeEnabled = () => true;
+  view.claudeTabs = () => tabs;
+  view.renderChats = () => {};
+  view.claudeCache = new Map();
+  view.refreshClaude = async () => { view.claudeRows = (await loadClaude([project], view.claudeCache)).rows; };
+  await view.refreshClaude();
+  await view.renameClaude(id, 'Closed title', wait);
+  assert.equal(view.claudeRow(id).title, 'Closed title');
+  assert.deepEqual(view.model.preferences.claude[id], { archived: true });
+  assert.equal(saves, 1);
+  tabs = new Map([[{}, id]]);
+  const size = fs.statSync(file).size;
+  view.renameClaudeTab = async (...args) => { boxes.push(args.slice(0, 3)); };
+  await assert.rejects(view.renameClaude(id, 'Open title', wait), /did not confirm/);
+  assert.equal(fs.statSync(file).size, size, 'an open chat is left to Claude Code');
+  view.renameClaudeTab = async (_, sessionId, customTitle) =>
+    fs.appendFileSync(file, JSON.stringify({ type: 'custom-title', sessionId, customTitle }) + '\n');
+  await view.renameClaude(id, 'Open title', wait);
+  assert.equal(view.claudeRow(id).title, 'Open title');
+  assert.deepEqual(boxes, [[id, ids[0], 'Open title']]);
+});
+
+test('an automatic Archived group lists Codex archives, even when Claude finishes after Codex', async () => {
+  const { Sidebar } = require('../src/extension');
+  const { SidebarView } = require('../src/sidebar');
+  const setup = (preferences, late) => {
+    const scope = { folders: [project] }, session = ids[2], id = 'claude:' + session;
+    const listed = [];
+    const model = Object.assign(Object.create(Sidebar.prototype), {
+      epoch: 1, scope, scopeStarted: 0, preferences: { groups: [], assignments: {}, pins: [], seen: {}, ...preferences }, startupPhase: 'ready',
+      providers: { codex: true, claude: true }, rows: new Map(), openIds: new Set(), fallback: new Map(), newTitleTabs: new Set(),
+      tree: { event: { fire() {} } }, recordActive: async () => {}, updateTabTitleOffer() {}, syncGroups: async () => {},
+      activity: { get: () => new Map([[ids[0], {}]]), writerOwners: async () => ({}), tokenTotals: () => new Map(), loadUsage() {}, writer: () => 'gone' },
+    });
+    const view = model.sessions = Object.assign(Object.create(SidebarView.prototype), { model, claudeRows: new Map([[id, { id, sessionId: session }]]),
+      claudeScope: scope, nativeArchive: late ? undefined : new Set([session]) });
+    model.backend = () => ({ list: async (folders, archived = false) => {
+      listed.push(archived);
+      if (!archived && late) view.nativeArchive = new Set([session]);
+      return [{ id: ids[archived ? 1 : 0], archived, updated: 1, created: 0 }];
+    } });
+    return { model, view, listed };
+  };
+  const settle = async model => { do await new Promise(setImmediate); while (model.inFlight); };
+  for (const late of [false, true]) {
+    const { model, listed } = setup({}, late);
+    await model.refreshHistory();
+    await settle(model);
+    assert.deepEqual([...model.rows.keys()], [ids[0], ids[1]], late ? 'Claude finished last' : 'Claude finished first');
+    assert.equal(listed.filter(Boolean).length, 1, 'Codex archives are requested once');
+    await model.listArchive();
+    assert.equal(listed.filter(Boolean).length, 1);
+  }
+  // Claude can also finish once Codex is completely done.
+  const after = setup({}, false);
+  after.view.nativeArchive = new Set();
+  await after.model.refreshHistory();
+  await settle(after.model);
+  assert.deepEqual([...after.model.rows.keys()], [ids[0]]);
+  after.view.nativeArchive = new Set([ids[2]]);
+  await after.model.listArchive();
+  assert.deepEqual([...after.model.rows.keys()], [ids[0], ids[1]]);
+  const hidden = setup({ archived: false, archiveVisibilityChosen: true }, false);
+  await hidden.model.refreshHistory();
+  await settle(hidden.model);
+  assert.deepEqual(hidden.listed, [false], 'a hidden archive stays hidden for both providers');
+  assert.equal(hidden.view.archiveShown(), false);
+});
+
+test('First Provider defaults to Codex and tells the sidebar when Claude comes first', t => {
+  const { SidebarView } = require('../src/sidebar');
+  const original = vs.workspace;
+  t.after(() => { vs.workspace = original; });
+  const setting = require('../package.json').contributes.configuration.properties['workspaceChats.firstProvider'];
+  assert.deepEqual([setting.default, setting.enum], ['codex', ['codex', 'claude']]);
+  let value = setting.default;
+  vs.workspace = { getConfiguration: () => ({ get: key => key === 'firstProvider' ? value : undefined }) };
+  const scope = { folders: [project] }, sent = [];
+  const view = Object.assign(Object.create(SidebarView.prototype), { model: { scope, providers: { codex: true, claude: true } }, claudeScope: scope,
+    claudeRows: new Map(), claudeEnabled: () => true, codexMark: '', claudeMark: '', publish: (type, html, data) => sent.push(data.claudeFirst) });
+  view.renderProviders();
+  value = 'claude';
+  view.renderProviders();
+  assert.deepEqual(sent, [false, true]);
 });

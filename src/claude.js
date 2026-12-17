@@ -44,7 +44,7 @@ async function readSession(file, cwd, sessionId, stat, roots) {
   return { id: 'claude:' + sessionId, sessionId, cwd, provider: 'Claude',
     requiresParent: matched || inheritedMatch ? undefined : inheritedParent,
     display: finished ? 'finished' : 'unknown',
-    title: custom || generated || prompt || 'Claude session', named: !!(custom || generated), updated: stat.mtimeMs / 1000,
+    title: custom || generated || prompt || 'Claude session', custom, named: !!(custom || generated), updated: stat.mtimeMs / 1000,
     created: stat.birthtimeMs / 1000, usage, tokens: usage?.tokens };
 }
 
@@ -75,7 +75,62 @@ async function liveStates(home, rows) {
   return states;
 }
 
-async function loadClaude(folders, cache, home = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude')) {
+const claudeHome = () => process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+
+// Unlike liveStates, count a process whose record cannot be read as a user of the session.
+async function sessionInUse(sessionId, home) {
+  const dir = path.join(home, 'sessions');
+  let names;
+  try { names = await fs.promises.readdir(dir); }
+  catch (error) { if (error.code === 'ENOENT') return false; throw error; }
+  for (const name of names) {
+    const pid = Number(/^(\d+)\.json$/.exec(name)?.[1]);
+    if (!pid) continue;
+    try { process.kill(pid, 0); } // Liveness probe only. No signal is sent.
+    catch (error) { if (error.code === 'ESRCH') continue; }
+    try {
+      if (JSON.parse(await fs.promises.readFile(path.join(dir, name), 'utf8')).sessionId === sessionId) return true;
+    } catch (error) { if (error.code !== 'ENOENT') return true; }
+  }
+  return false;
+}
+
+// Append the record Claude Code writes for its own renames. Only for a session
+// that no Claude process has open, because a running one keeps its own title.
+async function saveTitle(files, sessionId, title, home = claudeHome()) {
+  if (!files.length) throw new Error('This chat has no saved Claude Code history to rename.');
+  if (await sessionInUse(sessionId, home)) {
+    throw new Error('Claude Code is using this chat. Open its tab and try again, or rename it in Claude Code.');
+  }
+  const record = JSON.stringify({ type: 'custom-title', sessionId, customTitle: title }) + '\n';
+  for (const file of files) {
+    const stat = await fs.promises.lstat(file);
+    if (!stat.isFile() || !stat.size) throw new Error('This chat has no saved Claude Code history to rename.');
+    const reader = await fs.promises.open(file, 'r');
+    const last = Buffer.alloc(1);
+    try { await reader.read(last, 0, 1, stat.size - 1); } finally { await reader.close(); }
+    // No O_CREAT: never bring back a transcript that was just deleted.
+    const writer = await fs.promises.open(file, fs.constants.O_WRONLY | fs.constants.O_APPEND);
+    try { await writer.appendFile((last[0] === 10 ? '' : '\n') + record); } finally { await writer.close(); }
+  }
+}
+
+// Titles saved here by earlier versions stay until the chat is renamed in Claude Code.
+function followClaudeTitles(saved, rows) {
+  let changed = false;
+  for (const [id, row] of rows) {
+    const local = saved?.[id];
+    if (!local?.title || row.panelOnly) continue;
+    const native = row.custom || '';
+    if (local.titleBase === undefined) local.titleBase = native;
+    else if (native && native !== local.titleBase) { delete local.title; delete local.titleBase; }
+    else continue;
+    changed = true;
+  }
+  return changed;
+}
+
+async function loadClaude(folders, cache, home = claudeHome()) {
   const rows = new Map(), seen = new Set();
   let failed = false;
   const buckets = new Map();
@@ -137,4 +192,4 @@ async function loadClaude(folders, cache, home = process.env.CLAUDE_CONFIG_DIR |
   return { rows, failed };
 }
 
-module.exports = { loadClaude };
+module.exports = { loadClaude, saveTitle, followClaudeTitles };

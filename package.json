@@ -2,7 +2,7 @@
   "name": "workspace-chats",
   "displayName": "Workspace Chats for Codex and Claude",
   "description": "Organize Codex and Claude Code chats by project in VS Code. Use either provider or both, track usage and reopen conversations in native editor tabs.",
-  "version": "0.20.27",
+  "version": "0.21.0",
   "icon": "media/ink-cyan.png",
   "license": "MIT",
   "publisher": "madorsky-net",
@@ -35,6 +35,14 @@
           "default": false,
           "scope": "window",
           "description": "Show Claude chats, usage and actions. Requires the Anthropic Claude Code extension."
+        },
+        "workspaceChats.firstProvider": {
+          "type": "string",
+          "enum": ["codex", "claude"],
+          "enumItemLabels": ["Codex", "Claude"],
+          "default": "codex",
+          "scope": "window",
+          "description": "Choose whose usage and new chat buttons come first when both Codex and Claude are enabled."
         },
         "workspaceChats.reopenRestoredChatsOnStartup": {
           "type": "string",
@@ -113,6 +121,7 @@
       { "command": "workspaceChats.new", "category": "Workspace Chats", "title": "New Chat in Editor", "icon": "$(add)" },
       { "command": "workspaceChats.find", "category": "Workspace Chats", "title": "Find Chat in This Workspace", "icon": "$(search)" },
       { "command": "workspaceChats.refresh", "category": "Workspace Chats", "title": "Refresh Chats and Usage", "icon": "$(refresh)" },
+      { "command": "workspaceChats.checkClaudeArchive", "category": "Workspace Chats", "title": "Check Claude Archive" },
       { "command": "workspaceChats.usageDetails", "category": "Workspace Chats", "title": "Usage Details" },
       { "command": "workspaceChats.statusKey", "category": "Workspace Chats", "title": "Chat Status Key" },
       { "command": "workspaceChats.newGroup", "category": "Workspace Chats", "title": "Create Group", "icon": "$(new-folder)" },

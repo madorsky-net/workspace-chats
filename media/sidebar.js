@@ -438,6 +438,9 @@ function showRowMenu(row, x, y) {
   for (const button of rowMenu.children) button.hidden = true;
   for (const command of commands) {
     const button = rowMenu.querySelector('[data-row-command="' + command + '"]');
+    if (command === 'restore') {
+      button.querySelector('span').textContent = row.querySelector('[data-action=restore]').getAttribute('aria-label');
+    }
     rowMenu.append(button);
     button.hidden = false;
   }
@@ -733,6 +736,14 @@ window.addEventListener('message', ({ data }) => {
     const codex = document.querySelector('[data-command=new]');
     const claude = document.querySelector('[data-command=newClaude]');
     const dual = data.codex && data.claude;
+    // Move the elements themselves so keyboard order follows the visual order.
+    const claudeFirst = dual && data.claudeFirst;
+    const pairs = [[codex, claude], [document.getElementById('usage'), document.getElementById('claude-usage')]];
+    for (const [codexPart, claudePart] of pairs) {
+      const swapped = !!(codexPart.compareDocumentPosition(claudePart) & Node.DOCUMENT_POSITION_PRECEDING);
+      if (swapped !== claudeFirst) codexPart[claudeFirst ? 'before' : 'after'](claudePart);
+    }
+    document.body.classList.toggle('claude-first', claudeFirst);
     codex.hidden = !data.codex;
     claude.hidden = !data.claude;
     document.body.classList.toggle('dual', dual);
