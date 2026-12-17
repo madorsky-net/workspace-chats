@@ -2043,3 +2043,48 @@ test('native Claude group and archive counts include forks and exclude unrelated
   fs.appendFileSync(file(sessions[9]),'\n'+JSON.stringify({sessionId:sessions[9],type:'user',cwd:home,message:{content:'Local'}}));
   assert.equal((await loadClaude([home],cache,home)).rows.has('claude:'+sessions[9]),true);
 });
+
+test('manual Claude refresh during discovery runs one follow-up scan in the same workspace', async () => {
+  const { SidebarView } = require('../src/sidebar');
+  const scope = { folders: ['demo'] };
+  let release, scans = 0;
+  const view = Object.assign(Object.create(SidebarView.prototype), {
+    model: { scope, providers: { claude: true } },
+    async scanClaude() {
+      if (++scans === 1) await new Promise(resolve => { release = resolve; });
+      this.claudeFlight = undefined;
+    }
+  });
+  const first = view.refreshClaude();
+  const next = view.refreshClaude(true);
+  const again = view.refreshClaude(true);
+  await view.refreshClaude();
+  assert.equal(scans, 1);
+  release();
+  await Promise.all([first, next, again]);
+  assert.equal(scans, 2);
+  scans = 0;
+  const stale = view.refreshClaude();
+  const queued = view.refreshClaude(true);
+  view.model.scope = { folders: ['other'] };
+  release();
+  await Promise.all([stale, queued]);
+  assert.equal(scans, 1);
+});
+
+test('Claude archive check distinguishes unavailable, unmatched and hidden archives without revealing identities', () => {
+  const { SidebarView } = require('../src/sidebar');
+  const scope = { folders: ['private-path'] };
+  const view = Object.assign(Object.create(SidebarView.prototype), {
+    model: { scope, providers: { claude: true }, preferences: { archiveVisibilityChosen: true } },
+    claudeScope: scope, nativeArchive: new Set(['private-id']), claudeRows: new Map()
+  });
+  assert.match(view.archiveReport(), /1 in this profile · 0 matched/);
+  view.claudeRows.set('private-id', { sessionId: 'private-id', title: 'private-title' });
+  assert.match(view.archiveReport(), /1 matched.*Turn on Show archived chats/);
+  view.model.preferences.archived = true;
+  assert.match(view.archiveReport(), /expand Archived/);
+  assert.doesNotMatch(view.archiveReport(), /private/);
+  view.archiveUnavailable = true;
+  assert.match(view.archiveReport(), /unavailable/);
+});

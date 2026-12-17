@@ -477,10 +477,10 @@ class Sidebar {
       this.sessions.renderStartup();
     }
     this.renderUsage();
-    if (this.providers?.codex === false) return this.sessions.refreshClaude();
-    void this.sessions?.refreshClaude?.();
+    const claude = this.sessions?.refreshClaude?.(force);
+    if (this.providers?.codex === false) return claude;
     const usage = this.refreshUsage(force);
-    await Promise.all([this.refreshHistory(), usage]);
+    await Promise.all([this.refreshHistory(), usage, force ? claude : undefined]);
   }
 
   refreshHistory() {
@@ -1333,6 +1333,11 @@ async function activate(context) {
     markRead: (n) => sidebar.mark(n, 'read'), markUnread: (n) => sidebar.mark(n, 'unread'),
     copyId: (n) => sidebar.rows.has(n?.id) && vscode.env.clipboard.writeText(n.id),
     reopen: (n) => sidebar.reopen(n), rename: (n) => sidebar.sessions.beginRename(n?.id), move: (n) => sidebar.move(n), pin: (n) => sidebar.pin(n, true), unpin: (n) => sidebar.pin(n, false), sort: () => sidebar.sort(),
+    checkClaudeArchive: async () => {
+      const scope = sidebar.scope;
+      await sidebar.sessions.refreshClaude(true);
+      if (scope === sidebar.scope) void vscode.window.showInformationMessage(sidebar.sessions.archiveReport());
+    },
     showArchive: () => sidebar.showArchive(), archive: (n) => sidebar.archive(n, true), restore: (n) => sidebar.archive(n, false),
     cancelArchive: (n) => sidebar.cancelArchive(n?.id),
   };

@@ -4,6 +4,10 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Retry Claude archive reads and honor manual refresh during discovery. Run Workspace Chats: Check Claude Archive to compare profile and workspace counts. Local build 0.20.28, issue #132, PR #135.
+
+## 0.20.167 - Stable - 2026-12-17
+
 - Added space between the new chat and group buttons to reduce accidental clicks. Local build 0.20.27, issue #133, PR #134.
 
 ## 0.20.164 - Stable - 2026-12-17

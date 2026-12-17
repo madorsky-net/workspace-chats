@@ -742,7 +742,21 @@ class SidebarView {
     return this.codexMark;
   }
 
-  async refreshClaude() {
+  archiveReport() {
+    if (!this.claudeEnabled()) return 'Claude is disabled in Workspace Chats.';
+    if (this.claudeScope !== this.model.scope || this.archiveUnavailable || !this.nativeArchive) {
+      return 'Claude archive unavailable. Could not read the Claude Code archive in this VS Code profile.';
+    }
+    const matches = [...this.claudeRows.values()].filter(row => this.nativeArchive.has(row.sessionId)).length;
+    const visible = this.model.preferences.archived || (!this.model.preferences.archiveVisibilityChosen && matches > 0);
+    const status = this.claudeFailed ? 'Some transcripts could not be read.' :
+      matches && !visible ? 'Turn on Show archived chats in the More menu.' :
+      matches ? 'Clear search and expand Archived to see the matches.' :
+      'Only local chats matching this workspace can appear.';
+    return `Claude archive · ${this.nativeArchive.size} in this profile · ${matches} matched in this workspace · ${this.claudeRows.size} local chats. ${status}`;
+  }
+
+  async refreshClaude(force = false) {
     const scope = this.model.scope;
     if (!this.claudeEnabled() || !scope.folders.length) {
       this.claudeCache = new Map();
@@ -754,9 +768,20 @@ class SidebarView {
       this.claudeFlight = undefined;
       return;
     }
-    if (this.claudeFlight === scope) return;
+    // Coalesce manual refreshes behind the current scan so an archive change
+    // that arrives during discovery gets a fresh profile read.
+    if (this.claudeFlight === scope) {
+      if (!force) return;
+      return this.queuedClaude ??= this.claudeTask.then(() => {
+        if (scope === this.model.scope && this.claudeEnabled()) return this.refreshClaude(true);
+      });
+    }
     this.claudeFlight = scope;
-    const cache = this.claudeCache;
+    this.queuedClaude = undefined;
+    return this.claudeTask = this.scanClaude(scope, this.claudeCache);
+  }
+
+  async scanClaude(scope, cache) {
     try {
       let result;
       try { result = await loadClaude(scope.folders, cache); }
@@ -764,6 +789,7 @@ class SidebarView {
         if (scope !== this.model.scope || cache !== this.claudeCache || !this.claudeEnabled()) return;
         if (this.claudeScope !== scope) this.claudeRows.clear();
         this.claudeScope = scope;
+        this.archiveUnavailable = true;
         this.claudeFailed = true;
         this.renderStartup();
         this.renderChats();
@@ -774,10 +800,17 @@ class SidebarView {
       const finished = [...rows.values()].filter(row => row.display === 'finished' &&
         ['running', 'waiting'].includes(this.claudeRows.get(row.id)?.display) &&
         !this.model.preferences.claude?.[row.id]?.archived);
-      this.claudeRows = rows;
       this.claudePanels = readPanels(this.model.context?.storageUri?.fsPath);
       includeOpenPanels(rows, vscode.window.tabGroups.all.flatMap(g => g.tabs), this.claudePanels, scope.folders[0]);
-      const savedArchive = readArchived(this.model.context?.globalStorageUri?.fsPath);
+      const storage = this.model.context?.globalStorageUri?.fsPath;
+      let savedArchive = readArchived(storage);
+      if (storage && !savedArchive) {
+        await new Promise(resolve => setTimeout(resolve, 250));
+        if (scope !== this.model.scope || cache !== this.claudeCache || !this.claudeEnabled()) return;
+        savedArchive = readArchived(storage);
+      }
+      this.claudeRows = rows;
+      this.archiveUnavailable = !savedArchive;
       this.nativeArchive = savedArchive ?? (this.claudeScope === scope ? this.nativeArchive : undefined);
       this.claudeScope = scope;
       this.claudeFailed = failed;
