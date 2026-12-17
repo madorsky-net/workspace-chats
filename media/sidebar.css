@@ -243,7 +243,12 @@ select { font: inherit; padding: 2px 7px; border-radius: var(--sidebar-control-r
 #claude-details { color: var(--vscode-descriptionForeground); background: transparent; border: 0; padding: 0;
   text-decoration: underline; text-underline-offset: 2px; font: inherit; white-space: nowrap; cursor: pointer }
 #claude-details:hover { color: var(--vscode-textLink-activeForeground) }
-#claude-checked { color: var(--vscode-descriptionForeground) }
+.usage-checked { color: var(--vscode-descriptionForeground); flex: none }
+footer > :last-child { margin-left: auto; flex: none; white-space: nowrap }
+@media (max-width: 310px) {
+  footer:has(.usage-checked) { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px 6px }
+  footer:has(.usage-checked) > :first-child { grid-column: 1 / -1 }
+}
 #usage, #claude-usage, #claude-report { container-type: inline-size }
 /* Separate provider sections share column sizes even when a reset or credit row is absent. */
 .limits, #claude-meters, #claude-limits {

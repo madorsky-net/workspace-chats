@@ -4,7 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
-- Create groups inline at the top of the chat list. Empty windows pick up fresh Claude limits from other windows in the same profile. Issues #121 and #124, PR #123.
+- Show the account and check time together for both providers. Issue #126, PR #123.
+- Create groups inline at the top of the chat list. Visible windows check Claude limits about every 90 seconds and share fresh reports across the same profile. Issues #121, #124 and #125, PR #123.
 
 - Browse home-directory and projectless chats in trusted local windows without an open folder. Show Ungrouped before the first custom group and reuse a successful Claude usage folder. Keep usage reset times on one line for Codex and Claude. Issues #121 and #122, PR #123.
 

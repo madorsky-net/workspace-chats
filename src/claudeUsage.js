@@ -12,11 +12,35 @@ function snapshotPath(dir) {
   return path.join(dir, 'claude-limits-' + key + '.json');
 }
 
+const refreshInterval = 90000;
+
+// A probe times out after 15 seconds. A crashed host must not block the
+// remaining windows indefinitely. A read-only profile can still probe locally.
+function claimProbe(dir) {
+  const local = () => {};
+  if (!dir) return local;
+  const lock = snapshotPath(dir) + '.lock';
+  const token = randomUUID();
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    try {
+      fs.writeFileSync(lock, token, { flag: 'wx', mode: 0o600 });
+    } catch (error) {
+      if (error.code !== 'EEXIST') return local;
+      if (Date.now() - fs.statSync(lock).mtimeMs > 30000) fs.unlinkSync(lock);
+      return;
+    }
+    return () => {
+      try { if (fs.readFileSync(lock, 'utf8') === token) fs.unlinkSync(lock); } catch {}
+    };
+  } catch { return local; }
+}
+
 function readSnapshot(dir, now = Date.now()) {
   if (!dir) return;
   try {
     const { checked, rows } = JSON.parse(fs.readFileSync(snapshotPath(dir), 'utf8'));
-    if (!Number.isFinite(checked) || checked > now || now - checked >= 900000 ||
+    if (!Number.isFinite(checked) || checked > now || now - checked >= refreshInterval ||
         !Array.isArray(rows) || !rows.length || !rows.every(row => typeof row?.label === 'string' &&
           Number.isFinite(row.used) && (row.reset == null || Number.isFinite(row.reset) && row.reset > now))) return;
     return { checked, rows };
@@ -99,6 +123,21 @@ function usageSuggested(output) {
   return /\/usageX?Showsessioncost,planusage/i.test(stripVTControlCharacters(output).replace(/\s/g, ''));
 }
 
+async function readAccount(vscode, cwd) {
+  try {
+    const extension = vscode.extensions.getExtension('anthropic.claude-code');
+    if (!extension || !cwd || !vscode.workspace.isTrusted || vscode.env.remoteName) return;
+    const binary = path.join(extension.extensionPath, 'resources', 'native-binary', process.platform === 'win32' ? 'claude.exe' : 'claude');
+    const exec = require('node:util').promisify(require('node:child_process').execFile);
+    const { stdout } = await exec(binary, ['auth', 'status', '--json'],
+      { cwd, windowsHide: true, timeout: 6000, maxBuffer: 65536 });
+    const { loggedIn, email, orgId } = JSON.parse(stdout);
+    if (!loggedIn || typeof email !== 'string' || !email.trim() || email.length > 320) return;
+    const identity = createHash('sha256').update(JSON.stringify([email, orgId])).digest('hex');
+    return { label: email.trim(), identity };
+  } catch { return undefined; }
+}
+
 // Use the official extension binary in a private terminal. Never send Enter
 // until Claude identifies /usage as a built-in command in its completion menu.
 function readUsage(vscode, cwd, signal) {
@@ -152,4 +191,4 @@ function readUsage(vscode, cwd, signal) {
   });
 }
 
-module.exports = { parseUsage, meters, readUsage, usageSuggested, readSnapshot, shareSnapshot };
+module.exports = { readAccount, parseUsage, meters, readUsage, usageSuggested, readSnapshot, shareSnapshot, claimProbe, refreshInterval };

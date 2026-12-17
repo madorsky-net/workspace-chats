@@ -460,6 +460,9 @@ test('empty window recovers a newer Claude report before retry, without shared i
   const { SidebarView } = require('../src/sidebar');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'usage-share-'));
   const original = usage.readUsage;
+  const auth = usage.readAccount;
+  usage.readAccount = async () => ({ label: 'demo@example.invalid', identity: 'demo' });
+  t.after(() => { usage.readAccount = auth; });
   t.after(() => { usage.readUsage = original; fs.rmSync(dir, { recursive: true, force: true }); });
   const calls = [];
   usage.readUsage = async (_, cwd) => {
@@ -487,7 +490,21 @@ test('empty window recovers a newer Claude report before retry, without shared i
     assert.equal(view.accountWindows[0].secret, undefined);
   }
   assert.deepEqual(calls, [os.homedir(), project]);
-  assert.equal(usage.readSnapshot(dir, folder.checkedClaude + 900000), undefined);
+  assert.equal(usage.readSnapshot(path.join(dir, 'demo'), folder.checkedClaude + 89999).rows[0].used, 22);
+  assert.equal(usage.readSnapshot(path.join(dir, 'demo'), folder.checkedClaude + 90000), undefined);
+  const next = windowFor({ folders: [project] });
+  await next.checkClaudeUsage();
+  assert.equal(calls.length, 2);
+  await next.checkClaudeUsage(true);
+  assert.equal(calls.length, 3);
+  usage.readAccount = async () => ({ label: 'other@example.invalid', identity: 'other' });
+  await empty.checkClaudeUsage(true);
+  assert.deepEqual(empty.accountWindows, []);
+  assert.equal(empty.checkedClaude, undefined);
+  const release = usage.claimProbe(dir);
+  assert.equal(usage.claimProbe(dir), undefined);
+  release();
+  usage.claimProbe(dir)();
   await usage.shareSnapshot(dir, Date.now(), [{ label: 'Weekly limit', used: 22, reset: Date.now() - 1 }]);
   assert.equal(usage.readSnapshot(dir), undefined);
 });
@@ -1100,6 +1117,7 @@ test('usage renders only the account windows actually returned', () => {
   const window = (m, pct) => ({ windowDurationMins: m, usedPercent: pct, resetsAt: 1890000000 });
   const rows = usageRows({ rateLimitsByLimitId: { codex: { primary: window(10080, 37) } } });
   assert.equal(rows.length, 1); assert.equal(rows[0].label, 'Weekly limit'); assert.equal(rows[0].resetAt, 1890000000000);
+  assert.match(usageHtml(rows, 'demo@example.invalid', true, Date.now(), Date.now()), /demo@example.invalid.*Checked .*View details/);
   const html = usageHtml(rows, 'a<&b', true, rows[0].resetAt - (4 * 24 + 4) * 3600000);
   assert.match(html, /<progress max="100" value="37"/);
   assert.equal(html.split('37%').length, 2);

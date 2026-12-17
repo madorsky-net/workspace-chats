@@ -4,7 +4,7 @@ const vscode = require('vscode');
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomBytes } = require('node:crypto');
-const { escapeHtml: esc, usageHtml } = require('./usage');
+const { escapeHtml: esc, checkedTime, usageHtml } = require('./usage');
 
 const { detailsHtml, dashboard } = require('./usageDetails');
 const { sortChats, sortOptions, compactTokens, plain } = require('./catalog');
@@ -208,7 +208,7 @@ class SidebarView {
         </form>
       </dialog>
       <details id="claude-usage" hidden open><summary>Claude usage</summary><div id="claude-meters"></div>
-        <footer><span id="claude-checked"></span><button id="claude-details">View details</button></footer></details>
+        <footer><span id="claude-account"></span><span class="usage-checked" id="claude-checked"></span><button id="claude-details">View details</button></footer></details>
       <dialog id="claude-dialog" aria-labelledby="claude-title">
         <header><h2 id="claude-title">Claude usage</h2><button id="close-claude" aria-label="Close Claude usage" autofocus>×</button></header>
         <div id="claude-report"><div id="claude-limits"></div>
@@ -669,7 +669,7 @@ class SidebarView {
     if (!this.ready || !this.visible) return;
     const { scope, usageRows, accountLabel } = this.model;
     const enabled = scope.folders.length > 0;
-    this.publish('usage', usageHtml(enabled ? usageRows : [{ label: scope.message }], accountLabel, enabled),
+    this.publish('usage', usageHtml(enabled ? usageRows : [{ label: scope.message }], accountLabel, enabled, Date.now(), this.model.usageChecked),
       { top: vscode.workspace.getConfiguration('workspaceChats').get('usagePosition') === 'top' });
   }
 
@@ -769,23 +769,37 @@ class SidebarView {
     // Claude account limits are not project-specific. Never accept a folder trust dialog.
     let cwd = scope.noFolder && typeof saved === 'string' && path.isAbsolute(saved) ? saved : scope.folders[0];
     if (!this.claudeEnabled() || !cwd || !scope.folders.length || !this.visible || !this.ready || this.usageCheck) return;
-    const dir = this.model.context.globalStorageUri?.fsPath;
+    if (this.authFlight) return;
+    if (force || Date.now() - (this.lastAuth || 0) >= claudeUsage.refreshInterval) {
+      this.authFlight = true;
+      let account;
+      try { account = await claudeUsage.readAccount(vscode, cwd); }
+      finally { this.authFlight = false; }
+      if (scope !== this.model.scope || !this.claudeEnabled() || !this.visible || !this.ready) return;
+      if (this.claudeAccount?.identity !== account?.identity) {
+        this.accountWindows = this.checkedClaude = this.lastAttempt = undefined;
+      }
+      this.claudeAccount = account;
+      this.lastAuth = Date.now();
+    }
+    const root = this.model.context.globalStorageUri?.fsPath;
+    const dir = root && this.claudeAccount ? path.join(root, this.claudeAccount.identity) : undefined;
     const adopt = () => {
-      if (!scope.noFolder) return false;
       const snapshot = claudeUsage.readSnapshot(dir);
       if (!snapshot || snapshot.checked < (this.checkedClaude || 0)) return false;
       this.accountWindows = snapshot.rows;
       this.checkedClaude = snapshot.checked;
       return true;
     };
-    if (!force && adopt()) { this.renderProviders(); return; }
     const expired = this.accountWindows?.some(row => row.reset && row.reset <= Date.now());
-    const interval = expired || !this.accountWindows?.length ? 60000 : 900000;
+    const interval = expired || !this.accountWindows?.length ? 60000 : claudeUsage.refreshInterval;
+    if (!force && adopt()) { this.renderProviders(); return; }
     if (!force && Date.now() - (this.lastAttempt || 0) < interval) return;
+    const release = force ? () => {} : claudeUsage.claimProbe(dir);
+    if (!release) return; // Another window is checking. Pick up its result on the next poll.
     const check = this.usageCheck = new AbortController();
     this.lastAttempt = Date.now();
     this.renderProviders();
-    let rows;
     try {
       if (interactive && scope.noFolder && !this.accountWindows?.length) {
         const selected = await vscode.window.showOpenDialog({
@@ -796,23 +810,24 @@ class SidebarView {
         if (!selected?.length || selected[0].scheme !== 'file' || check.signal.aborted || scope !== this.model.scope) return;
         cwd = selected[0].fsPath;
       }
-      rows = await claudeUsage.readUsage(vscode, cwd, check.signal);
-    } catch { rows = []; }
-    finally {
+      let rows;
+      try { rows = await claudeUsage.readUsage(vscode, cwd, check.signal); }
+      catch { rows = []; }
+      if (check.signal.aborted || scope !== this.model.scope) return;
+      if (!rows.length && adopt()) return;
+      this.accountWindows = rows;
+      this.checkedClaude = rows.length ? Date.now() : undefined;
+      if (rows.length) {
+        if (cwd !== saved) void storage.update(key, cwd).then(undefined, () => {});
+        await claudeUsage.shareSnapshot(dir, this.checkedClaude, rows);
+      }
+    } finally {
+      release();
       if (check === this.usageCheck) {
         this.usageCheck = undefined;
-        if (!rows || scope !== this.model.scope) this.renderProviders();
+        this.renderProviders();
       }
     }
-    if (check.signal.aborted || scope !== this.model.scope) return;
-    if (rows.length && cwd !== saved) {
-      void storage.update(key, cwd).then(undefined, () => {});
-    }
-    if (!rows.length && adopt()) { this.renderProviders(); return; }
-    this.accountWindows = rows;
-    this.checkedClaude = rows.length ? Date.now() : undefined;
-    if (rows.length) await claudeUsage.shareSnapshot(dir, this.checkedClaude, rows);
-    this.renderProviders();
   }
 
   renderProviders() {
@@ -823,13 +838,13 @@ class SidebarView {
     if (this.claudeFailed || totals.length < rows.length) total += ' (partial)';
     if (!claude) {
       this.usageCheck?.abort();
-      this.usageCheck = this.lastAttempt = this.accountWindows = this.checkedClaude = undefined;
+      this.claudeAccount = this.lastAuth = this.usageCheck = this.lastAttempt = this.accountWindows = this.checkedClaude = undefined;
     }
     const windows = this.accountWindows || [];
     const status = this.usageCheck ? 'Checking limits…' : this.checkedClaude ?
-      'Checked ' + new Date(this.checkedClaude).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) :
+      checkedTime(this.checkedClaude) :
       'Plan limits unavailable';
-    this.publish('providers', claudeUsage.meters(windows), { ...this.model.providers, total, status,
+    this.publish('providers', claudeUsage.meters(windows), { ...this.model.providers, total, status, account: this.claudeAccount?.label || 'Claude',
       noFolder: !!this.model.scope.noFolder, checking: !!this.usageCheck, codexMark: claude && this.model.providers.codex && this.codexProviderMark(), claudeMark: claude && this.model.providers.codex && this.claudeProviderMark() });
   }
 

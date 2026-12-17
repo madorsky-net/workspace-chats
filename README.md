@@ -39,7 +39,7 @@ To bring a chat back, choose **… → Show archived chats**, right-click the co
 
 **No folder open?** Workspace Chats shows conversations started in your home directory and chats Codex marks as projectless. Unassigned chats appear under **Ungrouped**. Opening a folder switches the list back to that project.
 
-An empty window can use a Claude limits report from another window in the same profile until the next reset or for up to 15 minutes. The local report contains the check time and usage figures only. Workspace Chats also remembers the last folder where the usage check succeeded. If limits are unavailable in an empty window, select **Claude usage ? View details ? Refresh** and choose a folder Claude Code already trusts. This keeps your chat list unchanged.
+While the sidebar is visible, Codex and Claude check account limits about every 90 seconds. Both footers show the account when available and the time of the last successful report. Claude Code supplies its email through `auth status --json`. Windows signed into the same Claude account and organization in the same profile share a fresh Claude report until the next reset or for up to 90 seconds. The local report contains the check time and usage figures only. Workspace Chats also remembers the last folder where the usage check succeeded. If limits are unavailable in an empty window, select **Claude usage ? View details ? Refresh** and choose a folder Claude Code already trusts. This keeps your chat list unchanged.
 
 **Missing a chat?** Open the folder where you started it and clear the search and filters. A separate Git worktree has its own history. If a Codex tab fails to load, copy any draft and save attachments before choosing **Reopen Chat Editor**.
 

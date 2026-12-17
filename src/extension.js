@@ -293,7 +293,7 @@ class Sidebar {
     this.inFlight = undefined;
     this.usageFlight = undefined;
     this.nextUsage = 0;
-    this.accountLabel = undefined;
+    this.accountLabel = this.usageChecked = undefined;
     this.closeDetails();
     this.providers = providers();
     const { codex, claude } = this.providers;
@@ -343,6 +343,7 @@ class Sidebar {
 
   applyUsage(result) {
     const entries = usageRows(result);
+    this.usageChecked = entries.length ? Date.now() : undefined;
     if (result?.accountId) {
       const key = 'workspaceChats.dailyAllowance';
       const previous = this.allowanceBaseline ?? this.context.globalState.get(key);
@@ -453,7 +454,7 @@ class Sidebar {
         }
       } catch {
         if (epoch !== this.epoch) return;
-        this.accountLabel = undefined;
+        this.accountLabel = this.usageChecked = undefined;
         this.usageRows = [{ label: 'Usage unavailable', detail: 'Check Codex sign-in or refresh' }];
         this.renderUsage();
         if (details && this.details === details && !this.detailsBusy) {

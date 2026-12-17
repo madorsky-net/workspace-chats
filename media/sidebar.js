@@ -704,6 +704,9 @@ window.addEventListener('message', ({ data }) => {
     document.getElementById('claude-total').textContent = data.total;
     document.getElementById('claude-meters').innerHTML = data.html;
     document.getElementById('claude-limits').innerHTML = data.html;
+    const account = document.getElementById('claude-account');
+    account.textContent = data.account;
+    account.setAttribute('aria-description', data.account);
     document.getElementById('claude-checked').textContent = data.status;
     document.getElementById('claude-status').textContent = data.html || data.checking ? data.status :
       data.noFolder ? 'Select Refresh to choose a folder Claude Code already trusts. This checks account limits without changing your chat list.' :
