@@ -33,7 +33,9 @@ Create a group with the folder button. Click **+** on the group to start a conve
 
 To bring a chat back, choose **… → Show archived chats**, right-click the conversation and select **Restore Chat**. Codex uses its own archive. Claude archives and renamed titles apply to this workspace’s sidebar.
 
-**No folder open?** Workspace Chats shows conversations started in your home directory and chats Codex marks as projectless. Opening a folder switches the list back to that project.
+**No folder open?** Workspace Chats shows conversations started in your home directory and chats Codex marks as projectless. Unassigned chats appear under **Ungrouped**. Opening a folder switches the list back to that project.
+
+For Claude account limits, Workspace Chats remembers the last folder where the usage check succeeded. If limits are unavailable in an empty window, select **Claude usage ? View details ? Refresh** and choose a folder Claude Code already trusts. This keeps your chat list unchanged.
 
 **Missing a chat?** Open the folder where you started it and clear the search and filters. A separate Git worktree has its own history. If a Codex tab fails to load, copy any draft and save attachments before choosing **Reopen Chat Editor**.
 
@@ -67,9 +69,9 @@ While pricing is enabled, Workspace Chats checks [Models.dev](https://models.dev
 
 ### Account limits
 
-![Single-line reset times for both providers in a narrow sidebar](docs/screenshots/v0.20.21/usage-330.png)
+![Usage above two ungrouped chats in an empty VS Code window](docs/screenshots/v0.20.21/no-folder.png)
 
-**Figure: The bars adjust to keep hours and minutes together.**
+**Figure: Usage countdowns stay on one line above the Ungrouped chats.**
 
 Hover over a countdown for the local reset time. Choose **View details** to see the numbers behind a meter.
 

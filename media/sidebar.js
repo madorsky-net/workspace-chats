@@ -687,6 +687,7 @@ window.addEventListener('message', ({ data }) => {
     document.getElementById('claude-limits').innerHTML = data.html;
     document.getElementById('claude-checked').textContent = data.status;
     document.getElementById('claude-status').textContent = data.html || data.checking ? data.status :
+      data.noFolder ? 'Select Refresh to choose a folder Claude Code already trusts. This checks account limits without changing your chat list.' :
       'Claude Code did not report limits. Check /usage in a trusted local workspace or open usage online.';
     document.getElementById('refresh-claude').disabled = data.checking;
     const codex = document.querySelector('[data-command=new]');

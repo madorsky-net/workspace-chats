@@ -427,6 +427,34 @@ test('Claude-only bypasses Codex usage, history, pending archives, group sync an
   assert.throws(() => model.backend(), /Enable Codex/);
 });
 
+test('Claude usage accepts a redraw but requires the built-in command description', () => {
+  const { usageSuggested } = require('../src/claudeUsage');
+  assert.ok(usageSuggested('/usage Show session cost, plan usage'));
+  assert.ok(usageSuggested('/usage>/usage\x1b[0mXShow session cost, plan usage, and activity'));
+  assert.ok(!usageSuggested('/usage Trust this folder?'));
+  assert.ok(!usageSuggested('/usage-custom Show session cost, plan usage'));
+});
+
+test('Claude usage reuses a successful folder in empty windows without changing history scope', async t => {
+  const usage = require('../src/claudeUsage');
+  const { SidebarView } = require('../src/sidebar');
+  const read = usage.readUsage;
+  t.after(() => { usage.readUsage = read; });
+  const calls = [];
+  let saved;
+  usage.readUsage = async (_, cwd) => { calls.push(cwd); return [{ label: 'Weekly limit', used: 21 }]; };
+  const view = Object.assign(Object.create(SidebarView.prototype), {
+    ready: true, renderProviders() {}, model: { providers: { claude: true }, scope: { folders: [project] },
+      context: { globalState: { get: () => saved, update: async (_, value) => { saved = value; } } } }
+  });
+  Object.defineProperty(view, 'visible', { value: true });
+  await view.checkClaudeUsage(true);
+  view.model.scope = { noFolder: true, folders: [os.homedir()] };
+  await view.checkClaudeUsage(true);
+  assert.deepEqual(calls, [project, project]);
+  assert.deepEqual(view.model.scope.folders, [os.homedir()]);
+});
+
 test('no-folder Claude history reads only the home transcript bucket and exact cwd', async t => {
   const { loadClaude } = require('../src/claude');
   const config = fs.mkdtempSync(path.join(os.tmpdir(), 'empty-claude-'));
@@ -1185,6 +1213,9 @@ test('workspace groups survive storage, ignore cancelled input and keep chats af
   assert.equal(p.groups.length, 0);
   assert.equal(Object.keys(p.assignments).length, 0);
   assert.equal(treeNodes(m).length, 2);
+  const emptyWindow = { ...m, scope: { noFolder: true } };
+  assert.deepEqual(treeNodes(emptyWindow), [{ kind: 'group', id: ':ungrouped', label: 'Ungrouped', count: 2 }]);
+  assert.equal(treeNodes(emptyWindow, treeNodes(emptyWindow)[0]).length, 2);
   p.archived = true;
   assert.equal(treeNodes(m).at(-1).id, ':archived');
   assert.deepEqual(treeNodes(m, { kind: 'group', id: ':archived' }).map((r) => r.id), [ids[2]]);

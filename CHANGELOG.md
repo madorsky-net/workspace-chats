@@ -4,7 +4,7 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
-- Browse home-directory and projectless chats in trusted local windows without an open folder. Keep usage reset times on one line for Codex and Claude. Issues #121 and #122, PR #123.
+- Browse home-directory and projectless chats in trusted local windows without an open folder. Show Ungrouped before the first custom group and reuse a successful Claude usage folder. Keep usage reset times on one line for Codex and Claude. Issues #121 and #122, PR #123.
 
 - Remove empty linked groups from Workspace Chats and move populated groups' Claude chats to Ungrouped before removal. Claude Code keeps the empty group. Issue #119.
 

@@ -478,7 +478,7 @@ class SidebarView {
       return;
     }
     if (this.model.providers?.codex === false && ['saveSections', 'saveModel', 'loadModels', 'redeemReset'].includes(message.type)) return;
-    if (message.type === 'refreshClaudeUsage') return this.checkClaudeUsage(true);
+    if (message.type === 'refreshClaudeUsage') return this.checkClaudeUsage(true, true);
     if (message.type === 'toolbar' && message.command === 'refresh') void this.checkClaudeUsage(true);
     if (message.type === 'saveFirstUse') return this.model.saveFirstUse(message.emoji, message.sections, message.codex, message.claude);
     if (message.type === 'usagePeriod' && ['recent', 'month', 'cycle'].includes(message.period)) {
@@ -750,19 +750,42 @@ class SidebarView {
     return this.claudeMark;
   }
 
-  async checkClaudeUsage(force = false) {
-    const cwd = this.model.scope.folders[0];
+  async checkClaudeUsage(force = false, interactive = false) {
+    const scope = this.model.scope;
+    const storage = this.model.context.globalState;
+    const key = 'workspaceChats.lastClaudeUsageFolder';
+    const saved = storage.get(key);
+    // Claude account limits are not project-specific. Never accept a folder trust dialog.
+    let cwd = scope.noFolder && typeof saved === 'string' && path.isAbsolute(saved) ? saved : scope.folders[0];
     const expired = this.accountWindows?.some(row => row.reset && row.reset <= Date.now());
     if (!this.claudeEnabled() || !cwd || !this.visible || !this.ready || this.usageCheck ||
-        Date.now() - (this.lastAttempt || 0) < (force ? 0 : expired ? 60000 : 900000)) return;
+        Date.now() - (this.lastAttempt || 0) < (force ? 0 : expired || !this.accountWindows?.length ? 60000 : 900000)) return;
     const check = this.usageCheck = new AbortController();
     this.lastAttempt = Date.now();
     this.renderProviders();
     let rows;
-    try { rows = await claudeUsage.readUsage(vscode, cwd, check.signal); }
-    catch { rows = []; }
-    if (check !== this.usageCheck) return;
-    this.usageCheck = undefined;
+    try {
+      if (interactive && scope.noFolder && !this.accountWindows?.length) {
+        const selected = await vscode.window.showOpenDialog({
+          title: 'Choose a folder already trusted by Claude Code for account limits only',
+          openLabel: 'Check Claude usage', canSelectFiles: false, canSelectFolders: true, canSelectMany: false,
+          defaultUri: vscode.Uri.file(cwd)
+        });
+        if (!selected?.length || selected[0].scheme !== 'file' || check.signal.aborted || scope !== this.model.scope) return;
+        cwd = selected[0].fsPath;
+      }
+      rows = await claudeUsage.readUsage(vscode, cwd, check.signal);
+    } catch { rows = []; }
+    finally {
+      if (check === this.usageCheck) {
+        this.usageCheck = undefined;
+        if (!rows || scope !== this.model.scope) this.renderProviders();
+      }
+    }
+    if (check.signal.aborted || scope !== this.model.scope) return;
+    if (rows.length && cwd !== saved) {
+      void storage.update(key, cwd).then(undefined, () => {});
+    }
     this.accountWindows = rows;
     this.checkedClaude = rows.length ? Date.now() : undefined;
     this.renderProviders();
@@ -783,7 +806,7 @@ class SidebarView {
       'Checked ' + new Date(this.checkedClaude).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) :
       'Plan limits unavailable';
     this.publish('providers', claudeUsage.meters(windows), { ...this.model.providers, total, status,
-      checking: !!this.usageCheck, codexMark: claude && this.model.providers.codex && this.codexProviderMark(), claudeMark: claude && this.model.providers.codex && this.claudeProviderMark() });
+      noFolder: !!this.model.scope.noFolder, checking: !!this.usageCheck, codexMark: claude && this.model.providers.codex && this.codexProviderMark(), claudeMark: claude && this.model.providers.codex && this.claudeProviderMark() });
   }
 
   renderStartup() {
@@ -837,7 +860,7 @@ class SidebarView {
     }
     const groupButtons = providerMark ? providerGroupActions(providerMark, this.claudeProviderMark()) :
       codex ? groupActions : showClaude ? claudeGroupActions : actionButtons([['rename', 'Rename group', renameIcon]]);
-    const children = parent => treeNodes({ rows, preferences: this.model.preferences,
+    const children = parent => treeNodes({ rows, scope: this.model.scope, preferences: this.model.preferences,
       chatNotice: rows.size || this.model.preferences.archived || this.model.preferences.groups.length ?
         this.model.chatNotice : this.model.chatNotice || (codex || showClaude ? (this.model.scope.noFolder ? 'No chats without a folder yet.' : 'No chats in this workspace yet.') : undefined) }, parent);
     const ranks = new Map(sortChats([...rows.values()], this.model.preferences).map((r, i) => [r.id, i]));

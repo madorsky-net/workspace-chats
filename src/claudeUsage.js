@@ -58,6 +58,11 @@ function meters(rows, now = Date.now()) {
   }).join('');
 }
 
+// A cursor redraw can leave an X between the command and its description.
+function usageSuggested(output) {
+  return /\/usageX?Showsessioncost,planusage/i.test(stripVTControlCharacters(output).replace(/\s/g, ''));
+}
+
 // Use the official extension binary in a private terminal. Never send Enter
 // until Claude identifies /usage as a built-in command in its completion menu.
 function readUsage(vscode, cwd, signal) {
@@ -95,7 +100,8 @@ function readUsage(vscode, cwd, signal) {
       if (done) return;
       output = (output + chunk).slice(-65536);
       if (!submitted) {
-        if (/\/usageShowsessioncost,planusage/i.test(stripVTControlCharacters(output).replace(/\s/g, ''))) {
+        if (/safetycheck.*trust/i.test(stripVTControlCharacters(output).replace(/\s/g, ''))) return abort();
+        if (usageSuggested(output)) {
           submitted = true;
           output = '';
           send('\r');
@@ -110,4 +116,4 @@ function readUsage(vscode, cwd, signal) {
   });
 }
 
-module.exports = { parseUsage, meters, readUsage };
+module.exports = { parseUsage, meters, readUsage, usageSuggested };
