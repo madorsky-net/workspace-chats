@@ -1012,6 +1012,90 @@ test('empty-window Codex history includes exact home and explicit projectless ID
   assert.deepEqual((await client.list([home])).map(r => r.id), [ids[0]]);
 });
 
+test('a mapped drive includes its UNC history alongside Claude without a custom group', { skip: process.platform !== 'win32' }, async t => {
+  const drive = 'Z:\\demo', share = '\\\\files.example.invalid\\projects\\demo';
+  const stored = path.toNamespacedPath(share);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mapped-workspace-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const client = Object.assign(Object.create(Codex.prototype), { codexHome: home });
+  const db = new DatabaseSync(path.join(home, 'state_5.sqlite'));
+  db.exec('CREATE TABLE threads (id TEXT PRIMARY KEY, archived INTEGER, cwd TEXT)');
+  const insert = db.prepare('INSERT INTO threads VALUES (?, ?, ?)');
+  insert.run(ids[0], 0, stored.toUpperCase());
+  insert.run(ids[1], 0, share);
+  insert.run(ids[2], 0, stored + '-old');
+  const hidden = randomUUID(), moved = randomUUID(), archived = randomUUID();
+  insert.run(hidden, 0, stored);
+  insert.run(moved, 0, stored);
+  insert.run(archived, 1, stored);
+  db.close();
+  const model = { rows: new Map(), preferences: { groups: [], assignments: {}, pins: [], sort: 'updated' } };
+  assert.deepEqual(treeNodes(model), []);
+  const claude = 'claude:' + ids[2];
+  model.rows.set(claude, { id: claude, provider: 'Claude', updated: 100 });
+  let online = true;
+  t.mock.method(fs.promises, 'realpath', async folder => {
+    assert.equal(folder, drive);
+    if (!online) throw new Error('Unavailable');
+    return share;
+  });
+  client.request = async (method, params) => {
+    assert.equal(method, 'thread/list');
+    assert.equal(params.currentAccountOnly, true);
+    if (params.includedThreadIds) {
+      assert.equal(params.cwd, undefined);
+      assert.equal(params.useStateDbOnly, true);
+      if (params.archived) {
+        assert.deepEqual(params.includedThreadIds, [archived]);
+        return { data: [input(archived, share)] };
+      }
+      assert.deepEqual(params.includedThreadIds.sort(), [ids[0], hidden, moved].sort());
+      // The account cannot see hidden, and moved now belongs to a different folder.
+      return { data: [input(ids[0], share), input(moved, share + '-old'), input(ids[2], share)] };
+    }
+    assert.deepEqual(params.cwd, online ? [drive, share] : [drive]);
+    return { data: params.archived ? [] : [input(ids[1], drive), input(ids[2], share + '-old')] };
+  };
+  for (const chat of await client.list([drive])) {
+    assert.equal(chat.cwd, drive);
+    model.rows.set(chat.id, chat);
+  }
+  const [group] = treeNodes(model);
+  assert.deepEqual(group, { kind: 'group', id: ':ungrouped', label: 'Ungrouped', count: 3 });
+  assert.deepEqual(treeNodes(model, group).map(n => n.id).sort(), [ids[0], ids[1], claude].sort());
+  model.preferences.groups.push({ id: 'planned', label: 'Planned' });
+  assert.deepEqual(treeNodes(model, group).map(n => n.id).sort(), [ids[0], ids[1], claude].sort());
+  assert.equal((await client.list([drive], true, archived))[0].archived, true);
+  online = false;
+  assert.deepEqual((await client.list([drive])).map(r => r.id), [ids[1]]);
+});
+
+test('network history recovers multiple ID batches and retains folder results without an index', { skip: process.platform !== 'win32' }, async t => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'unc-batches-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const share = '\\\\files.example.invalid\\projects\\demo';
+  t.mock.method(fs.promises, 'realpath', async folder => folder);
+  const client = Object.assign(Object.create(Codex.prototype), { codexHome: home });
+  const calls = [];
+  client.request = async (_, { cwd, includedThreadIds: batch, cursor, currentAccountOnly }) => {
+    assert.equal(currentAccountOnly, true);
+    if (cwd) return { data: [input(ids[0], share)] };
+    calls.push([batch.length, cursor]);
+    const start = Number(cursor);
+    return { data: batch.slice(start, start + 60).map(id => input(id, share)),
+      nextCursor: start + 60 < batch.length ? String(start + 60) : null };
+  };
+  assert.deepEqual((await client.list([share])).map(row => row.id), [ids[0]]);
+  const extra = Array.from({ length: 101 }, () => randomUUID());
+  const db = new DatabaseSync(path.join(home, 'state_5.sqlite'));
+  db.exec('CREATE TABLE threads (id TEXT PRIMARY KEY, archived INTEGER, cwd TEXT)');
+  const insert = db.prepare('INSERT INTO threads VALUES (?, 0, ?)');
+  for (const id of extra) insert.run(id, path.toNamespacedPath(share));
+  db.close();
+  assert.deepEqual((await client.list([share])).map(row => row.id).sort(), [ids[0], ...extra].sort());
+  assert.deepEqual(calls, [[100, null], [100, '60'], [1, null]]);
+});
+
 test('every history page is scoped to the account and the roots, foreign rows are rejected independently', async () => {
   let call = 0;
   const client = Object.create(Codex.prototype);
@@ -1281,7 +1365,8 @@ test('workspace groups survive storage, ignore cancelled input and keep chats af
   await m.removeGroup({ id: group.id });
   assert.equal(p.groups.length, 0);
   assert.equal(Object.keys(p.assignments).length, 0);
-  assert.equal(treeNodes(m).length, 2);
+  assert.deepEqual(treeNodes(m), [{ kind: 'group', id: ':ungrouped', label: 'Ungrouped', count: 2 }]);
+  assert.deepEqual(treeNodes(m, treeNodes(m)[0]).map(n => n.id), ids.slice(0, 2));
   const emptyWindow = { ...m, scope: { noFolder: true } };
   assert.deepEqual(treeNodes(emptyWindow), [{ kind: 'group', id: ':ungrouped', label: 'Ungrouped', count: 2 }]);
   assert.equal(treeNodes(emptyWindow, treeNodes(emptyWindow)[0]).length, 2);

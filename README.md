@@ -18,6 +18,12 @@ Find the conversation you started in this project and pick up where you left off
 
 ## Find and organize chats
 
+Chats start in **Ungrouped**. You can open them there without creating a group. If you use a mapped drive, Workspace Chats also looks for Codex chats saved under the folder’s network path when Windows can resolve it.
+
+![Ungrouped with one Claude chat and two Codex chats in a folder without custom groups](docs/screenshots/v0.21.1/ungrouped.png)
+
+**Figure: Ungrouped shows chats from both providers before you create your first group.**
+
 Search both providers by title, or use the filter to see which chats need a reply. Open **…** for workspace actions. Right-click a conversation to rename, pin, move or archive just that chat.
 
 | Workspace menu | Chat menu |
@@ -164,7 +170,7 @@ Claude Code lets other extensions move a chat only into a group. These Claude ac
 
 In a window without folders, Workspace Chats reads the projectless thread IDs in local Codex state and filters current-account history against those IDs and your home directory. It checks only the home project in Claude Code.
 
-Workspace Chats reads local history and activity for enabled providers and stores organization preferences in VS Code. It uses your existing sign-ins to check account usage. It sends no chat prompts and collects no telemetry. Screenshots use sample data.
+Workspace Chats reads local history and activity for enabled providers and stores organization preferences in VS Code. For Windows network folders, it checks the local Codex index for matching chat IDs that the folder query missed. Codex must confirm those chats belong to the current account, and Workspace Chats checks the folder again. It uses your existing sign-ins to check account usage. It sends no chat prompts and collects no telemetry. Screenshots use sample data.
 
 Tested on Windows x64. macOS and Linux are unverified. Remote, WSL and untrusted workspaces are unsupported.
 

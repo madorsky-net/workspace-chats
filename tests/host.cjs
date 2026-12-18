@@ -114,7 +114,15 @@ exports.run = async function () {
     assert.ok(!sidebar.preferences.pins.includes(fixture.ids[0]));
     await sidebar.backend().accountLabel();
     pass('Usage Position switched between top and bottom in VS Code, and the packaged account-label request succeeded');
-    assert.equal(sidebar.tree.getChildren().length, 2);
+    const roots = sidebar.tree.getChildren();
+    assert.deepEqual(roots, [{ kind: 'group', id: ':ungrouped', label: 'Ungrouped', count: 2 }]);
+    assert.deepEqual(sidebar.tree.getChildren(roots[0]).map(n => n.id).sort(), fixture.ids.slice(0, 2).sort());
+    const alias = path.join(fixture.dir, 'project-alias');
+    fs.symlinkSync(fixture.folders[0], alias, process.platform === 'win32' ? 'junction' : 'dir');
+    const aliased = await sidebar.backend().list([alias]);
+    assert.deepEqual(aliased.map(r => r.id).sort(), fixture.ids.slice(0, 2).sort());
+    assert.ok(aliased.every(r => r.cwd === alias));
+    pass('Ungrouped shows both Codex chats before group creation and folder aliases return the same two chats');
     const item = sidebar.tree.getTreeItem({ kind: 'chat', id: fixture.ids[0] });
     assert.equal(item.iconPath, sidebar.icons.unread);
     assert.match(item.tooltip, /reply you haven’t read/);
@@ -338,6 +346,23 @@ exports.run = async function () {
     assert.deepEqual(scopes.map((r) => r.id).sort(), fixture.ids.slice().sort());
     pass('Multi-root query returned both open roots');
     const client = sidebar.backend();
+    if (process.platform === 'win32') {
+      // Use only the disposable neighboring project. The share need not exist.
+      const share = '\\\\localhost\\workspace-chats-' + randomUUID() + '\\demo';
+      const index = new DatabaseSync(path.join(fixture.home, 'state_5.sqlite'));
+      const neighbor = fixture.ids[2];
+      const original = index.prepare('SELECT cwd FROM threads WHERE id=?').get(neighbor).cwd;
+      const move = index.prepare('UPDATE threads SET cwd=? WHERE id=?');
+      try {
+        move.run(path.toNamespacedPath(share), neighbor);
+        assert.deepEqual((await client.list([share])).map(row => row.id), [neighbor]);
+        assert.equal((await client.list([share], false, neighbor))[0].cwd, share);
+      } finally {
+        move.run(original, neighbor);
+        index.close();
+      }
+      pass('The packaged reader recovers extended UNC history through current-account Codex queries');
+    }
     const defaults = await client.modelDefaults();
     const model = defaults.models.find((entry) => entry.supportedReasoningEfforts.length > 1);
     assert.ok(model);
