@@ -1340,6 +1340,105 @@ test('read-only activity lookup returns status and question presence only, scope
   } finally { history.close(); db.close(); fs.unlinkSync(file); fs.rmdirSync(dir); }
 });
 
+function sectionFixture(t) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'section-'));
+  const db = new DatabaseSync(path.join(home, 'state_5.sqlite'));
+  t.after(() => { db.close(); fs.rmSync(home, { recursive: true }); });
+  db.exec('CREATE TABLE thread_sections(id, name, appearance); CREATE TABLE threads(thread_section_id, archived); CREATE TABLE projects(metadata)');
+  const name = 'Chats | Sample | Plans';
+  const group = { id: 'plans', label: 'Plans', sectionId: ids[0], sectionName: name };
+  const data = [{ id: ids[0], name: name + ' (2)' }, { id: ids[1], name }];
+  for (const s of data) db.prepare('INSERT INTO thread_sections VALUES (?, ?, NULL)').run(s.id, s.name);
+  const model = Object.create(Sidebar.prototype);
+  const client = { codexHome: home, list: async () => [], request: async method => {
+    assert.equal(method, 'threadSection/list');
+    return { data };
+  } };
+  model.preferences = { groups: [group], sectionWorkspace: 'Sample', sectionSync: true,
+    assignments: { ['claude:' + ids[2]]: group.id }, sectionMoves: {} };
+  model.scope = { folders: [home] };
+  model.backend = () => client;
+  model.save = async () => { model.saved = structuredClone(model.preferences); };
+  return { client, group, db, model, data };
+}
+
+test('linked section cleanup protects archived chats, desktop items, renames and unreadable state', async t => {
+  const { client, group, db, model, data } = sectionFixture(t);
+  const { sectionEmpty } = require('../src/sections');
+  const check = () => sectionEmpty(data[0], client.codexHome);
+  assert.ok(check());
+  db.prepare('INSERT INTO threads VALUES (?, 1)').run(group.sectionId);
+  assert.equal(check(), false);
+  db.exec('DELETE FROM threads');
+  db.prepare('INSERT INTO projects VALUES (?)').run(JSON.stringify({ section: group.sectionId }));
+  assert.equal(check(), false);
+  db.exec('DELETE FROM projects');
+  const state = path.join(client.codexHome, '.codex-global-state.json');
+  fs.writeFileSync(state, JSON.stringify({ owner: { 'sidebar-custom-sections-v3': { sample: {
+    sections: [{ id: group.sectionId, items: ['page'] }] } } } }));
+  assert.equal(check(), false);
+  fs.writeFileSync(state, '{');
+  assert.equal(check(), false);
+  fs.unlinkSync(state);
+  assert.ok(check());
+  data[0].name = 'Personal';
+  db.prepare('UPDATE thread_sections SET name=? WHERE id=?').run(data[0].name, group.sectionId);
+  await model.syncGroups();
+  assert.equal(group.sectionId, ids[0]);
+  assert.equal(model.sectionWarning, undefined);
+  db.exec('DROP TABLE projects');
+  assert.equal(check(), false);
+});
+
+test('deleting the final group saves the link through disabled sync, missing accounts and retries', async t => {
+  const { client, model, group, data } = sectionFixture(t);
+  const previous = vs.window.showWarningMessage;
+  t.after(() => { vs.window.showWarningMessage = previous; });
+  vs.window.showWarningMessage = () => {};
+  model.preferences.sectionSync = false;
+  const calls = [];
+  let available = false;
+  client.request = async (method, params) => {
+    calls.push(method);
+    if (method === 'threadSection/list') return { data: available ? data : data.slice(1) };
+    assert.equal(method, 'threadSection/delete');
+    assert.deepEqual(params, { sectionId: ids[0] });
+    if (calls.length === 3) throw Error('busy');
+  };
+  await model.removeGroup(group);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(model.saved.sectionCleanup, { [ids[0]]: group.sectionName });
+  model.preferences = structuredClone(model.saved);
+  model.preferences.sectionSync = true;
+  await model.syncGroups();
+  assert.deepEqual(calls, ['threadSection/list']);
+  available = true;
+  await model.syncGroups();
+  assert.equal(model.sectionWarning, 'busy');
+  assert.ok(model.preferences.sectionCleanup[ids[0]]);
+  await model.syncGroups();
+  assert.equal(model.sectionWarning, undefined);
+  assert.deepEqual(model.saved.sectionCleanup, {});
+  await model.syncGroups();
+  assert.equal(calls.length, 5);
+});
+
+test('desktop moves empty a linked section without removing the local group or its Claude chat', async t => {
+  const { client, model, group, data } = sectionFixture(t);
+  model.preferences.assignments[ids[2]] = group.id;
+  client.list = async () => [{ id: ids[2], sectionId: ids[1] }];
+  const deleted = [];
+  client.request = async (method, params) => {
+    if (method === 'threadSection/list') return { data };
+    assert.equal(method, 'threadSection/delete');
+    deleted.push(params.sectionId);
+  };
+  await model.syncGroups();
+  assert.deepEqual(deleted, [ids[0]]);
+  assert.deepEqual(model.saved.groups, [{ id: group.id, label: group.label }]);
+  assert.deepEqual(model.saved.assignments, { ['claude:' + ids[2]]: group.id });
+});
+
 test('workspace groups survive storage, ignore cancelled input and keep chats after group removal', async () => {
   const m = Object.create(Sidebar.prototype);
   const p = m.preferences = { groups: [], assignments: {}, sectionMoves: {}, archived: false, pins: [], seen: {}, sort: 'updated' };

@@ -3,7 +3,7 @@
 const vscode = require('vscode');
 const { randomUUID } = require('node:crypto');
 const path = require('node:path');
-const { syncSections } = require('./sections');
+const { syncSections, queueSectionCleanup } = require('./sections');
 const { Codex } = require('./rpc');
 const { SidebarView } = require('./sidebar');
 const { availableReset, dailyAllowance } = require('./usageDetails');
@@ -640,7 +640,8 @@ class Sidebar {
   async syncGroups(draft) {
     const prefs = this.preferences;
     if (this.providers?.codex === false || !this.scope?.folders.length || !this.sectionsEnabled() ||
-        (!prefs.groups.length && !Object.keys(prefs.sectionMoves || {}).length)) return;
+        (!prefs.groups.some(g => g.sectionId) && !Object.keys(prefs.sectionMoves || {}).length &&
+          !Object.keys(prefs.sectionCleanup || {}).length)) return;
     const epoch = this.epoch;
     const current = () => this.epoch === epoch && this.sectionsEnabled();
     const task = (this.sectionTask ?? Promise.resolve()).then(async () => {
@@ -958,6 +959,7 @@ class Sidebar {
         if (group === nativeId) delete this.preferences.claudeMembership[id];
       }
     }
+    queueSectionCleanup(this.preferences, removed);
     this.preferences.groups = this.preferences.groups.filter((g) => g.id !== node.id);
     for (const [id, group] of Object.entries(this.preferences.assignments)) if (group === node.id) {
       delete this.preferences.assignments[id];

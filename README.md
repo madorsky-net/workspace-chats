@@ -33,6 +33,8 @@ Search both providers by title, or use the filter to see which chats need a repl
 
 Drag a group heading above or below another group to change the order in this workspace. **Ungrouped** and **Archived** stay at the bottom.
 
+With **Sync workspace groups** enabled, a group gets a Codex section when you add its first Codex chat. Move the last chat out and the empty section disappears. The group stays available in VS Code. Removing the group keeps its chats. Sync also checks previously linked empty sections and leaves sections with archived chats or chats from other workspaces alone.
+
 ![Moving Planning before Support](docs/screenshots/v0.20.22/drag.png)
 
 **Figure: The line above Support shows where Planning and its chat will move.**
