@@ -21,12 +21,11 @@ const defaults = require('../package.json').contributes.configuration.properties
 const ignored = new Set('a an and any about as be by chat chats for from if in is it of on or related the this to use using when with'.split(' '));
 const words = (s) => s.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
 const singular = (s) => s.length > 3 && s.endsWith('s') && !s.endsWith('ss') ? s.slice(0, -1) : s;
-const emojiKey = (s) => s.replaceAll('\uFE0F', '');
 let cached;
 
 function parseRules(text) {
   if (cached?.text === text) return cached;
-  const rules = [], allowed = new Map();
+  const rules = [];
   let fallback;
   for (const line of text.split(/\r?\n/)) {
     const body = line.trim().replace(/^(?:[-*|]\s*|use\s+)/i, '');
@@ -40,9 +39,8 @@ function parseRules(text) {
       if (!terms.length) continue;
       rules.push({ emoji: first, terms: new Set(terms.map(singular)), patterns: terms.filter((w) => synonyms.has(w)).map((w) => synonyms.get(w)) });
     }
-    allowed.set(emojiKey(first), first);
   }
-  cached = { text, rules, allowed, fallback };
+  cached = { text, rules, fallback };
   return cached;
 }
 
@@ -65,19 +63,10 @@ function classify(title, preview, { rules, fallback }) {
   return best;
 }
 
-function prefixedTitle(name, preview = '', text = defaults) {
-  if (typeof name !== 'string' || !name.trim() || /[\r\n]/.test(name)) return;
-  const rules = parseRules(text);
-  let title = name.trimStart(), chosen;
-  while (title) {
-    const first = graphemes.segment(title)[Symbol.iterator]().next().value.segment;
-    if (!isEmoji.test(first)) break;
-    chosen ??= rules.allowed.get(emojiKey(first));
-    title = title.slice(first.length).trimStart();
-  }
-  if (!title) return;
-  const emoji = chosen || classify(title, preview, rules);
-  if (emoji) return emoji + ' ' + title;
+function topicEmoji(title, preview = '', text = defaults) {
+  if (typeof title !== 'string' || !title.trim() || placeholderTitle(title)) return;
+  const first = graphemes.segment(title.trimStart())[Symbol.iterator]().next().value.segment;
+  if (!isEmoji.test(first)) return classify(title, preview, parseRules(text));
 }
 
 function placeholderTitle(value) {
@@ -86,12 +75,14 @@ function placeholderTitle(value) {
   return value === 'New chat' || !!first && isEmoji.test(first) && value.slice(first.length).trimStart() === 'New chat';
 }
 
-function openingTitle(topic, limit = 72) {
-  const chars = Array.from(topic || '');
-  if (chars.length <= limit) return topic;
+function openingTitle(topic, limit = 54) {
+  // Keep URL parameters out of temporary labels. Saved names pass through unchanged.
+  const preview = topic.replace(/(?:https?:\/\/|www\.)\S+/giu, '…');
+  const chars = Array.from(preview);
+  if (chars.length <= limit) return preview;
   const prefix = chars.slice(0, limit - 1).join('');
   const boundary = prefix.lastIndexOf(' ');
   return (boundary > limit / 2 ? prefix.slice(0, boundary) : prefix) + '…';
 }
 
-module.exports = { prefixedTitle, placeholderTitle, openingTitle };
+module.exports = { topicEmoji, placeholderTitle, openingTitle };
