@@ -114,19 +114,28 @@ async function checkTrust() {
     assert.ok(!fs.existsSync(path.join(dir, '.mcp.json')), 'Use a clean output directory without inherited MCP configuration');
     if (dir === path.dirname(dir)) break;
   }
-  await inspect(null, folder => {
+  return inspect(null, folder => {
     const box = document.querySelector('.monaco-dialog-box');
     if (!box?.innerText.includes('Trust this folder in Claude Code?') ||
         !box.innerText.toLowerCase().split('\n').includes(folder.toLowerCase())) return;
-    [...box.querySelectorAll('.monaco-button')].find(b => b.textContent.trim() === 'Trust folder')?.click();
+    const button = [...box.querySelectorAll('.monaco-button')].find(b => b.textContent.trim() === 'Trust folder');
+    if (!button) return;
+    button.click();
     return true;
   }, project);
 }
 
 async function submit(ext) {
   const prompt = prompts[ext];
+  // Claude can render a temporary input before it checks the new project.
+  // Wait for confirmation and the real composer before inserting any text.
+  if (ext === 'anthropic.claude-code') {
+    await waitFor('Claude project trust confirmation', checkTrust);
+    await waitFor('Claude trust dialog to close', async () =>
+      !await inspect(null, () => !!document.querySelector('.monaco-dialog-box')));
+    await pause(2000);
+  }
   const { session } = await waitFor(ext + ' composer (check sign-in)', async () => {
-    if (ext === 'anthropic.claude-code') await checkTrust();
     return inspect(ext, id => {
       if (id === 'openai.chatgpt' && /Codex in your IDE|Back/.test(document.body.innerText)) {
         const next = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Next');
@@ -141,7 +150,8 @@ async function submit(ext) {
   });
   await send('Input.insertText', { text: prompt }, session);
   await pause(500);
-  assert.equal((await inspect(ext, text => document.activeElement.textContent === text, prompt))?.session, session);
+  await waitFor(ext + ' to accept the exact test prompt', async () =>
+    (await inspect(ext, text => document.activeElement.textContent === text, prompt))?.session === session, 8);
   for (const type of ['keyDown', 'keyUp']) {
     await send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }, session);
   }
