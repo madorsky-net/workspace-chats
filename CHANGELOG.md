@@ -4,7 +4,7 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
-- Let Codex and Claude Code name chats. Optional topic emojis stay in the sidebar and leave saved titles unchanged. Local build 0.22.0, issue #151, PR #152.
+- Let Codex and Claude Code name chats. Single-folder Codex chats use the native new-chat editor. Optional topic emojis stay in the sidebar. Added an opt-in local test with signed-in providers. Local build 0.22.0, issues #151 and #153, PR #152.
 
 ## 0.21.184 — Stable — 2026-12-26
 

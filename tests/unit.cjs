@@ -909,6 +909,54 @@ test('both new-chat buttons wait for startup and stop if history fails or the wo
   }
 });
 
+test('native Codex drafts only link one fresh unassigned chat to the active editor', async t => {
+  const { tabChatId } = require('../src/views');
+  const original = vs.window;
+  t.after(() => { vs.window = original; });
+  const group = { tabs: [] };
+  vs.window = { tabGroups: { activeTabGroup: group, all: [group] }, showWarningMessage() {} };
+  const draft = { groupId: 'team', start: 100 };
+  const row = { id: ids[0], created: 101 };
+  for (const reason of ['several', 'old', 'other tab', 'moved', 'assigned', 'open', 'removed', 'eligible']) {
+    const tab = {};
+    group.tabs = [tab];
+    group.activeTab = reason === 'other tab' ? {} : tab;
+    const m = Object.assign(Object.create(Sidebar.prototype), {
+      nativeDrafts: new Map([[tab, draft]]), newTitleTabs: new Set(), openIds: new Set(),
+      preferences: { groups: reason === 'removed' ? [] : [{ id: 'team' }], assignments: {}, sectionMoves: {} },
+      save: async () => {}, rememberChat() {},
+    });
+    const rows = [{ ...row }];
+    if (reason === 'several') rows.push({ id: ids[1], created: 102 });
+    if (reason === 'old') rows[0].created = 99;
+    if (reason === 'moved') rows[0].sectionId = 'existing';
+    if (reason === 'assigned') m.preferences.assignments[row.id] = 'other';
+    if (reason === 'open') m.openIds.add(row.id);
+    await m.matchNativeDraft(tab, draft, rows, { [row.id]: { local: true } });
+    assert.equal(m.nativeDrafts.size, 0);
+    assert.equal(tabChatId(tab), ['eligible', 'removed'].includes(reason) ? row.id : undefined, reason);
+    assert.equal(m.preferences.assignments[row.id], reason === 'eligible' ? 'team' : reason === 'assigned' ? 'other' : undefined);
+    assert.deepEqual(m.preferences.sectionMoves, reason === 'eligible' ? { [row.id]: {} } : {});
+  }
+});
+
+test('native drafts ignore threads started while another editor was selected and expire when closed', () => {
+  const { tabGroups } = vs.window;
+  const tab = {}, group = { tabs: [tab], activeTab: {} };
+  const draft = { start: 100 }, m = Object.assign(Object.create(Sidebar.prototype), { nativeDrafts: new Map([[tab, draft]]) });
+  try {
+    vs.window.tabGroups = { all: [group], activeTabGroup: group };
+    m.syncNativeDrafts();
+    assert.equal(draft.start, undefined);
+    group.activeTab = tab;
+    m.syncNativeDrafts();
+    assert.ok(draft.start > 100);
+    group.tabs = [];
+    m.syncNativeDrafts();
+    assert.equal(m.nativeDrafts.size, 0);
+  } finally { vs.window.tabGroups = tabGroups; }
+});
+
 test('trusted empty windows use home, while remote, virtual, untrusted and WSL windows stay blocked', () => {
   vs.workspace.isTrusted = false; vs.workspace.workspaceFolders = [];
   assert.deepEqual(workspaceScope().folders, []);

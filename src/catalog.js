@@ -30,6 +30,7 @@ function workspaceChat(raw, receipt, roots, archived) {
   return {
     id: raw.id, cwd: raw.cwd, archived, sectionId: raw.section?.id ?? null,
     savedName: raw.name, topic,
+    nativeEditor: raw.originator === 'codex_vscode' && raw.source === 'vscode',
     title: plain(raw.name) || openingTitle(topic) || 'Untitled chat',
     updated: raw.recencyAt ?? raw.updatedAt ?? raw.createdAt ?? 0,
     created: raw.createdAt ?? 0, status: raw.status?.type ?? 'notLoaded',

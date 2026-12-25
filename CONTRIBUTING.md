@@ -51,3 +51,9 @@ The runner performs the fast checks, builds the VSIX, verifies its contents and 
 **Checking the result.** A successful run exits with code zero and prints `"passed": true`. The path printed as **Disposable workspace and test receipt** contains `host-result.json`, including the VS Code and Codex versions, completed checks and any failure. The tested VSIX is one directory above it. Runs default to the system temporary directory. Use `-OutputDirectory` to retain artifacts elsewhere or `-Node` and `-Python` to select executables.
 
 Add logic checks to `tests/unit.cjs`, Windows lock checks to `tests/writer.cjs`, and packaged workflows to `tests/host.cjs`. The host suite drives extension commands and sidebar actions. For visual changes, also try the rendered controls in the disposable workspace and capture the result. Keep local profiles and test receipts out of the pull request.
+
+### Optional live naming test on Windows
+
+With Node 24, desktop VS Code and both official providers signed in, run `.\tests\run-live.ps1 -Live`. Add `-Grouped` to start Codex from a group. Each run uses your provider quota and adds one real chat per provider to history. CI uses the self-contained suite above.
+
+The runner installs the VSIX in a fresh profile, creates an empty project and drives the official editors through a local debugging port. It accepts Claude’s folder prompt only for that project. It checks completed turns, native titles, rendered icons, Codex tab reuse and grouping. Keep the generated profile and results private.

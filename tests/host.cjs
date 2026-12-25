@@ -442,7 +442,20 @@ exports.run = async function () {
     const draftGroup = sidebar.preferences.groups.find((g) => g.label === 'Design reviews');
     await sidebar.groupName(draftGroup.id, 'Design backlog');
     assert.equal(draftGroup.label, 'Design backlog');
-    const groupedDraft = await sidebar.newChat(draftGroup.id);
+    // Single-folder windows use Codex's new conversation route. Editor identity
+    // must stay distinct even before either user has sent a message.
+    await sidebar.newChat(draftGroup.id);
+    await command('new');
+    const panels = tabs().filter(t => t.input.uri.path === '/extension/panel/new');
+    assert.equal(panels.length, 2);
+    assert.notEqual(panels[0].input.uri.query, panels[1].input.uri.query);
+    assert.ok(panels.every(t => !t.isPreview && sidebar.nativeDrafts.has(t)));
+    assert.ok(await vscode.window.tabGroups.close(panels, true));
+    await wait(() => !sidebar.nativeDrafts.size, 'Forget unsent chats on tab close');
+    pass('Group and toolbar open independent native new-chat editors without pre-creating a thread');
+    // Exercise the explicit-folder path without an interactive folder picker.
+    const folderDraft = group => sidebar.newFolderDraft(official.extensionPath, fixture.folders[0], group);
+    const groupedDraft = await folderDraft(draftGroup.id);
     await wait(() => tabs().some((t) => t.input.uri.path === route(groupedDraft)), 'Open the exact grouped conversation');
     assert.equal(sidebar.context.workspaceState.get('workspaceChats.organizer.v1').assignments[groupedDraft], draftGroup.id);
     const state = new DatabaseSync(path.join(fixture.home, 'state_5.sqlite'), { readOnly: true });
@@ -467,8 +480,8 @@ exports.run = async function () {
     await sidebar.refresh();
     assert.equal((await client.list([fixture.folders[0]], false, legacyId))[0]?.savedName, '🌐 New chat');
     pass('Grouping and refresh leave even legacy saved names untouched');
-    const first = await command('new');
-    const second = await command('new');
+    const first = await folderDraft();
+    const second = await folderDraft();
     assert.ok(first && second && first !== second);
     const opened = tabs().find(t => t.input.uri.path === route(second));
     assert.ok(opened && !opened.isPreview && tabs().some(t => t.input.uri.path === route(first)));
@@ -497,7 +510,7 @@ exports.run = async function () {
       assert.equal(tabs().filter(t => t.input.uri.path === route(second)).length, 1);
       assert.ok(!tabEvents.some(t => t.input?.uri?.path === route(second)));
     } finally { observer.dispose(); }
-    pass('Two toolbar chats have permanent thread IDs; naming and selecting the active ungrouped chat reused its original editor');
+    pass('Two explicit-folder drafts have permanent thread IDs and reuse the original editor after a rename');
     const sampleId = fixture.ids[0];
     await command('open', { id: sampleId });
     await wait(() => vscode.window.tabGroups.activeTabGroup.activeTab?.input?.uri?.path === route(sampleId), 'Focus the completed sample');
@@ -564,7 +577,7 @@ exports.run = async function () {
       client.close();
       const fixtureClient = sidebar.backend();
       await setting.update('autoTitleEmoji', true, vscode.ConfigurationTarget.Workspace);
-      const id = await sidebar.newChat(draftGroup.id);
+      const id = await folderDraft(draftGroup.id);
       const editor = tabs().find(t => t.input.uri.path === route(id));
       assert.ok(editor);
       releaseTurn = await require('./local-writer.cjs').resumeFixtureThread(fixtureClient.executable,

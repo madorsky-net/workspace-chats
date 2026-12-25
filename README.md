@@ -30,7 +30,9 @@ Chats start in **Ungrouped**. You can open them there without creating a group. 
 
 Search both providers by title, or use the filter to see which chats need a reply. Open **…** for workspace actions. Right-click a conversation to rename, pin, move or archive just that chat.
 
-Codex and Claude Code name their own chats. Until a title arrives, the sidebar shows a short preview. **Auto Title Emoji** matches title words against your local rules and also considers the opening message for Codex. The emoji appears only in the sidebar. Only **Rename** changes the saved title.
+Codex and Claude Code name their own chats. The sidebar shows a short preview until a title arrives. **Auto Title Emoji** uses local rules to match the title and, for Codex, the opening message. Icons stay in the sidebar. Use **Rename** to change a saved title.
+
+In a single folder, Codex creates the chat on your first message. If several new chats appear together, check the group and drag the chat into place if needed. Empty windows and multi-root workspaces use a draft to keep the selected folder. Codex may leave those drafts showing a preview.
 
 | Workspace menu | Chat menu |
 | --- | --- |

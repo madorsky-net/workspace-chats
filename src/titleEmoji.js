@@ -78,6 +78,7 @@ function placeholderTitle(value) {
 function openingTitle(topic, limit = 54) {
   // Keep URL parameters out of temporary labels. Saved names pass through unchanged.
   const preview = topic.replace(/(?:https?:\/\/|www\.)\S+/giu, '…');
+  if (preview === '…') return 'Shared link';
   const chars = Array.from(preview);
   if (chars.length <= limit) return preview;
   const prefix = chars.slice(0, limit - 1).join('');

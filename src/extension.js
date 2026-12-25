@@ -11,7 +11,7 @@ const { placeholderTitle } = require('./titleEmoji');
 const { DailyRates } = require('./dailyRates');
 const { Activity, reconcileWriter } = require('./activity');
 const { validId, plain, displayState, usageRows, sortOptions } = require('./catalog');
-const { editorType, ChatTree, openEditor, activeChat, tabChatId, openChatIds, sessionUri } = require('./views');
+const { editorType, ChatTree, openEditor, activeChat, tabChatId, bindNativeChat, openChatIds, sessionUri } = require('./views');
 const { loadMarkers, showStatusKey } = require('./markers');
 
 const stateKey = 'workspaceChats.organizer.v1';
@@ -70,6 +70,7 @@ class Sidebar {
     void configureRates();
     const refreshVisible = () => {
       if (this.sessions.visible || this.newTitleTabs?.has(activeChat(false))) void this.refresh();
+      else if (this.nativeDrafts?.size) void this.refreshHistory();
       else if (this.scope?.folders.length && Object.keys(this.preferences.pendingArchives || {}).length) void this.refreshHistory();
     };
     const syncTab = () => {
@@ -81,6 +82,7 @@ class Sidebar {
         return;
       }
       const ids = openChatIds(vscode.window.tabGroups.all);
+      this.syncNativeDrafts();
       for (const id of ids) if (this.preferences.pendingArchives?.[id]) void this.cancelArchive(id);
       const active = activeChat(false);
       for (const id of this.openIds) if (!ids.has(id)) this.newTitleTabs.delete(id);
@@ -281,6 +283,7 @@ class Sidebar {
     this.epoch++;
     this.archiveJobs = new Map();
     this.newTitleTabs = new Set();
+    this.nativeDrafts = new Map();
     this.offeredTitles = new Set();
     this.lastCandidate = undefined;
     this.client?.close();
@@ -543,6 +546,11 @@ class Sidebar {
     const rows = new Map();
     const listed = [...active, ...archived];
     const inspect = new Set(this.openIds);
+    const draftTab = this.nativeDrafts?.size ? vscode.window.tabGroups.activeTabGroup.activeTab : undefined;
+    const draft = this.nativeDrafts?.get(draftTab);
+    const candidates = draft ? active.filter(row => row.nativeEditor && row.created >= draft.start &&
+      !this.rows.has(row.id) && !this.openIds.has(row.id)) : [];
+    if (candidates.length === 1) inspect.add(candidates[0].id);
     for (const row of active) {
       if (this.rows.get(row.id)?.externalWriter || observations.get(row.id)?.owner === 'present') inspect.add(row.id);
     }
@@ -567,6 +575,10 @@ class Sidebar {
       this.tree.event.fire();
     });
     this.rows = rows;
+    if (draft && candidates.length && this.nativeDrafts.get(draftTab) === draft) {
+      await this.matchNativeDraft(draftTab, draft, candidates, writers);
+      if (epoch !== this.epoch) return;
+    }
     this.archiveListed = showArchive;
     if (this.startupPhase === 'loading') {
       this.startupPhase = 'ready';
@@ -720,7 +732,7 @@ class Sidebar {
     if (!row) return;
     const uri = sessionUri(row.id);
     const tab = vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((t) =>
-      t.input?.viewType === editorType && t.input.uri?.toString() === uri.toString());
+      tabChatId(t) === row.id);
     if (tab && (tab.isDirty || !await vscode.window.tabGroups.close(tab, true))) return;
     await openEditor(uri);
     await this.recordActive(row);
@@ -807,9 +819,63 @@ class Sidebar {
     if (!cwd || epoch !== this.epoch || groupId !== undefined && !exists()) return;
     const official = vscode.extensions.getExtension('openai.chatgpt');
     if (!official) throw new Error('The official OpenAI Codex extension is required.');
-    const id = await Codex.createDraft(official.extensionPath, this.context.extension.packageJSON.version, cwd);
+    // Codex only runs its first-turn naming flow when its editor starts the
+    // conversation. A pre-created /local/ thread counts as a resume.
+    if (folders.length === 1 && !this.scope.noFolder) {
+      const draft = { groupId, start: Math.ceil(Date.now() / 1000) };
+      const uri = vscode.Uri.from({ scheme: 'openai-codex', authority: 'route',
+        path: '/extension/panel/new', query: 'workspaceChat=' + randomUUID() });
+      await openEditor(uri);
+      if (epoch !== this.epoch) return;
+      const tab = vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t =>
+        t.input?.viewType === editorType && t.input.uri?.toString() === uri.toString());
+      if (tab) {
+        this.nativeDrafts.set(tab, draft);
+        this.syncNativeDrafts();
+      }
+      return;
+    }
+    // An empty window or an explicit multi-root folder choice needs an exact cwd.
+    return this.newFolderDraft(official.extensionPath, cwd, groupId);
+  }
+
+  syncNativeDrafts() {
+    if (!this.nativeDrafts.size) return;
+    const { all, activeTabGroup } = vscode.window.tabGroups;
+    for (const [tab, draft] of this.nativeDrafts) {
+      if (!all.some(group => group.tabs.includes(tab))) this.nativeDrafts.delete(tab);
+      // A thread started in another tab must never be claimed on return.
+      else if (tab !== activeTabGroup.activeTab) draft.start = undefined;
+      else draft.start ??= Math.ceil(Date.now() / 1000);
+    }
+  }
+
+  async matchNativeDraft(tab, draft, candidates, writers) {
+    const row = candidates[0];
+    this.nativeDrafts.delete(tab);
+    if (candidates.length !== 1 || draft.start == null || row.created < draft.start || vscode.window.tabGroups.activeTabGroup.activeTab !== tab ||
+        row.sectionId || this.preferences.assignments[row.id] || this.openIds.has(row.id) ||
+        (process.platform === 'win32' && !writers[row.id]?.local)) {
+      if (draft.groupId) void vscode.window.showWarningMessage('Could not identify the new Codex chat. Move it to the group from the sidebar.');
+      return;
+    }
+    bindNativeChat(tab, row.id);
+    this.newTitleTabs.add(row.id);
+    this.openIds.add(row.id);
+    this.editorChatId = row.id;
+    void this.rememberChat(row.id);
+    if (draft.groupId && this.preferences.groups.some(g => g.id === draft.groupId)) {
+      this.preferences.assignments[row.id] = draft.groupId;
+      this.preferences.sectionMoves[row.id] = {};
+      await this.save();
+    }
+  }
+
+  async newFolderDraft(extensionPath, cwd, groupId) {
+    const epoch = this.epoch;
+    const id = await Codex.createDraft(extensionPath, this.context.extension.packageJSON.version, cwd);
     if (epoch !== this.epoch) return;
-    if (groupId !== undefined && exists()) {
+    if (groupId !== undefined && this.preferences.groups.some(g => g.id === groupId)) {
       this.preferences.assignments[id] = groupId;
       this.preferences.sectionMoves[id] = {};
       await this.save();
