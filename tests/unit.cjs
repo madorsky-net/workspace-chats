@@ -8,10 +8,29 @@ const path = require('node:path');
 const Module = require('node:module');
 const { randomUUID } = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
-const { Codex } = require('../src/rpc');
+const { Codex, executableAt } = require('../src/rpc');
 const { Activity, reconcileWriter } = require('../src/activity');
 const { usageHtml } = require('../src/usage');
 const { pathKey, workspaceChat, validId, plain, displayState, sessionStatus, sortChats, usageRows } = require('../src/catalog');
+
+for (const [platform, arch, binary] of [
+  ['darwin', 'arm64', 'macos-aarch64/codex'],
+  ['darwin', 'x64', 'macos-x86_64/codex'],
+  ['linux', 'arm64', 'linux-aarch64/codex'],
+  ['linux', 'x64', 'linux-x86_64/codex'],
+  ['win32', 'arm64', 'windows-aarch64/codex.exe'],
+  ['win32', 'x64', 'windows-x86_64/codex.exe'],
+]) {
+  test(`find the bundled Codex executable on ${platform} ${arch}`, t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-extension-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const file = path.join(root, 'bin', binary);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    assert.throws(() => executableAt(root, { platform, arch }), /no bundled Codex executable/);
+    fs.writeFileSync(file, '');
+    assert.equal(executableAt(root, { platform, arch }), file);
+  });
+}
 
 test('settings copy once per scope, keep the old keys for older versions and never return after a reset', async t => {
   const { migrateSettings } = require('../src/extension');

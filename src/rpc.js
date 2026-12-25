@@ -13,11 +13,11 @@ const methods = new Set(['initialize', 'thread/start', 'thread/list', 'thread/tu
   'threadSection/update', 'threadSection/delete', 'thread/section/move', 'thread/settings/update', 'account/rateLimits/read', 'account/read',
   'account/usage/read', 'account/rateLimitResetCredit/consume', 'model/list', 'config/read', 'config/batchWrite']);
 
-function executableAt(extensionRoot) {
-  const os = { win32: 'windows', linux: 'linux', darwin: 'macos' }[process.platform];
-  const arch = { x64: 'x86_64', arm64: 'arm64' }[process.arch];
+function executableAt(extensionRoot, host = process) {
+  const os = { win32: 'windows', linux: 'linux', darwin: 'macos' }[host.platform];
+  const arch = { x64: 'x86_64', arm64: 'aarch64' }[host.arch];
   if (!os || !arch) throw new Error('This platform has no configured Codex executable.');
-  const executable = process.platform === 'win32' ? 'codex.exe' : 'codex';
+  const executable = host.platform === 'win32' ? 'codex.exe' : 'codex';
   const file = path.join(extensionRoot, 'bin', os + '-' + arch, executable);
   if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) throw new Error('The official OpenAI extension has no bundled Codex executable for this host.');
   return file;
