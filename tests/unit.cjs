@@ -1359,6 +1359,229 @@ test('read-only activity lookup returns status and question presence only, scope
   } finally { history.close(); db.close(); fs.unlinkSync(file); fs.rmdirSync(dir); }
 });
 
+function sectionFixture(t) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'section-'));
+  const db = new DatabaseSync(path.join(home, 'state_5.sqlite'));
+  t.after(() => { db.close(); fs.rmSync(home, { recursive: true }); });
+  db.exec('CREATE TABLE thread_sections(id, name, appearance); CREATE TABLE threads(thread_section_id, archived); CREATE TABLE projects(metadata)');
+  const name = 'Chats | Sample | Plans';
+  const group = { id: 'plans', label: 'Plans', sectionId: ids[0], sectionName: name };
+  const data = [{ id: ids[0], name: name + ' (2)' }, { id: ids[1], name }];
+  for (const s of data) db.prepare('INSERT INTO thread_sections VALUES (?, ?, NULL)').run(s.id, s.name);
+  const model = Object.create(Sidebar.prototype);
+  const client = { codexHome: home, list: async () => [], request: async method => {
+    assert.equal(method, 'threadSection/list');
+    return { data };
+  } };
+  model.preferences = { groups: [group], sectionWorkspace: 'Sample', sectionSync: true,
+    assignments: { ['claude:' + ids[2]]: group.id }, sectionMoves: {} };
+  model.scope = { folders: [home] };
+  model.backend = () => client;
+  model.save = async () => { model.saved = structuredClone(model.preferences); };
+  return { client, group, db, model, data };
+}
+
+function upgradeFixture(t) {
+  const { client, db, model, data } = sectionFixture(t);
+  model.preferences.groups = [];
+  const saved = new Map();
+  const storage = { get: key => saved.get(key), update: async (key, value) => saved.set(key, structuredClone(value)) };
+  model.context = { globalState: storage };
+  const deleted = [];
+  const add = (name, appearance = null) => {
+    const id = randomUUID();
+    data.push({ id, name, appearance });
+    db.prepare('INSERT INTO thread_sections VALUES (?, ?, ?)').run(id, name, appearance && JSON.stringify(appearance));
+    return id;
+  };
+  client.list = async () => assert.fail('An upgrade without groups should not read chat history');
+  client.request = async (method, params) => {
+    if (method === 'threadSection/list') return { data };
+    assert.equal(method, 'threadSection/delete');
+    deleted.push(params.sectionId);
+    data.splice(data.findIndex(s => s.id === params.sectionId), 1);
+    db.prepare('DELETE FROM thread_sections WHERE id=?').run(params.sectionId);
+  };
+  return { storage, client, model, db, add, deleted };
+}
+
+test('first enabled upgrade sync checks exact old names across workspaces once, even without groups', async t => {
+  const { initializeSectionUpgrade, upgradePending } = require('../src/sections');
+  const { storage, model, db, add, deleted } = upgradeFixture(t);
+  await storage.update('workspaceChats.setupComplete', true);
+  await initializeSectionUpgrade(storage);
+  const target = add('Chats | Another workspace | Retired');
+  const other = add('Chats | No folder | Notes');
+  for (const name of ['Pinned', 'Chats | Project', 'Chats | X | ', 'Chats |  X | Plans', 'chats | X | Plans',
+    'Chats | X | A | B', 'Chats | X | A\n', 'Chats | X | ' + 'A'.repeat(61)]) add(name);
+  add('Chats | Project | Customized', { color: 'red' });
+  const withChat = add('Chats | Another workspace | In use');
+  const archived = add('Chats | Another workspace | Archived');
+  const project = add('Chats | Another workspace | Project');
+  const page = add('Chats | Another workspace | Page');
+  db.prepare('INSERT INTO threads VALUES (?, 0), (?, 1)').run(withChat, archived);
+  db.prepare('INSERT INTO projects VALUES (?)').run(JSON.stringify({ sectionId: project }));
+  fs.writeFileSync(path.join(model.scope.folders[0], '.codex-global-state.json'), JSON.stringify({
+    owner: { 'sidebar-custom-sections-v3': { desktop: { sections: [{ id: page, items: ['page'] }] } } },
+  }));
+  model.preferences.sectionSync = false;
+  await model.syncGroups();
+  assert.ok(upgradePending(storage));
+  model.preferences.sectionSync = true;
+  await model.syncGroups();
+  assert.equal(model.sectionWarning, undefined);
+  assert.deepEqual(deleted, [target, other], 'preserves both names in a collision and all nonempty sections');
+  assert.equal(upgradePending(storage), false);
+  add('Chats | Another workspace | Later');
+  db.exec('DELETE FROM threads');
+  await initializeSectionUpgrade(storage, model.preferences);
+  await model.syncGroups();
+  // Reopen a different workspace with a link removed by the first window.
+  model.preferences.groups = [{ id: 'old', sectionId: target, label: 'Retired' }];
+  await model.syncGroups();
+  assert.deepEqual(model.saved.groups, [{ id: 'old', label: 'Retired' }]);
+  assert.deepEqual(deleted, [target, other]);
+});
+
+test('fresh installations do not run the name-based cleanup on first use or later startups', async t => {
+  const { initializeSectionUpgrade, upgradePending } = require('../src/sections');
+  const { storage, model, add, deleted } = upgradeFixture(t);
+  add('Chats | Sample | Personal');
+  await initializeSectionUpgrade(storage);
+  await storage.update('workspaceChats.setupComplete', true);
+  await initializeSectionUpgrade(storage, model.preferences);
+  await model.syncGroups();
+  assert.equal(upgradePending(storage), false);
+  assert.deepEqual(deleted, []);
+});
+
+test('upgrade resumes only its snapshot and rechecks names and membership after interruption', async t => {
+  const { initializeSectionUpgrade, upgradePending } = require('../src/sections');
+  const { storage, model, db, client, add, deleted } = upgradeFixture(t);
+  await initializeSectionUpgrade(storage, model.preferences);
+  const first = add('Chats | Sample | First');
+  const occupied = add('Chats | Sample | Second');
+  const renamed = add('Chats | Sample | Third');
+  const last = add('Chats | Sample | Fourth');
+  const request = client.request;
+  client.request = async (method, params) => {
+    const result = await request(method, params);
+    if (method === 'threadSection/delete' && params.sectionId === first) {
+      db.prepare('INSERT INTO threads VALUES (?, 0)').run(occupied);
+      db.prepare('UPDATE thread_sections SET name=? WHERE id=?').run('Manual rename', renamed);
+      model.preferences.sectionSync = false;
+    }
+    return result;
+  };
+  await model.syncGroups();
+  assert.deepEqual(deleted, [first]);
+  assert.ok(upgradePending(storage));
+  add('Chats | Sample | Later');
+  model.preferences.sectionSync = true;
+  await model.syncGroups();
+  assert.deepEqual(deleted, [first, last]);
+  assert.equal(upgradePending(storage), false);
+});
+
+test('an unavailable upgrade deletion does not block ordinary sync or expand the retry list', async t => {
+  const { initializeSectionUpgrade, syncSections } = require('../src/sections');
+  const { storage, model, client, add, deleted } = upgradeFixture(t);
+  const target = add('Chats | Sample | Retired');
+  const prefs = model.preferences;
+  await initializeSectionUpgrade(storage, prefs);
+  prefs.groups.push({ id: 'plans', label: 'Plans', sectionId: ids[0], sectionName: 'Chats | Sample | Plans' });
+  client.list = async () => [{ id: ids[2], sectionId: ids[0] }];
+  const sync = () => syncSections({ client, prefs, namespace: 'Sample', current: () => true, persist: model.save, storage });
+  const request = client.request;
+  client.request = async (method, params) => {
+    if (method === 'threadSection/delete') throw Error('busy');
+    return request(method, params);
+  };
+  await assert.rejects(sync(), /busy/);
+  assert.equal(model.saved.assignments[ids[2]], 'plans');
+  client.request = request;
+  add('Chats | Sample | Later');
+  await sync();
+  assert.deepEqual(deleted, [target]);
+});
+
+test('linked section cleanup protects archived chats, desktop items, renames and unreadable state', async t => {
+  const { client, group, db, model, data } = sectionFixture(t);
+  const { sectionEmpty } = require('../src/sections');
+  const check = () => sectionEmpty(data[0], client.codexHome);
+  assert.ok(check());
+  db.prepare('INSERT INTO threads VALUES (?, 1)').run(group.sectionId);
+  assert.equal(check(), false);
+  db.exec('DELETE FROM threads');
+  db.prepare('INSERT INTO projects VALUES (?)').run(JSON.stringify({ section: group.sectionId }));
+  assert.equal(check(), false);
+  db.exec('DELETE FROM projects');
+  const state = path.join(client.codexHome, '.codex-global-state.json');
+  fs.writeFileSync(state, JSON.stringify({ owner: { 'sidebar-custom-sections-v3': { sample: {
+    sections: [{ id: group.sectionId, items: ['page'] }] } } } }));
+  assert.equal(check(), false);
+  fs.writeFileSync(state, '{');
+  assert.equal(check(), false);
+  fs.unlinkSync(state);
+  assert.ok(check());
+  data[0].name = 'Personal';
+  db.prepare('UPDATE thread_sections SET name=? WHERE id=?').run(data[0].name, group.sectionId);
+  await model.syncGroups();
+  assert.equal(group.sectionId, ids[0]);
+  assert.equal(model.sectionWarning, undefined);
+  db.exec('DROP TABLE projects');
+  assert.equal(check(), false);
+});
+
+test('deleting the final group saves the link through disabled sync, missing accounts and retries', async t => {
+  const { client, model, group, data } = sectionFixture(t);
+  const previous = vs.window.showWarningMessage;
+  t.after(() => { vs.window.showWarningMessage = previous; });
+  vs.window.showWarningMessage = () => {};
+  model.preferences.sectionSync = false;
+  const calls = [];
+  let available = false;
+  client.request = async (method, params) => {
+    calls.push(method);
+    if (method === 'threadSection/list') return { data: available ? data : data.slice(1) };
+    assert.equal(method, 'threadSection/delete');
+    assert.deepEqual(params, { sectionId: ids[0] });
+    if (calls.length === 3) throw Error('busy');
+  };
+  await model.removeGroup(group);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(model.saved.sectionCleanup, { [ids[0]]: group.sectionName });
+  model.preferences = structuredClone(model.saved);
+  model.preferences.sectionSync = true;
+  await model.syncGroups();
+  assert.deepEqual(calls, ['threadSection/list']);
+  available = true;
+  await model.syncGroups();
+  assert.equal(model.sectionWarning, 'busy');
+  assert.ok(model.preferences.sectionCleanup[ids[0]]);
+  await model.syncGroups();
+  assert.equal(model.sectionWarning, undefined);
+  assert.deepEqual(model.saved.sectionCleanup, {});
+  await model.syncGroups();
+  assert.equal(calls.length, 5);
+});
+
+test('desktop moves empty a linked section without removing the local group or its Claude chat', async t => {
+  const { client, model, group, data } = sectionFixture(t);
+  model.preferences.assignments[ids[2]] = group.id;
+  client.list = async () => [{ id: ids[2], sectionId: ids[1] }];
+  const deleted = [];
+  client.request = async (method, params) => {
+    if (method === 'threadSection/list') return { data };
+    assert.equal(method, 'threadSection/delete');
+    deleted.push(params.sectionId);
+  };
+  await model.syncGroups();
+  assert.deepEqual(deleted, [ids[0]]);
+  assert.deepEqual(model.saved.groups, [{ id: group.id, label: group.label }]);
+  assert.deepEqual(model.saved.assignments, { ['claude:' + ids[2]]: group.id });
+});
+
 test('workspace groups survive storage, ignore cancelled input and keep chats after group removal', async () => {
   const m = Object.create(Sidebar.prototype);
   const p = m.preferences = { groups: [], assignments: {}, sectionMoves: {}, archived: false, pins: [], seen: {}, sort: 'updated' };

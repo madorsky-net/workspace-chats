@@ -26,7 +26,12 @@ exports.run = async () => {
       const group = { id: 'design', label: 'Design reviews', sectionId: section.id, sectionName: name };
       await legacy.update('workspaceChats.organizer.v1', { groups: [group], assignments: { [id]: group.id }, pins: [id] });
       await legacy.update('workspaceChats.lastViewedChat', id);
+      const other = await client.request('threadSection/create', { name: 'Chats | Other | Active' });
+      await client.request('thread/section/move', { threadId: fixture.ids[2], sectionId: other.section.id });
+      await client.request('threadSection/create', { name: 'Personal notes' });
       const sectionIds = [...(await listSections(client)).keys()].sort();
+      await client.request('threadSection/create', { name: 'Chats | Other | Old group' });
+      await client.request('threadSection/create', { name: 'Chats | project | Retired' });
       fs.writeFileSync(expectedFile, JSON.stringify({ group, sectionIds }));
       report.checks.push('Seeded a legacy VS Code memento linked to a real disposable Codex section');
     } else {
@@ -53,6 +58,11 @@ exports.run = async () => {
       assert.deepEqual(sidebar.tree.getChildren(node).map(n => n.id), [id]);
       assert.equal((await client.list([fixture.folders[0]], false, id))[0].sectionId, group.sectionId);
       assert.deepEqual([...(await listSections(client)).keys()].sort(), sectionIds);
+      assert.ok((await client.list([fixture.folders[1]]))[0].sectionId);
+      const later = await client.request('threadSection/create', { name: 'Chats | project | Added later' });
+      await sidebar.syncGroups();
+      assert.ok((await listSections(client)).has(later.section.id));
+      report.checks.push('Upgrade removed only old empty sections once and preserved other projects and later sections');
       report.checks.push('Migrated group, membership, pin and last chat survived the publisher change');
       await sidebar.groupName(group.id, 'Review queue');
       assert.equal((await listSections(client)).get(group.sectionId).name, 'Chats | project | Review queue');

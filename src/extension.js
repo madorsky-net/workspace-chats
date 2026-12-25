@@ -3,7 +3,7 @@
 const vscode = require('vscode');
 const { randomUUID } = require('node:crypto');
 const path = require('node:path');
-const { syncSections } = require('./sections');
+const { syncSections, queueSectionCleanup, initializeSectionUpgrade, upgradePending } = require('./sections');
 const { Codex } = require('./rpc');
 const { SidebarView } = require('./sidebar');
 const { availableReset, dailyAllowance } = require('./usageDetails');
@@ -316,6 +316,7 @@ class Sidebar {
     this.sessions.renderStartup();
     this.renderUsage();
     this.tree.event.fire();
+    if (upgradePending(this.context.globalState)) void this.syncGroups();
     if (this.sessions.visible) void this.refresh();
   }
 
@@ -639,14 +640,16 @@ class Sidebar {
 
   async syncGroups(draft) {
     const prefs = this.preferences;
+    const storage = this.context?.globalState;
     if (this.providers?.codex === false || !this.scope?.folders.length || !this.sectionsEnabled() ||
-        (!prefs.groups.length && !Object.keys(prefs.sectionMoves || {}).length)) return;
+        (!upgradePending(storage) && !prefs.groups.some(g => g.sectionId) && !Object.keys(prefs.sectionMoves || {}).length &&
+          !Object.keys(prefs.sectionCleanup || {}).length)) return;
     const epoch = this.epoch;
     const current = () => this.epoch === epoch && this.sectionsEnabled();
     const task = (this.sectionTask ?? Promise.resolve()).then(async () => {
       if (!current()) return;
       try {
-        await syncSections({ client: this.backend(), prefs, folders: this.scope.folders, draft,
+        await syncSections({ client: this.backend(), prefs, folders: this.scope.folders, draft, storage,
           namespace: prefs.sectionWorkspace || this.sectionDefaults(), current, persist: () => this.save() });
         this.sectionWarning = undefined;
       } catch (error) {
@@ -958,6 +961,7 @@ class Sidebar {
         if (group === nativeId) delete this.preferences.claudeMembership[id];
       }
     }
+    queueSectionCleanup(this.preferences, removed);
     this.preferences.groups = this.preferences.groups.filter((g) => g.id !== node.id);
     for (const [id, group] of Object.entries(this.preferences.assignments)) if (group === node.id) {
       delete this.preferences.assignments[id];
@@ -1347,6 +1351,7 @@ async function migrateSettings(context) {
 }
 
 async function activate(context) {
+  await initializeSectionUpgrade(context.globalState, context.workspaceState.get(stateKey));
   await migrateSettings(context);
   const sidebar = new Sidebar(context);
   const handlers = {

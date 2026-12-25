@@ -10,7 +10,7 @@ const { managedCatalog, writeSelection, discoverModels } = require('./modelCatal
 
 const methods = new Set(['initialize', 'thread/start', 'thread/list', 'thread/turns/list', 'thread/archive',
   'thread/unarchive', 'thread/name/set', 'thread/readState/update', 'threadSection/list', 'threadSection/create',
-  'threadSection/update', 'thread/section/move', 'thread/settings/update', 'account/rateLimits/read', 'account/read',
+  'threadSection/update', 'threadSection/delete', 'thread/section/move', 'thread/settings/update', 'account/rateLimits/read', 'account/read',
   'account/usage/read', 'account/rateLimitResetCredit/consume', 'model/list', 'config/read', 'config/batchWrite']);
 
 function executableAt(extensionRoot, host = process) {
