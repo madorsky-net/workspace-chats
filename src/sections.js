@@ -2,7 +2,22 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { validId } = require('./catalog');
+const { validId, plain } = require('./catalog');
+
+const upgradeKey = 'workspaceChats.emptySectionsV1';
+
+// Record fresh installs too. Enabling sync later must not turn a new install
+// into an upgrade, and this device-local marker must not use Settings Sync.
+async function initializeSectionUpgrade(storage, existingOrganizer) {
+  if (storage.get(upgradeKey) !== undefined) return;
+  const upgrading = existingOrganizer || storage.get('workspaceChats.setupComplete');
+  await storage.update(upgradeKey, upgrading ? 'pending' : { removed: [] });
+}
+
+function upgradePending(storage) {
+  const state = storage?.get(upgradeKey);
+  return state === 'pending' || !!state?.remaining?.length;
+}
 
 async function listSections(client) {
   await client.ready;
@@ -47,9 +62,15 @@ function sectionEmpty(section, home = process.env.CODEX_HOME || path.join(requir
     const file = path.join(home, '.codex-global-state.json');
     if (fs.statSync(file, { throwIfNoEntry: false })) {
       const state = JSON.parse(fs.readFileSync(file, 'utf8'));
-      for (const owner of Object.values(state)) {
+      if (!state || typeof state !== 'object' || Array.isArray(state)) return false;
+      for (const owner of [state, ...Object.values(state)]) {
+        if (!owner || typeof owner !== 'object') continue;
+        if (Object.keys(owner).some(k => k.startsWith('sidebar-custom-sections-') && k !== 'sidebar-custom-sections-v3')) return false;
         // Desktop-only items such as pages can live in a custom section.
-        for (const layout of Object.values(owner?.['sidebar-custom-sections-v3'] || {})) {
+        if (!Object.hasOwn(owner, 'sidebar-custom-sections-v3')) continue;
+        const layouts = owner['sidebar-custom-sections-v3'];
+        if (!layouts || typeof layouts !== 'object' || Array.isArray(layouts)) return false;
+        for (const layout of Object.values(layouts)) {
           if (!Array.isArray(layout.sections) || JSON.stringify(layout.sections).includes(section.id)) return false;
         }
       }
@@ -63,6 +84,60 @@ function sectionEmpty(section, home = process.env.CODEX_HOME || path.join(requir
       .get(section.id, section.name, section.id, section.id);
   } catch { return false; }
   finally { db?.close(); }
+}
+
+// The old extension discarded IDs when groups were removed. Only the upgrade
+// may use names. Leave both sides of a possible name collision alone.
+function legacyCandidates(sections, prefs) {
+  const linked = new Set([...prefs.groups.map(g => g.sectionId), ...Object.keys(prefs.sectionCleanup || {})]);
+  const counts = new Map();
+  const base = name => name.toLowerCase().replace(/ \(\d+\)$/, '');
+  for (const { name } of sections.values()) counts.set(base(name), (counts.get(base(name)) || 0) + 1);
+  const candidates = new Map();
+  for (const section of sections.values()) {
+    const { id, name } = section;
+    if (linked.has(id) || !validId(id) || section.appearance || counts.get(base(name)) !== 1) continue;
+    const match = /^Chats \| ([^|]+) \| ([^|]+)$/.exec(name);
+    if (!match || match[1] !== plain(match[1], 80) || match[2] !== plain(match[2], 60)) continue;
+    candidates.set(id, name);
+  }
+  return candidates;
+}
+
+async function upgradeSections(storage, client, prefs, sections, current, persist) {
+  let state = storage.get(upgradeKey);
+  const candidates = upgradePending(storage) && legacyCandidates(sections, prefs);
+  if (state === 'pending') {
+    // Freeze the original empty set before issuing any deletes. A retry must
+    // never pick up a later section or one that contained a chat at upgrade.
+    const remaining = [...candidates].filter(([id]) => sectionEmpty(sections.get(id), client.codexHome));
+    state = { remaining, removed: [] };
+    await storage.update(upgradeKey, state);
+  }
+  while (state?.remaining?.length && current()) {
+    const [[id, name], ...remaining] = state.remaining;
+    const section = sections.get(id);
+    let removed = state.removed;
+    if (section && candidates.get(id) === name && !prefs.groups.some(g => g.sectionId === id) &&
+        sectionEmpty(section, client.codexHome)) {
+      await client.request('threadSection/delete', { sectionId: id });
+      sections.delete(id);
+      removed = [...removed, id];
+    }
+    state = { remaining, removed };
+    await storage.update(upgradeKey, state);
+  }
+  // A different workspace may have performed the profile's one-time pass.
+  // Only forget a missing link if that pass actually deleted its exact ID.
+  if (!current() || !state?.removed?.length) return;
+  let changed = false;
+  for (const group of prefs.groups) {
+    if (sections.has(group.sectionId) || !state.removed.includes(group.sectionId)) continue;
+    delete group.sectionId;
+    delete group.sectionName;
+    changed = true;
+  }
+  if (changed) await persist();
 }
 
 async function cleanupSections(client, prefs, sections, current, persist) {
@@ -90,9 +165,23 @@ async function cleanupSections(client, prefs, sections, current, persist) {
 
 // Local actions stay in workspace storage until acknowledged. Native moves are
 // imported only from current-account rows returned for the current workspace.
-async function syncSections({ client, prefs, folders, namespace, current, persist, draft }) {
+async function syncSections(options) {
+  const { client, prefs, current, persist, storage } = options;
   const sections = await listSections(client);
-  if (!current()) return;
+  // A declined upgrade deletion must not block ordinary moves or draft sync.
+  let upgradeError;
+  if (storage && current()) {
+    try { await upgradeSections(storage, client, prefs, sections, current, persist); }
+    catch (error) { upgradeError = error; }
+  }
+  if (current()) await syncWorkspaceSections(options, sections);
+  if (upgradeError) throw upgradeError;
+}
+
+async function syncWorkspaceSections({ client, prefs, folders, namespace, current, persist, draft }, sections) {
+  if (!prefs.groups.some(g => g.sectionId) && !Object.keys(prefs.sectionMoves).length) {
+    return cleanupSections(client, prefs, sections, current, persist);
+  }
   const rows = await client.list(folders);
   if (draft && !rows.some(row => row.id === draft.id)) rows.push(draft);
   const reported = new Set(rows.map(row => row.id));
@@ -165,4 +254,4 @@ async function syncSections({ client, prefs, folders, namespace, current, persis
   }
 }
 
-module.exports = { listSections, syncSections, queueSectionCleanup, sectionEmpty };
+module.exports = { listSections, syncSections, queueSectionCleanup, sectionEmpty, initializeSectionUpgrade, upgradePending };

@@ -4,7 +4,7 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
-- Create Codex sections on the first chat and remove empty linked sections after the last chat moves out or a group is removed. Local build 0.21.3, issue #148, PR #149.
+- Create Codex sections on the first chat and remove empty linked sections after the last chat moves out or a group is removed. On upgrade, check once for empty sections left by older versions across workspaces. Local build 0.21.4, issue #148, PR #149.
 - Show chats under Ungrouped before the first custom group is created. Find Codex chats saved under the resolved path of a mapped drive or folder alias, including extended Windows network paths. Local build 0.21.2, issue #144, PR #145.
 
 ## 0.21.173 — Stable — 2026-12-18
