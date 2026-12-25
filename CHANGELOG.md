@@ -4,6 +4,7 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Find the bundled Codex executable on Apple silicon and other ARM64 hosts so existing chats can load. Local build 0.21.5, issue #146, PR #150.
 - Show chats under Ungrouped before the first custom group is created. Find Codex chats saved under the resolved path of a mapped drive or folder alias, including extended Windows network paths. Local build 0.21.2, issue #144, PR #145.
 
 ## 0.21.173 — Stable — 2026-12-18
