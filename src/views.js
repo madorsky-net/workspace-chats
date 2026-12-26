@@ -6,17 +6,28 @@ const { sessionStatus, sortChats, validId, compactTokens } = require('./catalog'
 const { chatHover } = require('./chatHover');
 
 const editorType = 'chatgpt.conversationEditor';
+// A native new-chat editor keeps its original route even after the first turn.
+// Only remember a match for the lifetime of that particular editor tab.
+const nativeChats = new WeakMap();
+function bindNativeChat(tab, id) { nativeChats.set(tab, id); }
 function sessionUri(id) {
   if (!validId(id)) throw new Error('Invalid Codex session ID.');
   return vscode.Uri.from({ scheme: 'openai-codex', authority: 'route', path: '/local/' + id });
 }
 function openEditor(uri, column = vscode.ViewColumn.Active) {
+  const id = uri.path.match(/^\/local\/([^/]+)$/)?.[1];
+  const native = id && vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t => nativeChats.get(t) === id);
+  if (native) {
+    uri = native.input.uri;
+    column = native.group.viewColumn;
+  }
   const existing = vscode.window.tabGroups.all.find((group) => group.tabs.some((tab) =>
     tab.input?.viewType === editorType && tab.input.uri?.toString() === uri.toString()));
   return vscode.commands.executeCommand('vscode.openWith', uri, editorType,
     { viewColumn: existing?.viewColumn ?? column, preview: false, preserveFocus: false });
 }
 function tabChatId(tab) {
+  if (nativeChats.has(tab)) return nativeChats.get(tab);
   const uri = tab?.input?.uri;
   if (tab?.input?.viewType !== editorType || uri?.scheme !== 'openai-codex' || uri.authority !== 'route') return;
   const id = uri.path.match(/^\/local\/([^/]+)$/)?.[1];
@@ -109,4 +120,4 @@ class ChatTree {
   dispose() { this.event.dispose(); }
 }
 
-module.exports = { ChatTree, treeNodes, activeChat, tabChatId, openChatIds, openEditor, sessionUri, editorType };
+module.exports = { ChatTree, treeNodes, activeChat, tabChatId, bindNativeChat, openChatIds, openEditor, sessionUri, editorType };

@@ -44,10 +44,16 @@ node --test tests/unit.cjs tests/writer.cjs
 .\tests\run-workspace.ps1
 ```
 
-The runner performs the fast checks, builds the VSIX, verifies its contents and installs it in a fresh VS Code profile. It creates two project folders and a separate Codex home with invented conversations. It launches real VS Code with the packaged extension and the official Codex app server. The suite exercises editor tabs, model defaults, group assignments, archive and restore. For lock handling, a second Codex process holds a chat that has never been opened in the test window. The first-message naming test sends a synthetic prompt to a loopback model endpoint that holds the reply open. It checks the saved Codex title and the original editor before releasing the turn. Usage examples use fixture values.
+The runner performs the fast checks, builds the VSIX, verifies its contents and installs it in a fresh VS Code profile. It creates two project folders and a separate Codex home with invented conversations. It launches real VS Code with the packaged extension and the official Codex app server. The suite exercises editor tabs, model defaults, group assignments, archive and restore. For lock handling, a second Codex process holds a chat that has never been opened in the test window. The title test sends a synthetic prompt to a loopback model endpoint that holds the reply open. It checks that the preview stays unsaved and that an external title replaces it without changing the editor or adding an emoji to the saved name. Usage examples use fixture values.
 
 **Publisher migration.** Run `./tests/run-workspace.ps1 -MigrationOnly` to exercise the old and new publisher IDs in a disposable profile. Pass `-PackagePath <candidate.vsix>` to verify a release artifact. The test reopens the migrated group and renames its original native section. Contributors can also use the `test-workspace-chats-migration` skill.
 
 **Checking the result.** A successful run exits with code zero and prints `"passed": true`. The path printed as **Disposable workspace and test receipt** contains `host-result.json`, including the VS Code and Codex versions, completed checks and any failure. The tested VSIX is one directory above it. Runs default to the system temporary directory. Use `-OutputDirectory` to retain artifacts elsewhere or `-Node` and `-Python` to select executables.
 
 Add logic checks to `tests/unit.cjs`, Windows lock checks to `tests/writer.cjs`, and packaged workflows to `tests/host.cjs`. The host suite drives extension commands and sidebar actions. For visual changes, also try the rendered controls in the disposable workspace and capture the result. Keep local profiles and test receipts out of the pull request.
+
+### Optional live naming test on Windows
+
+With Node 24, desktop VS Code and both official providers signed in, run `.\tests\run-live.ps1 -Live`. Add `-Grouped` to start Codex from a group. Each run uses your provider quota and adds one real chat per provider to history. CI uses the self-contained suite above.
+
+The runner installs the VSIX in a fresh profile, creates an empty project and drives the official editors through a local debugging port. It accepts Claude’s folder prompt only for that project. It checks completed turns, native titles, rendered icons, Codex tab reuse and grouping. Keep the generated profile and results private.

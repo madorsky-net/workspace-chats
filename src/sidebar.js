@@ -7,14 +7,14 @@ const { randomBytes } = require('node:crypto');
 const { escapeHtml: esc, checkedTime, usageHtml } = require('./usage');
 
 const { availableReset, resetExpiry, detailsHtml, dashboard } = require('./usageDetails');
-const { sortChats, sortOptions, compactTokens, plain } = require('./catalog');
+const { sortChats, sortOptions, compactTokens, plain, pathKey } = require('./catalog');
 const { Codex } = require('./rpc');
 const claudeUsage = require('./claudeUsage');
 const { pickerPlan, landedGroup, landedOnTarget, driveGroupPicker, driveRenameBox } = require('./claudePicker');
 const { UNGROUPED, readGroups, importGroups, readPanels, matchPanels, readArchived, includeOpenPanels } = require('./claudeGroups');
 const { loadClaude, saveTitle, followClaudeTitles } = require('./claude');
 const { treeNodes } = require('./views');
-const { prefixedTitle } = require('./titleEmoji');
+const { topicEmoji } = require('./titleEmoji');
 
 const toolbarActions = [
   ['new', 'New chat', 'M8 2v12M2 8h12'],
@@ -203,7 +203,7 @@ class SidebarView {
         <strong id="first-use-title">Which chats do you use?</strong>
         <label><input id="setup-codex" class="sidebar-checkbox" type="checkbox">Codex</label>
         <label><input id="setup-claude" class="sidebar-checkbox" type="checkbox">Claude Code</label>
-        <label><input id="setup-emoji" class="sidebar-checkbox" type="checkbox">Add topic emojis to saved chat titles</label>
+        <label><input id="setup-emoji" class="sidebar-checkbox" type="checkbox">Show topic emojis in the sidebar</label>
         <label><input id="setup-sections" class="sidebar-checkbox" type="checkbox">Sync groups to sections in the Codex app</label>
         <button type="submit">Save choices</button>
       </form>
@@ -293,52 +293,22 @@ class SidebarView {
     const local = this.model.preferences.claude?.[id];
     const nativeArchived = this.archivedByClaude(row);
     const archived = nativeArchived || !!local?.archived;
-    const settings = vscode.workspace.getConfiguration('workspaceChats', vscode.Uri.file(row.cwd));
-    const emoji = !local?.title && !/^(?:\p{Extended_Pictographic}|\p{Regional_Indicator})/u.test(row.title) &&
-      settings.get('autoTitleEmoji') &&
-      prefixedTitle(row.title, '', settings.get('titleEmojiRules'));
-    return { ...row, title: local?.title || emoji || row.title,
+    return { ...row, title: local?.title || row.title,
       completed: row.display === 'finished' && !archived, archived, nativeArchived,
       display: archived ? 'archived' :
         ['waiting', 'running'].includes(row.display) ? row.display : local?.unread ? 'unread' : row.display };
   }
 
-  // The emoji the sidebar shows but Claude Code does not have yet. Prompt-based
-  // titles are left alone: a saved title would stop Claude naming the chat.
-  claudeEmojiTitle(id) {
-    const raw = this.claudeRows?.get(id), row = this.claudeRow(id);
-    if (!raw?.named || !row || row.archived || this.model.preferences.claude?.[id]?.title || row.title === raw.title) return;
-    return row.title;
-  }
-
-  // Claude Code renames a session only through its own box for the active tab.
-  // Run it right after the user opens the chat, before they start typing there.
-  queueClaudeEmoji(id) {
-    const title = this.claudeEmojiTitle(id);
-    this.claudeEmojiTried ??= new Set();
-    if (!title || this.claudeEmojiTried.has(id)) return;
-    this.claudeEmojiTried.add(id);
-    const run = () => this.addClaudeEmoji(id, title).catch(() => {});
-    this.claudeMoveQueue = (this.claudeMoveQueue ?? Promise.resolve()).then(run, run);
-    return this.claudeMoveQueue;
-  }
-
-  async addClaudeEmoji(id, title, wait = ms => new Promise(resolve => setTimeout(resolve, ms))) {
-    const active = () => vscode.window.state.focused &&
-      this.claudeTabs(true).get(vscode.window.tabGroups.activeTabGroup.activeTab) === id;
-    for (let n = 0; n < 40 && !active(); n++) await wait(150);
-    // Claude refuses a tab that is still connecting.
-    await wait(900);
-    if (!active() || this.claudeEmojiTitle(id) !== title) return;
-    await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: 'Adding topic emoji…' }, async () => {
-      const drive = () => driveRenameBox({ title, wait, clipboard: vscode.env.clipboard,
-        execute: (command, ...args) => vscode.commands.executeCommand(command, ...args) });
-      let box = await drive();
-      if (!box.opened && box.retry && active() && this.claudeEmojiTitle(id) === title) { await wait(1200); box = await drive(); }
-      if (!box.opened) return;
-      await Promise.race([box.command, wait(3000)]);
-      await this.refreshClaude();
-    });
+  sidebarEmoji(row, byFolder = new Map()) {
+    if (!row?.cwd || row.panelOnly || !(row.provider === 'Claude' ? row.named : row.savedName)) return;
+    if (!byFolder.has(row.cwd)) {
+      const cwd = pathKey(row.cwd);
+      const folder = vscode.workspace.workspaceFolders?.find(f => pathKey(f.uri.fsPath) === cwd);
+      const settings = vscode.workspace.getConfiguration('workspaceChats', folder?.uri ?? vscode.Uri.file(row.cwd));
+      byFolder.set(row.cwd, settings.get('autoTitleEmoji') ? settings.get('titleEmojiRules') : '');
+    }
+    const rules = byFolder.get(row.cwd);
+    if (rules) return topicEmoji(row.title, row.topic, rules);
   }
 
   // Claude Code owns the title. An open tab is renamed through Claude's own box,
@@ -513,7 +483,7 @@ class SidebarView {
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     let opened;
     try {
-      if (!active()) await this.handleAction({ type: 'openClaude', id, internal: true });
+      if (!active()) await this.handleAction({ type: 'openClaude', id });
       for (let n = 0; n < 40 && live() && !active(); n++) await wait(150);
       if (!live()) return;
       if (!active()) return '“' + row.title + '”: its Claude tab did not open.';
@@ -658,7 +628,6 @@ class SidebarView {
         throw new Error('Could not open this conversation in Claude Code. Update Claude Code or select the chat from its Session History.');
       }
       if (this.model.preferences.claude?.[message.id]?.unread) await this.changeClaude(message.id, { unread: false });
-      if (!message.internal && !row.panelOnly) void this.queueClaudeEmoji(message.id);
       return;
     }
     if (message.type === 'retryStartup') return this.model.refresh(true);
@@ -1110,6 +1079,7 @@ class SidebarView {
       codex ? groupActions : showClaude ? claudeGroupActions : actionButtons([['rename', 'Rename group', renameIcon]]);
     const children = parent => treeNodes({ rows, scope: this.model.scope, preferences: { ...this.model.preferences, archived } }, parent);
     const ranks = new Map(sortChats([...rows.values()], this.model.preferences).map((r, i) => [r.id, i]));
+    const emojiRules = new Map();
     const render = (node, group = '') => {
       const item = tree.getTreeItem(node, rows);
       if (node.kind === 'notice') return '<div class="notice">' + esc(item.label) + '</div>';
@@ -1140,7 +1110,9 @@ class SidebarView {
       const moving = !isGroup && this.pendingClaudeMoves?.get(node.id);
       const movingText = moving && (moving.waiting ? 'Waiting to move to ' : 'Moving to ') + moving.label + '…';
       const lockText = writer?.name ?'Locked by another process (' + writer.name + ', PID ' + writer.pid + ').' : writer ? 'Locked by another process.' : '';
-      let title = '<span class="label">' + esc(item.label) + '</span>';
+      // Rename and search read the label text. Keep decoration out of it.
+      const emoji = this.sidebarEmoji(chat, emojiRules);
+      let title = '<span class="label"' + (emoji ? ' data-emoji="' + esc(emoji) + '"' : '') + '>' + esc(item.label) + '</span>';
       if (writer) title = '<span class="locked-title">' + title + '<span class="chat-lock" data-tooltip="' + esc(lockText) +
         '" aria-hidden="true"><svg viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="7.5" rx="1.5"/>' +
         '<path d="M5 7V5a3 3 0 0 1 6 0v2M8 10v1.5"/></svg></span></span>';

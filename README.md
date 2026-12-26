@@ -12,6 +12,10 @@ Find the conversation you started in this project and pick up where you left off
 2. Install [Workspace Chats](https://marketplace.visualstudio.com/items?itemName=madorsky-net.workspace-chats) and use a trusted local window in desktop VS Code 1.140.0 or later.
 3. Open **Workspace Chats** in the Activity Bar, select your providers and choose **Save choices**. Click **+** to start a chat. With both providers enabled, use the badge on each plus button to choose one.
 
+![Workspace Chats setup with an optional sidebar emoji checkbox](docs/screenshots/v0.22.0/setup.png)
+
+**Figure: Choose providers and turn on sidebar emojis during setup.**
+
 ![Codex and Claude new chat buttons beside Create Group](docs/screenshots/v0.20.27/create-actions.png)
 
 **Figure: Start a Codex chat with the white badge or a Claude chat with the orange badge. Use the folder with a plus to create a group.**
@@ -25,6 +29,10 @@ Chats start in **Ungrouped**. You can open them there without creating a group. 
 **Figure: Ungrouped shows chats from both providers before you create your first group.**
 
 Search both providers by title, or use the filter to see which chats need a reply. Open **…** for workspace actions. Right-click a conversation to rename, pin, move or archive just that chat.
+
+Codex and Claude Code name their own chats. The sidebar shows a short preview until a title arrives. **Auto Title Emoji** uses local rules to match the title and, for Codex, the opening message. Icons stay in the sidebar. Use **Rename** to change a saved title.
+
+In a single folder, Codex creates the chat on your first message. If several new chats appear together, check the group and drag the chat into place if needed. Empty windows and multi-root workspaces use a draft to keep the selected folder. Codex may leave those drafts showing a preview.
 
 | Workspace menu | Chat menu |
 | --- | --- |
@@ -193,9 +201,9 @@ With both providers enabled, open **… → Model configuration (Codex)**. With 
 
 Open **… → Settings**. Choose **User** for all projects or **Workspace** for just this one. You can switch providers, choose whether Codex or Claude comes first, add topic emojis, move usage below the list or adjust when chat rows wrap.
 
-![Workspace Chats settings in VS Code, including providers, titles, groups and usage position](docs/screenshots/v0.20.19/all-settings-10.png)
+![Auto Title Emoji and the editable Title Emoji Rules in VS Code settings](docs/screenshots/v0.22.0/settings.png)
 
-**Figure: Find extension settings by searching for `@ext:madorsky-net.workspace-chats`.**
+**Figure: Search for `@ext:madorsky-net.workspace-chats emoji` to change the sidebar icons and matching rules.**
 
 If you mostly use Claude, set **Workspace Chats → First Provider** to **Claude**. Its usage moves above Codex usage, and its **+** button moves to the left in the toolbar and on groups.
 

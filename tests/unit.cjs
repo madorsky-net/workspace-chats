@@ -164,7 +164,7 @@ test('Claude picker driving closes other quick inputs, preserves the clipboard a
   assert.deepEqual(dismissed.calls, ['workbench.action.closeQuickOpen', PICKER]);
 });
 
-test('Claude rename box gets the emoji title by paste, keeps the clipboard and stops when refused', async () => {
+test('Claude rename box gets a manual title by paste, keeps the clipboard and stops when refused', async () => {
   const { driveRenameBox, RENAME } = require('../src/claudePicker');
   const wait = () => new Promise(resolve => setImmediate(resolve));
   const harness = (settleEarly) => {
@@ -193,7 +193,7 @@ test('Claude rename box gets the emoji title by paste, keeps the clipboard and s
   assert.deepEqual(refused.calls, ['workbench.action.closeQuickOpen', RENAME]);
 });
 
-test('Claude chats get their topic emoji once, only when opened from the sidebar and titled by Claude', async t => {
+test('Claude gets a sidebar emoji only after naming, without touching the name', t => {
   const { SidebarView } = require('../src/sidebar');
   const view = Object.create(SidebarView.prototype);
   const id = 'claude:' + ids[0];
@@ -204,27 +204,18 @@ test('Claude chats get their topic emoji once, only when opened from the sidebar
   view.model = { scope: { folders: [project] }, preferences: { claude: {} } };
   view.claudeScope = view.model.scope;
   view.claudeEnabled = () => true;
-  const row = { id, sessionId: ids[0], cwd: project, title: 'Fix tests', named: true };
+  const row = { id, provider: 'Claude', sessionId: ids[0], cwd: project, title: 'Fix tests', named: true };
   view.claudeRows = new Map([[id, row]]);
-  assert.equal(view.claudeEmojiTitle(id), '🧪 Fix tests');
+  const icon = () => view.sidebarEmoji(view.claudeRow(id));
+  assert.equal(icon(), '🧪');
+  assert.equal(view.claudeRow(id).title, 'Fix tests');
   view.claudeRows.set(id, { ...row, named: false });
-  assert.equal(view.claudeEmojiTitle(id), undefined, 'a prompt-based title would block Claude naming the chat');
+  assert.equal(icon(), undefined);
   view.claudeRows.set(id, { ...row, title: '🐛 Fix tests' });
-  assert.equal(view.claudeEmojiTitle(id), undefined);
+  assert.equal(icon(), undefined);
   view.claudeRows.set(id, row);
-  view.model.preferences.claude[id] = { title: 'Manual title' };
-  assert.equal(view.claudeEmojiTitle(id), undefined);
-  view.model.preferences.claude[id] = { archived: true };
-  assert.equal(view.claudeEmojiTitle(id), undefined);
-  view.model.preferences.claude[id] = {};
   emoji = false;
-  assert.equal(view.claudeEmojiTitle(id), undefined);
-  emoji = true;
-  const renames = [];
-  view.addClaudeEmoji = async (...args) => renames.push(args);
-  await view.queueClaudeEmoji(id);
-  await view.queueClaudeEmoji(id);
-  assert.deepEqual(renames, [[id, '🧪 Fix tests']]);
+  assert.equal(icon(), undefined);
 });
 
 test('Claude moves show progress in the row, run in order and confirm the intended group', async t => {
@@ -594,9 +585,11 @@ test('Claude totals isolate workspaces and count repeated assistant messages onc
 test('Claude row selection resumes the exact session in the native editor only', async t => {
   const { SidebarView } = require('../src/sidebar');
   const view = Object.create(SidebarView.prototype);
-  const calls = [], row = { cwd: project, sessionId: ids[0] };
+  const calls = [], row = { cwd: project, sessionId: ids[0], provider: 'Claude', title: 'Fix tests', named: true };
   const action = { type: 'openClaude', id: 'claude:' + ids[0] };
-  const saved = { commands: vs.commands, extensions: vs.extensions };
+  const saved = { commands: vs.commands, extensions: vs.extensions, workspace: vs.workspace };
+  vs.workspace = { getConfiguration: () => ({ get: key => key === 'autoTitleEmoji' ? true : '🧪 Otherwise' }) };
+  view.renameClaude = () => calls.push('unexpected rename');
   t.after(() => Object.assign(vs, saved));
   view.model = { scope: { folders: [project] } };
   view.claudeScope = view.model.scope;
@@ -614,6 +607,8 @@ test('Claude row selection resumes the exact session in the native editor only',
   vs.extensions.getExtension = () => ({ activate: async () => {} });
   await view.handleAction(action);
   assert.deepEqual(calls.pop(), ['claude-vscode.editor.open', row.sessionId, undefined, vs.ViewColumn.Active]);
+  assert.equal(view.sidebarEmoji(view.claudeRow(action.id)), '🧪');
+  assert.equal(view.claudeRow(action.id).title, 'Fix tests');
   vs.extensions.getExtension = () => ({ activate: async () => { view.model.scope.folders = [neighbor]; } });
   await view.handleAction(action);
   assert.deepEqual(calls, []);
@@ -647,7 +642,7 @@ test('Claude organization survives refresh and never enters the Codex section qu
   model.syncGroups = async () => { sync++; };
   model.save = async () => { model.preferences = structuredClone(model.preferences); };
   const action = command => view.handleAction({ type: 'rowCommand', command, id });
-  assert.equal(view.claudeRow(id).title, '🧪 Fix tests');
+  assert.equal(view.claudeRow(id).title, 'Fix tests');
   await view.handleAction({ type: 'move', ids: [id, ids[0]], group: 'work' });
   assert.deepEqual(moves, [[[id], 'work']]);
   assert.equal(model.preferences.assignments[id], undefined);
@@ -915,6 +910,54 @@ test('both new-chat buttons wait for startup and stop if history fails or the wo
   }
 });
 
+test('native Codex drafts only link one fresh unassigned chat to the active editor', async t => {
+  const { tabChatId } = require('../src/views');
+  const original = vs.window;
+  t.after(() => { vs.window = original; });
+  const group = { tabs: [] };
+  vs.window = { tabGroups: { activeTabGroup: group, all: [group] }, showWarningMessage() {} };
+  const draft = { groupId: 'team', start: 100 };
+  const row = { id: ids[0], created: 101 };
+  for (const reason of ['several', 'old', 'other tab', 'moved', 'assigned', 'open', 'removed', 'eligible']) {
+    const tab = {};
+    group.tabs = [tab];
+    group.activeTab = reason === 'other tab' ? {} : tab;
+    const m = Object.assign(Object.create(Sidebar.prototype), {
+      nativeDrafts: new Map([[tab, draft]]), newTitleTabs: new Set(), openIds: new Set(),
+      preferences: { groups: reason === 'removed' ? [] : [{ id: 'team' }], assignments: {}, sectionMoves: {} },
+      save: async () => {}, rememberChat() {},
+    });
+    const rows = [{ ...row }];
+    if (reason === 'several') rows.push({ id: ids[1], created: 102 });
+    if (reason === 'old') rows[0].created = 99;
+    if (reason === 'moved') rows[0].sectionId = 'existing';
+    if (reason === 'assigned') m.preferences.assignments[row.id] = 'other';
+    if (reason === 'open') m.openIds.add(row.id);
+    await m.matchNativeDraft(tab, draft, rows, { [row.id]: { local: true } });
+    assert.equal(m.nativeDrafts.size, 0);
+    assert.equal(tabChatId(tab), ['eligible', 'removed'].includes(reason) ? row.id : undefined, reason);
+    assert.equal(m.preferences.assignments[row.id], reason === 'eligible' ? 'team' : reason === 'assigned' ? 'other' : undefined);
+    assert.deepEqual(m.preferences.sectionMoves, reason === 'eligible' ? { [row.id]: {} } : {});
+  }
+});
+
+test('native drafts ignore threads started while another editor was selected and expire when closed', () => {
+  const { tabGroups } = vs.window;
+  const tab = {}, group = { tabs: [tab], activeTab: {} };
+  const draft = { start: 100 }, m = Object.assign(Object.create(Sidebar.prototype), { nativeDrafts: new Map([[tab, draft]]) });
+  try {
+    vs.window.tabGroups = { all: [group], activeTabGroup: group };
+    m.syncNativeDrafts();
+    assert.equal(draft.start, undefined);
+    group.activeTab = tab;
+    m.syncNativeDrafts();
+    assert.ok(draft.start > 100);
+    group.tabs = [];
+    m.syncNativeDrafts();
+    assert.equal(m.nativeDrafts.size, 0);
+  } finally { vs.window.tabGroups = tabGroups; }
+});
+
 test('trusted empty windows use home, while remote, virtual, untrusted and WSL windows stay blocked', () => {
   vs.workspace.isTrusted = false; vs.workspace.workspaceFolders = [];
   assert.deepEqual(workspaceScope().folders, []);
@@ -941,74 +984,31 @@ test('trusted empty windows use home, while remote, virtual, untrusted and WSL w
   }
 });
 
-test('emoji selection uses the chat folder in a multi-root workspace', async () => {
-  const first = { fsPath: project }, second = { fsPath: neighbor };
+test('Codex previews yield to provider names and sidebar emoji rules use the chat folder', t => {
+  const { SidebarView } = require('../src/sidebar');
+  const view = Object.create(SidebarView.prototype);
   const workspace = vs.workspace;
-  vs.workspace = { workspaceFolders: [{ uri: first }, { uri: second }],
-    getConfiguration: (_, uri) => ({ get: (key) => key === 'autoTitleEmoji' || (uri === second ? '📚 Otherwise' : '🔑 Otherwise') }) };
-  const chat = { id: ids[0], cwd: path.toNamespacedPath(neighbor), savedName: 'Example' };
-  const names = [];
-  const sidebar = { rows: new Map(), naming: new Map(), updateTabTitleOffer() {}, member: async () => chat,
-    backend: () => ({ rename: async (_, name) => names.push(name) }) };
-  try {
-    await Sidebar.prototype.applyTitleEmoji.call(sidebar, chat);
-    assert.deepEqual(names, ['📚 Example']);
-  } finally { vs.workspace = workspace; }
-});
-
-test('sidebar drafts save a task title during the first turn and native-origin chats keep their preview', async t => {
-  const previous = vs.workspace;
-  vs.workspace = { workspaceFolders: [{ uri: { fsPath: project } }],
-    getConfiguration: () => ({ get: key => key === 'autoTitleEmoji' ? true : '🧪 Otherwise' }) };
-  t.after(() => { vs.workspace = previous; });
+  t.after(() => { vs.workspace = workspace; });
+  const second = { fsPath: neighbor };
+  vs.workspace = { workspaceFolders: [{ uri: second }], getConfiguration: (_, uri) => ({
+    get: key => key === 'autoTitleEmoji' || (uri === second ? '📚 Otherwise' : '🔑 Otherwise'),
+  }) };
   for (const originator of ['workspace_chats', 'codex_vscode']) {
     const preview = 'Please review the sample configuration and explain which option handles our integration tests.';
-    const chat = workspaceChat({ ...input(), name: null, preview, originator }, undefined, root, false);
-    if (originator === 'workspace_chats') assert.equal(chat.title, 'Review the sample configuration');
-    else assert.ok(chat.title.endsWith('…') && Array.from(chat.title).length <= 54);
-    chat.observation = { status: 'inProgress' };
-    const writes = [];
-    const sidebar = Object.assign(Object.create(Sidebar.prototype), {
-      rows: new Map([[chat.id, chat]]), preferences: {}, naming: new Map(), member: async () => chat,
-      backend: () => ({ rename: async (_, value) => writes.push(value) }), tree: { event: { fire() {} } }, updateTabTitleOffer() {},
-    });
-    await sidebar.applyTitleEmoji(chat);
-    assert.deepEqual(writes.splice(0), originator === 'workspace_chats' ? ['🧪 Review the sample configuration'] : []);
-    chat.savedName = null;
-    sidebar.member = async () => ({ ...chat, savedName: 'Chosen by the user' });
-    await sidebar.applyTitleEmoji(chat);
-    assert.deepEqual(writes, []);
-    sidebar.member = async () => chat;
-    chat.savedName = 'Review test configuration';
-    await sidebar.applyTitleEmoji(chat);
-    assert.deepEqual(writes, ['🧪 Review test configuration']);
+    const raw = { ...input(), name: null, preview, originator };
+    const chat = workspaceChat(raw, undefined, root, false);
+    assert.ok(chat.title.endsWith('…') && Array.from(chat.title).length <= 54);
+    assert.equal(chat.savedName, null);
+    const link = { ...raw, preview: 'Check https://example.invalid/?key=private for details' };
+    assert.equal(workspaceChat(link, undefined, root, false).title, 'Check … for details');
+    assert.equal(view.sidebarEmoji(chat), undefined);
+    const name = 'Review the test configuration';
+    const named = workspaceChat({ ...raw, name }, undefined, root, false);
+    assert.equal(view.sidebarEmoji(named), '🔑');
+    assert.equal(view.sidebarEmoji({ ...named, cwd: path.toNamespacedPath(neighbor) }), '📚');
+    assert.equal(named.title, name);
+    assert.equal(named.savedName, name);
   }
-});
-
-test('local topic names prefer an actionable clause to a conversational introduction', () => {
-  const { topicTitle } = require('../src/topicTitle');
-  assert.equal(topicTitle('Okay, we talked about this before. Could you please publish the Atlas extension into the marketplace?'), 'Publish the Atlas extension');
-  assert.equal(topicTitle('Please fix DNS resolution and then check the logs.'), 'Fix DNS resolution');
-  assert.equal(topicTitle('Test'), 'Test');
-  assert.equal(topicTitle('https://example.invalid/catalog/item?q=sample All right, so I have a sensor. It is a SilverLeaf. And I want to monitor it.'), 'Monitor SilverLeaf sensor');
-  assert.equal(topicTitle('Testing out again just to see if it will offer me to reopen the dashboard after I save.'), 'Test dashboard reopen prompt');
-  assert.equal(topicTitle('[Setup guide](https://example.invalid/guide?query=private) — please fix DNS discovery.'), 'Fix DNS discovery');
-  assert.equal(topicTitle('https://example.invalid/a?key=private'), 'Review shared link');
-  assert.equal(topicTitle('Something seems odd in the latest report. The delivery queue is growing and the delivery queue was empty this morning.'), 'Delivery queue');
-  assert.equal(topicTitle('I have a sample router. It is in the lab.'), 'Sample router');
-  assert.equal(topicTitle('配置测试路由器。'), '配置测试路由器');
-  assert.equal(topicTitle(''), undefined);
-});
-
-test('first-message titles select a concrete subject before shortening a conversational request', () => {
-  const { topicTitle } = require('../src/topicTitle');
-  assert.match(topicTitle('The label printer skips rows. Any idea why? Any idea how to fix it?'), /label printer/i);
-  assert.equal(topicTitle('Find out whether we can use the spare projector in the training room'), 'Spare projector');
-  assert.equal(topicTitle('Audit DNS records'), 'Audit DNS records');
-  assert.equal(topicTitle("What's the address for the print queue? Can you find it for me?"), 'Find the address for the print queue');
-  assert.equal(topicTitle('Can you look up what is happening with the kiln controller? Can you look it up?'), 'Investigate the kiln controller');
-  assert.equal(topicTitle('Our Atlas relay disconnected yesterday. Please check it. Please check it again. I am stuck here.'), 'Atlas relay disconnected');
-  assert.equal(topicTitle("What's going on? I open Quartz Studio and keep getting weird errors. What's going on?"), 'Quartz Studio errors');
 });
 
 test('empty-window Codex history includes exact home and explicit projectless IDs only', async t => {
@@ -1292,35 +1292,32 @@ test('read-on-open persists the selected result, respects manual unread and prot
   assert.equal(server.get(ids[1]).firstUnread, null, 'A new completion in the focused conversation is seen');
 });
 
-test('topic prefixes follow the main subject and preserve the full title and manual choices', () => {
-  const { prefixedTitle } = require('../src/titleEmoji');
+test('topic emojis follow the main subject and skip existing prefixes', () => {
+  const { topicEmoji } = require('../src/titleEmoji');
   for (const [title, emoji] of [
     ['Investigate SSO', '🔒️'], ['Investigate a load balancer spike', '🧱'], ['Explore design options', '🏗️'],
     ['Investigate a crash', '🐛'], ['Add a dialog', '✨'], ['Deploy the release', '🚀'],
     ['Add structured logging', '🔊'], ['Configure the linter', '🧑‍💻'], ['Rename a customer-facing label', '💬'],
     ['Update the README', '📝'], ['Plan the next sprint', '📈'],
-  ]) assert.equal(prefixedTitle(title), emoji + ' ' + title);
-  assert.equal(prefixedTitle('PAS - Follow up', 'check DNS records'), '🧱 PAS - Follow up');
-  assert.equal(prefixedTitle('🧑🏽‍🚒  PAS - SSO'), '🔒️ PAS - SSO');
-  assert.equal(prefixedTitle('🐛 ✨  PAS - Release'), '🐛 PAS - Release');
-  assert.equal(prefixedTitle('🔒 Auth'), '🔒️ Auth');
-  assert.equal(prefixedTitle('1. Read docs'), '📝 1. Read docs');
-  assert.equal(prefixedTitle('Unclear subject'), '🏗️ Unclear subject');
-  assert.equal(prefixedTitle(null), undefined);
-  const long = 'PAS - Refactor ' + 'a'.repeat(250);
-  assert.equal(prefixedTitle(long), '🏗️ ' + long);
+  ]) assert.equal(topicEmoji(title), emoji);
+  assert.equal(topicEmoji('PAS - Follow up', 'check DNS records'), '🧱');
+  for (const name of ['🧑🏽‍🚒  PAS - SSO', '🐛 ✨  PAS - Release', '🔒 Auth', 'New chat', null]) {
+    assert.equal(topicEmoji(name), undefined);
+  }
+  assert.equal(topicEmoji('1. Read docs'), '📝');
+  assert.equal(topicEmoji('Unclear subject'), '🏗️');
 });
 
-test('editable topic text controls approved emoji, matching and optional fallback', () => {
-  const { prefixedTitle } = require('../src/titleEmoji');
+test('editable topic rules control sidebar matching and optional fallback', () => {
+  const { topicEmoji } = require('../src/titleEmoji');
   const rules = 'Use 🧪 for tests, QA and coverage\r\n📚 Documentation and guides\n🧑🏽‍💻 Otherwise';
-  assert.equal(prefixedTitle('🐛 PAS - Test coverage', '', rules), '🧪 PAS - Test coverage');
-  assert.equal(prefixedTitle('Check files', 'update the README', rules), '📚 Check files');
-  assert.equal(prefixedTitle('📚 Manual topic', 'tests', rules), '📚 Manual topic');
-  assert.equal(prefixedTitle('PAS - Something else', '', rules), '🧑🏽‍💻 PAS - Something else');
-  assert.equal(prefixedTitle('Something else', '', '🧪 Tests'), undefined);
-  assert.equal(prefixedTitle('Something else', '', ''), undefined);
-  assert.equal(prefixedTitle('Coverage', '', 'wrong line\n🌈 Coverage\n🧪 Coverage'), '🌈 Coverage');
+  assert.equal(topicEmoji('Test coverage', '', rules), '🧪');
+  assert.equal(topicEmoji('Check files', 'update the README', rules), '📚');
+  assert.equal(topicEmoji('📚 Manual topic', 'tests', rules), undefined);
+  assert.equal(topicEmoji('PAS - Something else', '', rules), '🧑🏽‍💻');
+  assert.equal(topicEmoji('Something else', '', '🧪 Tests'), undefined);
+  assert.equal(topicEmoji('Something else', '', ''), undefined);
+  assert.equal(topicEmoji('Coverage', '', 'wrong line\n🌈 Coverage\n🧪 Coverage'), '🌈');
 });
 
 test('thread token totals come only from listed IDs, including archives, and tolerate missing data', () => {
@@ -1817,7 +1814,7 @@ test('the title prompt waits for completion, offers once, and never reopens afte
         showInformationMessage: async (_, action) => { prompts++; return accept ? action : undefined; },
       };
       const m = Object.assign(Object.create(Sidebar.prototype), { rows: new Map([[chat.id, chat]]), offeredTitles: new Set(),
-        newTitleTabs: new Set([chat.id]), archiveJobs: new Map(), naming: new Map(), member: async () => chat,
+        newTitleTabs: new Set([chat.id]), archiveJobs: new Map(), member: async () => chat,
         activity: { get: () => new Map([[chat.id, { status: 'inProgress', turnId: 'second' }]]) } });
       await m.offerTabTitle(); assert.equal(prompts, 0);
       chat.observation.status = 'completed';
@@ -1827,10 +1824,10 @@ test('the title prompt waits for completion, offers once, and never reopens afte
       assert.equal(m.titleRefreshTarget(), undefined);
       vs.window.tabGroups.activeTabGroup.activeTab = tab;
       assert.equal(m.titleRefreshTarget().turnId, 'first', 'Returning to the stale tab restores the action');
-      chat.previewTitle = chat.savedName;
+      const name = chat.savedName;
       chat.savedName = undefined;
-      assert.equal(m.titleRefreshTarget().title, chat.previewTitle, 'The opening message is available before emoji naming');
-      tab.label = chat.previewTitle;
+      assert.equal(m.titleRefreshTarget(), undefined, 'Only provider names should trigger a tab refresh');
+      tab.label = chat.savedName = name;
       assert.equal(m.titleRefreshTarget(), undefined);
     }
   } finally { vs.window = original; }
@@ -1838,7 +1835,7 @@ test('the title prompt waits for completion, offers once, and never reopens afte
 
 test('automatic caption refresh checks the saved title, focused editor and first completed turn again before reopening once', async () => {
   const original = { window: vs.window, workspace: vs.workspace, commands: vs.commands, Uri: vs.Uri };
-  const chat = { ...row(), savedName: undefined, previewTitle: 'First message', observation: { status: 'completed', turnId: 'first' } };
+  const chat = { ...row(), savedName: undefined, title: 'First message', observation: { status: 'completed', turnId: 'first' } };
   const tab = { label: 'Codex', group: { viewColumn: 2 }, input: { viewType: 'chatgpt.conversationEditor',
     uri: { scheme: 'openai-codex', authority: 'route', path: '/local/' + chat.id } } };
   const activeTabGroup = { activeTab: tab };
@@ -1854,7 +1851,7 @@ test('automatic caption refresh checks the saved title, focused editor and first
       assert.equal(type, tab.input.viewType); assert.equal(options.viewColumn, 2); opens++;
     } };
     const m = Object.assign(Object.create(Sidebar.prototype), { rows: new Map([[chat.id, chat]]), offeredTitles: new Set(),
-      newTitleTabs: new Set([chat.id]), archiveJobs: new Map(), naming: new Map(), member: async () => chat,
+      newTitleTabs: new Set([chat.id]), archiveJobs: new Map(), member: async () => chat,
       activity: { get: () => new Map([[chat.id, chat.observation]]) },
       backend: () => ({ isOnlyCompletedTurn: async () => {
         if (switchAway) activeTabGroup.activeTab = undefined;
@@ -2631,7 +2628,7 @@ test('an archived rename blocks other archive changes and refreshes the list aft
   const id = randomUUID();
   let finish, fail, reloads = 0;
   const model = Object.assign(Object.create(Sidebar.prototype), {
-    epoch: 1, rows: new Map([[id, { id, archived: true }]]), naming: new Map(), preferences: {}, archiveJobs: new Map(),
+    epoch: 1, rows: new Map([[id, { id, archived: true }]]), preferences: {}, archiveJobs: new Map(),
     member: async (_, archived) => archived && { id }, reloadAfterChange: async () => { reloads++; },
     backend: () => ({ rename: () => assert.fail('archived chats need the archive-aware rename'),
       renameArchived: () => new Promise((resolve, reject) => { finish = resolve; fail = reject; }) }),
@@ -2745,7 +2742,7 @@ test('an automatic Archived group lists Codex archives, even when Claude finishe
     const scope = { folders: [project] }, session = ids[2], id = 'claude:' + session;
     const listed = [];
     const model = Object.assign(Object.create(Sidebar.prototype), {
-      epoch: 1, scope, scopeStarted: 0, preferences: { groups: [], assignments: {}, pins: [], seen: {}, ...preferences }, startupPhase: 'ready',
+      epoch: 1, scope, preferences: { groups: [], assignments: {}, pins: [], seen: {}, ...preferences }, startupPhase: 'ready',
       providers: { codex: true, claude: true }, rows: new Map(), openIds: new Set(), fallback: new Map(), newTitleTabs: new Set(),
       tree: { event: { fire() {} } }, recordActive: async () => {}, updateTabTitleOffer() {}, syncGroups: async () => {},
       activity: { get: () => new Map([[ids[0], {}]]), writerOwners: async () => ({}), tokenTotals: () => new Map(), loadUsage() {}, writer: () => 'gone' },

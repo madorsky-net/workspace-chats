@@ -7,8 +7,15 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 - Show **(auto)** beside the Codex reset countdown when automatic use is enabled. Local build 0.22.3, issue #154, PR #155.
 - Opt into **Auto Use Codex Reset** in User settings to use one banked reset in its last 10 minutes. Windows in the same profile coordinate a single attempt and skip overlapping expiries. Off by default. Local build 0.22.2, issue #154, PR #155.
 - See a countdown beside Codex usage in the last 24 hours before a banked reset expires. Select it to see the highlighted local deadline. Local build 0.22.1, issue #154, PR #155.
+- Let Codex and Claude Code name chats. Single-folder Codex chats use the native new-chat editor. Optional topic emojis stay in the sidebar. Added an opt-in local test with signed-in providers. Local build 0.22.0, issues #151 and #153, PR #152.
+
+## 0.21.184 — Stable — 2026-12-26
+
 - Create Codex sections on the first chat and remove empty linked sections after the last chat moves out or a group is removed. On upgrade, check once for empty sections left by older versions across workspaces. Local build 0.21.6, issue #148, PR #149.
 - Find the bundled Codex executable on Apple silicon and other ARM64 hosts so existing chats can load. Local build 0.21.5, issue #146, PR #150.
+
+## 0.21.177 — Stable — 2026-12-18
+
 - Show chats under Ungrouped before the first custom group is created. Find Codex chats saved under the resolved path of a mapped drive or folder alias, including extended Windows network paths. Local build 0.21.2, issue #144, PR #145.
 
 ## 0.21.173 — Stable — 2026-12-18
