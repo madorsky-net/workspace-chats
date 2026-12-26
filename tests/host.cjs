@@ -159,7 +159,7 @@ exports.run = async function () {
     await sidebar.sessions.handleAction({ type: 'saveFirstUse', codex: true, claude: false, emoji: true, sections: true });
     assert.equal(sidebar.context.globalState.get('workspaceChats.setupComplete'), true);
     assert.equal(sidebar.sectionsEnabled(), true);
-    pass('Fresh profiles keep both native changes off until the first-use choices are saved');
+    pass('Fresh profiles start with sidebar emojis and section sync off');
     await command('open', { id: fixture.ids[0] });
     const savedReceipt = async (id) => (await sidebar.backend().list(fixture.folders.slice(0, 1), false, id))[0].receipt;
     await wait(async () => !(await savedReceipt(fixture.ids[0])).firstUnread, 'Opening the selected chat should acknowledge its saved result');
@@ -173,31 +173,37 @@ exports.run = async function () {
       assert.equal(await independent.isOnlyCompletedTurn(fixture.ids[0], sampleTurn.turnId), true);
       assert.equal(await independent.isOnlyCompletedTurn(fixture.ids[0], randomUUID()), false);
       pass('Packaged automatic refresh guard verified a single completed fixture turn through the real Codex server');
-      assert.equal(records.find((r) => r.id === fixture.ids[0]).savedName, '🔒️ PAS - Review SSO configuration');
+      const icon = () => sidebar.sessions.sidebarEmoji(sidebar.rows.get(fixture.ids[0]));
+      const original = 'PAS - Review SSO configuration';
+      assert.equal(icon(), '🔒️');
+      assert.equal(records.find((r) => r.id === fixture.ids[0]).savedName, original);
       assert.equal(records.find((r) => r.id === fixture.ids[1]).title, 'Review the load balancer spike');
       await setting.update('titleEmojiRules', '🛡️ Security and access\n🛠️ Otherwise', vscode.ConfigurationTarget.Global);
       await command('open', { id: fixture.ids[0] });
       const changed = await independent.list([fixture.folders[0]]);
-      assert.equal(changed.find((r) => r.id === fixture.ids[0]).savedName, '🛡️ PAS - Review SSO configuration');
+      assert.equal(icon(), '🛡️');
+      assert.equal(changed.find((r) => r.id === fixture.ids[0]).savedName, original);
       assert.equal(changed.find((r) => r.id === fixture.ids[1]).title, 'Review the load balancer spike');
-      pass('Editing multiline user rules replaced the saved emoji on revisit, verified by a second Codex reader');
       const scoped = vscode.workspace.getConfiguration('workspaceChats', vscode.workspace.workspaceFolders[0].uri);
       const workspace = vscode.ConfigurationTarget.Workspace;
       const savedTitle = async () => (await independent.list([fixture.folders[0]], false, fixture.ids[0]))[0].savedName;
       await scoped.update('autoTitleEmoji', false, workspace);
       await scoped.update('titleEmojiRules', '🔑 Security and access', workspace);
       await command('open', { id: fixture.ids[0] });
-      assert.equal(await savedTitle(), '🛡️ PAS - Review SSO configuration');
+      assert.equal(icon(), undefined);
+      assert.equal(await savedTitle(), original);
       await scoped.update('autoTitleEmoji', undefined, workspace);
       await command('open', { id: fixture.ids[0] });
-      assert.equal(await savedTitle(), '🔑 PAS - Review SSO configuration');
+      assert.equal(icon(), '🔑');
+      assert.equal(await savedTitle(), original);
       await scoped.update('titleEmojiRules', undefined, workspace);
       await command('open', { id: fixture.ids[0] });
-      assert.equal(await savedTitle(), '🛡️ PAS - Review SSO configuration');
+      assert.equal(icon(), '🛡️');
+      assert.equal(await savedTitle(), original);
       await setting.update('titleEmojiRules', undefined, vscode.ConfigurationTarget.Global);
       pass('Workspace rules and opt-out override User settings and removing the overrides restores inheritance');
     } finally { independent.close(); }
-    pass('A second Codex app server saw the saved emoji and original prefix, while the unvisited chat kept its name');
+    pass('A second Codex server verified the original titles after changing sidebar emoji rules');
     assert.equal((await savedReceipt(fixture.ids[1])).firstUnread.type, 'turn');
     await command('markUnread', { id: fixture.ids[0] });
     await command('refresh');
@@ -436,7 +442,20 @@ exports.run = async function () {
     const draftGroup = sidebar.preferences.groups.find((g) => g.label === 'Design reviews');
     await sidebar.groupName(draftGroup.id, 'Design backlog');
     assert.equal(draftGroup.label, 'Design backlog');
-    const groupedDraft = await sidebar.newChat(draftGroup.id);
+    // Single-folder windows use Codex's new conversation route. Editor identity
+    // must stay distinct even before either user has sent a message.
+    await sidebar.newChat(draftGroup.id);
+    await command('new');
+    const panels = tabs().filter(t => t.input.uri.path === '/extension/panel/new');
+    assert.equal(panels.length, 2);
+    assert.notEqual(panels[0].input.uri.query, panels[1].input.uri.query);
+    assert.ok(panels.every(t => !t.isPreview && sidebar.nativeDrafts.has(t)));
+    assert.ok(await vscode.window.tabGroups.close(panels, true));
+    await wait(() => !sidebar.nativeDrafts.size, 'Forget unsent chats on tab close');
+    pass('Group and toolbar open independent native new-chat editors without pre-creating a thread');
+    // Exercise the explicit-folder path without an interactive folder picker.
+    const folderDraft = group => sidebar.newFolderDraft(official.extensionPath, fixture.folders[0], group);
+    const groupedDraft = await folderDraft(draftGroup.id);
     await wait(() => tabs().some((t) => t.input.uri.path === route(groupedDraft)), 'Open the exact grouped conversation');
     assert.equal(sidebar.context.workspaceState.get('workspaceChats.organizer.v1').assignments[groupedDraft], draftGroup.id);
     const state = new DatabaseSync(path.join(fixture.home, 'state_5.sqlite'), { readOnly: true });
@@ -459,21 +478,20 @@ exports.run = async function () {
         .run('workspace_chats', 'Check the demo router', legacyId);
     } finally { legacyDb.close(); }
     await sidebar.refresh();
-    const repaired = async () => (await client.list([fixture.folders[0]], false, legacyId))[0]?.savedName;
-    await wait(async () => await repaired() === 'Check the demo router', 'Recover an old grouped placeholder even with emojis disabled');
-    pass('The grouped draft persisted Astra High without a placeholder and existing grouped placeholder titles recovered from their preview');
-    const first = await command('new');
-    const second = await command('new');
+    assert.equal((await client.list([fixture.folders[0]], false, legacyId))[0]?.savedName, '🌐 New chat');
+    pass('Grouping and refresh leave even legacy saved names untouched');
+    const first = await folderDraft();
+    const second = await folderDraft();
     assert.ok(first && second && first !== second);
     const opened = tabs().find(t => t.input.uri.path === route(second));
     assert.ok(opened && !opened.isPreview && tabs().some(t => t.input.uri.path === route(first)));
-    const opening = 'https://example.invalid/demo?ref=fixture Testing again to see if it will prompt me to reopen the dashboard.';
+    const opening = 'Could you review the demo toolbar?';
     const previewDb = new DatabaseSync(path.join(fixture.home, 'state_5.sqlite'));
     try { previewDb.prepare('UPDATE threads SET has_user_event=1, preview=? WHERE id=?').run(opening, second); }
     finally { previewDb.close(); }
     await command('refresh');
-    await wait(() => sidebar.rows.get(second)?.savedName === 'Test dashboard reopen prompt', 'Save the toolbar chat title with emoji disabled');
-    assert.equal((await client.list([fixture.folders[0]], false, second))[0].savedName, 'Test dashboard reopen prompt');
+    await wait(() => sidebar.rows.get(second)?.title === opening, 'Show a temporary first message');
+    assert.ok(!(await client.list([fixture.folders[0]], false, second))[0].savedName);
     const title = 'Review the demo toolbar';
     await client.rename(second, title);
     // Seed the same history visibility flag Codex records after the first message.
@@ -492,7 +510,7 @@ exports.run = async function () {
       assert.equal(tabs().filter(t => t.input.uri.path === route(second)).length, 1);
       assert.ok(!tabEvents.some(t => t.input?.uri?.path === route(second)));
     } finally { observer.dispose(); }
-    pass('Two toolbar chats have permanent thread IDs; naming and selecting the active ungrouped chat reused its original editor');
+    pass('Two explicit-folder drafts have permanent thread IDs and reuse the original editor after a rename');
     const sampleId = fixture.ids[0];
     await command('open', { id: sampleId });
     await wait(() => vscode.window.tabGroups.activeTabGroup.activeTab?.input?.uri?.path === route(sampleId), 'Focus the completed sample');
@@ -535,7 +553,7 @@ exports.run = async function () {
       await sidebar.archive({ id: held }, false);
       pass('A requested archive survived a locked refresh and succeeded automatically after the actual Codex writer released it');
     }
-    // Keep the real first turn running until the packaged sidebar persists its name.
+    // Keep the real first turn running while a provider title replaces the preview.
     // Only the inference endpoint is simulated. The thread, writer and editor are real.
     const { once } = require('node:events');
     let awaitingReply = false;
@@ -559,18 +577,28 @@ exports.run = async function () {
       client.close();
       const fixtureClient = sidebar.backend();
       await setting.update('autoTitleEmoji', true, vscode.ConfigurationTarget.Workspace);
-      const id = await sidebar.newChat(draftGroup.id);
+      const id = await folderDraft(draftGroup.id);
       const editor = tabs().find(t => t.input.uri.path === route(id));
       assert.ok(editor);
       releaseTurn = await require('./local-writer.cjs').resumeFixtureThread(fixtureClient.executable,
-        { ...fixture, ids: [id] }, id, 'https://example.invalid/item?ref=' + 'q'.repeat(420) + ' Hi, we discussed this yesterday. Could you fix the sample crash and then check the logs?');
+        { ...fixture, ids: [id] }, id, 'Could you fix the sample crash?');
       await wait(() => awaitingReply, 'The real Codex turn must reach the loopback model');
-      await wait(async () => (await fixtureClient.list([fixture.folders[0]], false, id))[0]?.savedName === '🐛 Fix the sample crash',
-        'Persist a concise group chat title while the model is still answering');
-      assert.equal(sidebar.rows.get(id).title, '🐛 Fix the sample crash');
+      await wait(async () => {
+        await sidebar.refreshHistory();
+        return sidebar.rows.get(id)?.title === 'Could you fix the sample crash?';
+      }, 'Show a preview while the model is answering');
+      const saved = async () => (await fixtureClient.list([fixture.folders[0]], false, id))[0]?.savedName;
+      assert.ok(!(await saved()));
+      await fixtureClient.rename(id, 'Fix the sample crash');
+      await wait(async () => {
+        await sidebar.refreshHistory();
+        return sidebar.rows.get(id)?.title === 'Fix the sample crash';
+      }, 'Adopt the external title even if an earlier refresh was in progress');
+      assert.equal(sidebar.sessions.sidebarEmoji(sidebar.rows.get(id)), '🐛');
+      assert.equal(await saved(), 'Fix the sample crash');
       assert.ok(tabs().includes(editor));
       assert.equal(sidebar.preferences.assignments[id], draftGroup.id);
-      pass('A grouped chat saved its task title and emoji during a real unfinished Codex turn and kept its original native editor');
+      pass('A grouped chat adopted an external title during a running turn and kept its editor and group');
     } finally {
       try { await releaseTurn?.(); }
       finally {

@@ -22,7 +22,7 @@ Use desktop VS Code 1.140.0 or later. VS Code installs OpenAI’s official Codex
 
 ### Data and permissions
 
-The organizer uses the local Codex runtime and reads thread metadata and local activity indexes. Pins and organizer preferences live in VS Code workspace storage. Actions such as renaming, archiving and marking a thread read update native Codex state. At first use you can enable topic emojis on saved Codex titles and sync workspace groups to native sections. Both are off in a fresh profile. The sidebar sends no model prompts and has no telemetry. The Codex runtime uses your existing sign-in and can contact OpenAI for account information.
+The organizer uses the local Codex runtime and reads thread metadata and local activity indexes. Pins and organizer preferences live in VS Code workspace storage. Actions such as renaming, archiving and marking a thread read update native Codex state. Codex and Claude Code name their own chats. At first use you can enable sidebar-only topic emojis and sync workspace groups to native sections. Both are off in a fresh profile. The sidebar sends no model prompts and has no telemetry. The Codex runtime uses your existing sign-in and can contact OpenAI for account information.
 
 ## Publishing
 

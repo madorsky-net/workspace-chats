@@ -7,12 +7,11 @@ const { syncSections, queueSectionCleanup, initializeSectionUpgrade, upgradePend
 const { Codex } = require('./rpc');
 const { SidebarView } = require('./sidebar');
 const { availableReset, dailyAllowance } = require('./usageDetails');
-const { prefixedTitle, placeholderTitle } = require('./titleEmoji');
-const { topicTitle } = require('./topicTitle');
+const { placeholderTitle } = require('./titleEmoji');
 const { DailyRates } = require('./dailyRates');
 const { Activity, reconcileWriter } = require('./activity');
-const { validId, pathKey, plain, displayState, usageRows, sortOptions } = require('./catalog');
-const { editorType, ChatTree, openEditor, activeChat, tabChatId, openChatIds, sessionUri } = require('./views');
+const { validId, plain, displayState, usageRows, sortOptions } = require('./catalog');
+const { editorType, ChatTree, openEditor, activeChat, tabChatId, bindNativeChat, openChatIds, sessionUri } = require('./views');
 const { loadMarkers, showStatusKey } = require('./markers');
 
 const stateKey = 'workspaceChats.organizer.v1';
@@ -71,6 +70,7 @@ class Sidebar {
     void configureRates();
     const refreshVisible = () => {
       if (this.sessions.visible || this.newTitleTabs?.has(activeChat(false))) void this.refresh();
+      else if (this.nativeDrafts?.size) void this.refreshHistory();
       else if (this.scope?.folders.length && Object.keys(this.preferences.pendingArchives || {}).length) void this.refreshHistory();
     };
     const syncTab = () => {
@@ -82,6 +82,7 @@ class Sidebar {
         return;
       }
       const ids = openChatIds(vscode.window.tabGroups.all);
+      this.syncNativeDrafts();
       for (const id of ids) if (this.preferences.pendingArchives?.[id]) void this.cancelArchive(id);
       const active = activeChat(false);
       for (const id of this.openIds) if (!ids.has(id)) this.newTitleTabs.delete(id);
@@ -113,7 +114,8 @@ class Sidebar {
           refreshVisible();
         }
 
-        if (e.affectsConfiguration('workspaceChats.titleEmojiRules') || e.affectsConfiguration('workspaceChats.apiCostCurrency')) this.sessions.renderChats();
+        if (e.affectsConfiguration('workspaceChats.autoTitleEmoji') || e.affectsConfiguration('workspaceChats.titleEmojiRules') ||
+          e.affectsConfiguration('workspaceChats.apiCostCurrency')) this.sessions.renderChats();
         if (e.affectsConfiguration('workspaceChats.usagePosition')) this.renderUsage();
         if (e.affectsConfiguration('workspaceChats.firstProvider')) {
           this.sessions.renderProviders();
@@ -281,6 +283,7 @@ class Sidebar {
     this.epoch++;
     this.archiveJobs = new Map();
     this.newTitleTabs = new Set();
+    this.nativeDrafts = new Map();
     this.offeredTitles = new Set();
     this.lastCandidate = undefined;
     this.client?.close();
@@ -289,8 +292,6 @@ class Sidebar {
     this.fallback.clear();
     this.rows.clear();
     this.reading.clear();
-    this.naming = new Map();
-    this.scopeStarted = Math.floor(Date.now() / 1000);
     this.hasChatSnapshot = false;
     this.activeId = undefined;
     this.activeTurn = undefined;
@@ -545,6 +546,11 @@ class Sidebar {
     const rows = new Map();
     const listed = [...active, ...archived];
     const inspect = new Set(this.openIds);
+    const draftTab = this.nativeDrafts?.size ? vscode.window.tabGroups.activeTabGroup.activeTab : undefined;
+    const draft = this.nativeDrafts?.get(draftTab);
+    const candidates = draft ? active.filter(row => row.nativeEditor && row.created >= draft.start &&
+      !this.rows.has(row.id) && !this.openIds.has(row.id)) : [];
+    if (candidates.length === 1) inspect.add(candidates[0].id);
     for (const row of active) {
       if (this.rows.get(row.id)?.externalWriter || observations.get(row.id)?.owner === 'present') inspect.add(row.id);
     }
@@ -568,25 +574,15 @@ class Sidebar {
       for (const row of this.rows.values()) row.usage = this.activity.usageCache.get(row.id)?.usage;
       this.tree.event.fire();
     });
-    const previousRows = this.rows;
     this.rows = rows;
+    if (draft && candidates.length && this.nativeDrafts.get(draftTab) === draft) {
+      await this.matchNativeDraft(draftTab, draft, candidates, writers);
+      if (epoch !== this.epoch) return;
+    }
     this.archiveListed = showArchive;
     if (this.startupPhase === 'loading') {
       this.startupPhase = 'ready';
       this.sessions.renderStartup();
-    }
-    for (const row of active) {
-      const prior = previousRows.get(row.id);
-      const turn = row.observation?.turnId;
-      const newHere = this.hasChatSnapshot && !prior && row.created >= this.scopeStarted;
-      const newTurn = prior?.observation?.turnId && turn && prior.observation.turnId !== turn;
-      const titleArrived = !!row.savedName && prior && !prior.savedName;
-      const legacyTitle = row.groupedDraft && placeholderTitle(row.savedName) && !this.preferences.keepTitle?.[row.id];
-      const unnamedOpenDraft = row.groupedDraft && !row.savedName && row.topic &&
-        (this.newTitleTabs.has(row.id) || this.openIds.has(row.id));
-      if (unnamedOpenDraft || row.savedName && (newHere || newTurn || titleArrived || legacyTitle)) {
-        void this.applyTitleEmoji(row);
-      }
     }
     this.hasChatSnapshot = true;
     void this.listArchive();
@@ -674,7 +670,6 @@ class Sidebar {
     const id = activeChat(!opened);
     if (opened && id !== opened.id) return;
     const row = opened ?? this.rows.get(id);
-    if (row && !row.archived) void this.applyTitleEmoji(row);
     const observation = this.rows.get(id)?.observation;
     const turn = observation?.status === 'completed' ? observation.turnId : undefined;
     const entered = !!opened || this.activeId !== id;
@@ -690,46 +685,6 @@ class Sidebar {
     this.reading.set(key, task);
     try { await task; }
     finally { if (this.reading.get(key) === task) this.reading.delete(key); }
-  }
-
-  async applyTitleEmoji(row) {
-    const cwd = pathKey(row.cwd);
-    const folder = vscode.workspace.workspaceFolders?.find((f) => pathKey(f.uri.fsPath) === cwd);
-    if (!folder && !this.scope?.noFolder) return;
-    const settings = vscode.workspace.getConfiguration('workspaceChats', folder?.uri);
-    const autoEmoji = settings.get('autoTitleEmoji');
-    const rules = settings.get('titleEmojiRules');
-    const original = row.savedName;
-    const legacy = row.groupedDraft && placeholderTitle(original) && !this.preferences.keepTitle?.[row.id];
-    const needsTitle = row.groupedDraft && !original && !!row.topic;
-    const base = needsTitle || legacy ? topicTitle(row.topic) : original;
-    if (!base || legacy && placeholderTitle(base)) return;
-    const title = (autoEmoji && prefixedTitle(base, row.topic, rules)) || ((needsTitle || legacy) && base);
-    if (!title || title === original) return;
-    // Show the same title across refreshes while Codex acknowledges the metadata write.
-    if (needsTitle && this.rows.get(row.id) === row) row.title = plain(title);
-    if (this.naming.has(row.id)) return this.naming.get(row.id).catch(() => {});
-    const epoch = this.epoch;
-    const naming = this.naming;
-    const task = (async () => {
-      const current = await this.member(row.id, false);
-      const latest = vscode.workspace.getConfiguration('workspaceChats', folder.uri);
-      if (epoch !== this.epoch || !current || current.savedName !== original || (!original || legacy) && current.topic !== row.topic ||
-          latest.get('autoTitleEmoji') !== autoEmoji || latest.get('titleEmojiRules') !== rules) return;
-      await this.backend().rename(row.id, title);
-      const visible = this.rows.get(row.id);
-      if (epoch === this.epoch && visible && visible.savedName === original) {
-        visible.savedName = title;
-        visible.title = plain(title);
-        this.tree.event.fire();
-      }
-    })();
-    naming.set(row.id, task);
-    try { await task; } catch { /* A later visit retries a declined or disconnected rename. */ }
-    finally {
-      naming.delete(row.id);
-      if (epoch === this.epoch) this.updateTabTitleOffer();
-    }
   }
 
   async readVisible(id, revision, turn, explicit) {
@@ -768,7 +723,6 @@ class Sidebar {
   async open(node) {
     const row = await this.member(node?.id, false);
     if (!row) return;
-    await this.applyTitleEmoji(row);
     await openEditor(sessionUri(row.id));
     await this.recordActive(row);
   }
@@ -778,9 +732,8 @@ class Sidebar {
     if (!row) return;
     const uri = sessionUri(row.id);
     const tab = vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((t) =>
-      t.input?.viewType === editorType && t.input.uri?.toString() === uri.toString());
+      tabChatId(t) === row.id);
     if (tab && (tab.isDirty || !await vscode.window.tabGroups.close(tab, true))) return;
-    await this.applyTitleEmoji(row);
     await openEditor(uri);
     await this.recordActive(row);
   }
@@ -789,9 +742,9 @@ class Sidebar {
     const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
     const id = tabChatId(tab);
     const row = this.rows.get(id);
-    const title = row?.savedName || (!row?.groupedDraft && row?.previewTitle);
+    const title = row?.savedName;
     if (!title || this.closed || row.archived || row.externalWriter || tab.isDirty ||
-        this.naming.has(id) || this.archiveJobs.has(id) || placeholderTitle(title) ||
+        this.archiveJobs.has(id) || placeholderTitle(title) ||
         row.observation?.status !== 'completed' || row.observation.pendingQuestion || row.status === 'active') return;
     if (!this.newTitleTabs.has(id) && tab.label !== 'Codex') return;
     if (tab.label === title || tab.label.endsWith('…') && title.startsWith(tab.label.slice(0, -1))) return;
@@ -866,9 +819,63 @@ class Sidebar {
     if (!cwd || epoch !== this.epoch || groupId !== undefined && !exists()) return;
     const official = vscode.extensions.getExtension('openai.chatgpt');
     if (!official) throw new Error('The official OpenAI Codex extension is required.');
-    const id = await Codex.createDraft(official.extensionPath, this.context.extension.packageJSON.version, cwd);
+    // Codex only runs its first-turn naming flow when its editor starts the
+    // conversation. A pre-created /local/ thread counts as a resume.
+    if (folders.length === 1 && !this.scope.noFolder) {
+      const draft = { groupId, start: Math.ceil(Date.now() / 1000) };
+      const uri = vscode.Uri.from({ scheme: 'openai-codex', authority: 'route',
+        path: '/extension/panel/new', query: 'workspaceChat=' + randomUUID() });
+      await openEditor(uri);
+      if (epoch !== this.epoch) return;
+      const tab = vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t =>
+        t.input?.viewType === editorType && t.input.uri?.toString() === uri.toString());
+      if (tab) {
+        this.nativeDrafts.set(tab, draft);
+        this.syncNativeDrafts();
+      }
+      return;
+    }
+    // An empty window or an explicit multi-root folder choice needs an exact cwd.
+    return this.newFolderDraft(official.extensionPath, cwd, groupId);
+  }
+
+  syncNativeDrafts() {
+    if (!this.nativeDrafts.size) return;
+    const { all, activeTabGroup } = vscode.window.tabGroups;
+    for (const [tab, draft] of this.nativeDrafts) {
+      if (!all.some(group => group.tabs.includes(tab))) this.nativeDrafts.delete(tab);
+      // A thread started in another tab must never be claimed on return.
+      else if (tab !== activeTabGroup.activeTab) draft.start = undefined;
+      else draft.start ??= Math.ceil(Date.now() / 1000);
+    }
+  }
+
+  async matchNativeDraft(tab, draft, candidates, writers) {
+    const row = candidates[0];
+    this.nativeDrafts.delete(tab);
+    if (candidates.length !== 1 || draft.start == null || row.created < draft.start || vscode.window.tabGroups.activeTabGroup.activeTab !== tab ||
+        row.sectionId || this.preferences.assignments[row.id] || this.openIds.has(row.id) ||
+        (process.platform === 'win32' && !writers[row.id]?.local)) {
+      if (draft.groupId) void vscode.window.showWarningMessage('Could not identify the new Codex chat. Move it to the group from the sidebar.');
+      return;
+    }
+    bindNativeChat(tab, row.id);
+    this.newTitleTabs.add(row.id);
+    this.openIds.add(row.id);
+    this.editorChatId = row.id;
+    void this.rememberChat(row.id);
+    if (draft.groupId && this.preferences.groups.some(g => g.id === draft.groupId)) {
+      this.preferences.assignments[row.id] = draft.groupId;
+      this.preferences.sectionMoves[row.id] = {};
+      await this.save();
+    }
+  }
+
+  async newFolderDraft(extensionPath, cwd, groupId) {
+    const epoch = this.epoch;
+    const id = await Codex.createDraft(extensionPath, this.context.extension.packageJSON.version, cwd);
     if (epoch !== this.epoch) return;
-    if (groupId !== undefined && exists()) {
+    if (groupId !== undefined && this.preferences.groups.some(g => g.id === groupId)) {
       this.preferences.assignments[id] = groupId;
       this.preferences.sectionMoves[id] = {};
       await this.save();
@@ -1023,7 +1030,6 @@ class Sidebar {
     }
     const archived = this.rows.get(id)?.archived === true;
     if (!await this.member(id, archived)) throw new Error('This chat is no longer available in this workspace.');
-    await this.naming.get(id)?.catch(() => {});
     if (epoch !== this.epoch) throw new Error('The workspace changed. Reopen the chat list and try again.');
     if (archived) {
       const jobs = this.archiveJobs ??= new Map();
@@ -1034,12 +1040,6 @@ class Sidebar {
       catch (error) { await this.reloadAfterChange().catch(() => {}); throw error; }
       finally { jobs.delete(id); }
     } else await this.backend().rename(id, name.trim());
-    if (placeholderTitle(name.trim()) || this.preferences.keepTitle?.[id]) {
-      this.preferences.keepTitle ??= {};
-      if (placeholderTitle(name.trim())) this.preferences.keepTitle[id] = true;
-      else delete this.preferences.keepTitle[id];
-      await this.save();
-    }
     await this.reloadAfterChange();
   }
 
