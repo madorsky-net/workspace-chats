@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- With Enable Local Bridge on, choose **… → Open Orchestrator** to start or reopen Workspace Chat Orchestrator. Local build 0.22.5, issue #156, PR #157.
+
 - Opt into a local Windows dashboard bridge in User settings to open Codex and Claude chats in a specific trusted window. Off by default. Local build 0.22.4, issue #156, PR #157.
 
 - Show **(auto)** beside the Codex reset countdown when automatic use is enabled. Local build 0.22.3, issue #154, PR #155.

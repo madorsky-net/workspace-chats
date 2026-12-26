@@ -16,7 +16,7 @@ function showActionTip(event) {
   if (!anchor || anchor === tipAnchor(event.relatedTarget)) return;
   hideActionTip();
   tipTimer = setTimeout(() => {
-    if (!anchor.isConnected || !anchor.matches(':hover,:focus-visible')) return;
+    if (!anchor.isConnected || !anchor.matches(':hover,:focus-visible') || anchor.closest('#more-tools[open]')) return;
     const parent = anchor.closest('dialog[open]') || document.body;
     if (parent !== actionTip.parentElement) parent.append(actionTip);
     const rect = anchor.getBoundingClientRect();
@@ -50,6 +50,7 @@ const query = document.getElementById('query');
 const filterPanel = document.getElementById('filter-panel');
 const filterButton = document.getElementById('filters-button');
 const moreTools = document.getElementById('more-tools');
+moreTools.addEventListener('toggle', hideActionTip);
 const setup = document.getElementById('first-use');
 const setupEmoji = document.getElementById('setup-emoji');
 const setupSections = document.getElementById('setup-sections');
@@ -711,6 +712,7 @@ window.addEventListener('message', ({ data }) => {
   if (data.type === 'openClaudeDetails' && !claudeDialog.open) claudeDialog.showModal();
   if (data.type === 'providers') {
     availability = data;
+    moreTools.querySelector('[data-command=openOrchestrator]').hidden = !data.orchestrator;
     updateProviders();
     usage.hidden = !data.codex;
     if (!data.codex) {

@@ -6,20 +6,22 @@ const os = require('node:os');
 const { randomUUID } = require('node:crypto');
 const { validId } = require('./catalog');
 
+function bridgeTarget({ workspace, env }, platform = process.platform) {
+  if (platform !== 'win32' || !workspace.isTrusted || env.remoteName ||
+      workspace.getConfiguration('workspaceChats').inspect('enableLocalBridge')?.globalValue !== true) return;
+  const roots = workspace.workspaceFolders;
+  if (!roots?.length || roots.some(f => f.uri.scheme !== 'file')) return;
+  const uri = workspace.workspaceFile ?? roots[0].uri;
+  if (uri.scheme === 'file') return uri.fsPath;
+}
+
 // A user-level mailbox, never a workspace directory. Only the two editor
 // operations below are exposed. Requests cannot supply a path to open.
 function localBridge(vscode, sidebar, openCodex, dir = path.join(os.homedir(), '.session-deck'), platform = process.platform) {
   const { workspace, env, window } = vscode;
   let active;
 
-  function target() {
-    if (platform !== 'win32' || !workspace.isTrusted || env.remoteName ||
-        workspace.getConfiguration('workspaceChats').inspect('enableLocalBridge')?.globalValue !== true) return;
-    const roots = workspace.workspaceFolders;
-    if (!roots?.length || roots.some(f => f.uri.scheme !== 'file')) return;
-    const uri = workspace.workspaceFile ?? roots[0].uri;
-    if (uri.scheme === 'file') return uri.fsPath;
-  }
+  const target = () => bridgeTarget(vscode, platform);
 
   function connect(folder) {
     const instance = randomUUID();
@@ -102,4 +104,4 @@ function localBridge(vscode, sidebar, openCodex, dir = path.join(os.homedir(), '
   return { dispose() { config.dispose(); folders.dispose(); active?.dispose(); } };
 }
 
-module.exports = { localBridge };
+module.exports = { localBridge, bridgeTarget };

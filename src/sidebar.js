@@ -15,6 +15,8 @@ const { UNGROUPED, readGroups, importGroups, readPanels, matchPanels, readArchiv
 const { loadClaude, saveTitle, followClaudeTitles } = require('./claude');
 const { treeNodes } = require('./views');
 const { topicEmoji } = require('./titleEmoji');
+const { bridgeTarget } = require('./bridge');
+const { openOrchestrator } = require('./orchestrator');
 
 const toolbarActions = [
   ['new', 'New chat', 'M8 2v12M2 8h12'],
@@ -188,7 +190,9 @@ class SidebarView {
         <div class="browse-tools">
           ${toolsHtml}
           <details id="more-tools"><summary data-tooltip aria-label="More actions"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h1m4.5 0h1M13 8h1"/></svg></summary>
-            <div class="tools-menu">${[...compactActions, ...moreActions].map(([id, label, path]) =>
+            <div class="tools-menu">
+              <button data-command="openOrchestrator" hidden>${actionIcon('M1.5 2.5h13v9h-13zM1.5 5.5h13M8 11.5v2M5 13.5h6')}<span>Open Orchestrator</span></button>
+              ${[...compactActions, ...moreActions].map(([id, label, path]) =>
               `<button data-command="${id}"${id === 'showArchive' ? ' role="checkbox" aria-checked="false"' : ''}>${actionIcon(path)}<span>${label}</span>${id === 'showArchive' ? '<span class="sidebar-checkbox" aria-hidden="true"></span>' : ''}</button>`).join('')}</div></details>
           <div id="search-box"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="m10 10 4 4"/></svg>
             <input id="query" type="text" autocomplete="off" spellcheck="false" aria-label="Search chats" placeholder="Search chats">
@@ -563,6 +567,10 @@ class SidebarView {
   }
 
   async handleAction(message) {
+    if (message.type === 'toolbar' && message.command === 'openOrchestrator') {
+      if (bridgeTarget(vscode)) return openOrchestrator(vscode);
+      return;
+    }
     if (message.type === 'findProvider') {
       const id = message.provider === 'claude' ? 'anthropic.claude-code' : message.provider === 'codex' ? 'openai.chatgpt' : undefined;
       if (id) return vscode.commands.executeCommand('workbench.extensions.search', '@id:' + id);
@@ -1015,6 +1023,7 @@ class SidebarView {
       checkedTime(this.checkedClaude) :
       'Plan limits unavailable';
     this.publish('providers', claudeUsage.meters(windows), { ...this.model.providers, total, status, account: this.claudeAccount?.label || 'Claude',
+      orchestrator: !!bridgeTarget(vscode),
       claudeFirst: this.claudeFirst(), noFolder: !!this.model.scope.noFolder, checking: !!this.usageCheck, codexMark: claude && this.model.providers.codex && this.codexProviderMark(), claudeMark: claude && this.model.providers.codex && this.claudeProviderMark() });
   }
 

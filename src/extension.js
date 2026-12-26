@@ -109,6 +109,7 @@ class Sidebar {
       vscode.workspace.onDidChangeWorkspaceFolders(() => this.changeScope()),
       vscode.workspace.onDidGrantWorkspaceTrust(() => this.changeScope()),
       vscode.workspace.onDidChangeConfiguration((e) => {
+        if (e.affectsConfiguration('workspaceChats.enableLocalBridge')) this.sessions.renderProviders();
         if (e.affectsConfiguration('workspaceChats.apiCostCurrency')) void configureRates();
         if (e.affectsConfiguration('chatgpt.runCodexInWindowsSubsystemForLinux') ||
             e.affectsConfiguration('workspaceChats.enableCodex') || e.affectsConfiguration('workspaceChats.enableClaude')) {

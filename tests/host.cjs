@@ -144,9 +144,13 @@ exports.run = async function () {
       fs.mkdirSync(dir);
       fs.writeFileSync(path.join(dir, 'online'), '');
       assert.equal(setting.get('enableLocalBridge'), false);
+      const menu = () => JSON.parse(sidebar.sessions.last.providers).orchestrator;
+      assert.equal(menu(), false);
+      assert.match(sidebar.sessions.view.webview.html, /class="tools-menu">\s*<button data-command="openOrchestrator" hidden>/);
       const bridge = localBridge(vscode, sidebar, id => openEditor(sessionUri(id)), dir);
       try {
         await setting.update('enableLocalBridge', true, vscode.ConfigurationTarget.Global);
+        await wait(menu, 'Open Orchestrator did not appear on opt-in');
         const registration = () => fs.readdirSync(dir).find(file => file.endsWith('.window'));
         await wait(registration, 'Window did not register');
         const file = path.join(dir, registration());
@@ -158,6 +162,8 @@ exports.run = async function () {
         await wait(() => fs.existsSync(reply) && fs.readFileSync(reply, 'utf8') === 'ok', 'No bridge reply');
         await wait(() => tabs().some(tab => tab.input.uri.path.endsWith(fixture.ids[0])), 'Missing native chat');
         await setting.update('enableLocalBridge', undefined, vscode.ConfigurationTarget.Global);
+        await wait(() => !menu(), 'Open Orchestrator did not hide on reset');
+        pass('Open Orchestrator comes first and follows the live User setting');
         await wait(() => !registration(), 'Window did not disconnect');
         pass('Packaged local bridge registered on opt-in, opened the native Codex tab and disconnected on reset');
       } finally { bridge.dispose(); }

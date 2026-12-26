@@ -32,6 +32,31 @@ for (const [platform, arch, binary] of [
   });
 }
 
+test('orchestrator opens only when enabled and starts the local companion only when needed', async () => {
+  const { launch } = require('../src/orchestrator');
+  const events = [];
+  let enabled = false;
+  const states = ['offline', 'offline', 'ready', 'ready'];
+  const options = { enabled: () => enabled, check: () => states.shift(), wait: () => {},
+    run: () => events.push('start'), open: url => events.push(url) };
+  await launch(options);
+  assert.equal(states.length, 4);
+  enabled = true;
+  await launch(options);
+  await launch(options);
+  assert.deepEqual(events, ['start', 'http://127.0.0.1:47631', 'http://127.0.0.1:47631']);
+  await assert.rejects(launch({ ...options, check: () => 'occupied' }), /port 47631/);
+  await launch({ ...options, check: () => { enabled = false; return 'ready'; } });
+  assert.equal(events.length, 3);
+});
+
+test('orchestrator reports missing companion and startup timeout without opening a browser', async () => {
+  const { launch } = require('../src/orchestrator');
+  const options = { enabled: () => true, check: () => 'offline', wait: () => {}, open: () => assert.fail() };
+  await assert.rejects(launch({ ...options, run: () => { throw new Error('missing companion'); } }), /missing companion/);
+  await assert.rejects(launch({ ...options, run: () => {} }), /did not start/);
+});
+
 test('local bridge requires user opt-in, targets one trusted window and stops on disable', async t => {
   const { localBridge } = require('../src/bridge');
   const spec = require('../package.json').contributes.configuration.properties['workspaceChats.enableLocalBridge'];
