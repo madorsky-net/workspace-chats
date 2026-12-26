@@ -32,6 +32,70 @@ for (const [platform, arch, binary] of [
   });
 }
 
+test('local bridge requires user opt-in, targets one trusted window and stops on disable', async t => {
+  const { localBridge } = require('../src/bridge');
+  const spec = require('../package.json').contributes.configuration.properties['workspaceChats.enableLocalBridge'];
+  assert.equal(spec.default, false);
+  assert.equal(spec.scope, 'machine');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bridge-'));
+  const calls = [], id = randomUUID(), folder = 'C:\\Project';
+  let enabled, onChange, tick;
+  const configuration = { inspect: () => ({ workspaceValue: true, globalValue: enabled }) };
+  const workspace = { isTrusted: true, getConfiguration: () => configuration,
+    workspaceFolders: [{ uri: { scheme: 'file', fsPath: folder } }],
+    onDidChangeConfiguration: fn => { onChange = () => fn({ affectsConfiguration: () => true }); return { dispose() {} }; },
+    onDidChangeWorkspaceFolders: () => ({ dispose() {} }) };
+  const api = { workspace, env: {}, window: { state: {} }, ViewColumn: { Active: -1 },
+    extensions: { getExtension: () => true }, commands: { executeCommand: (...args) => calls.push(args) } };
+  const sidebar = { rows: new Map([[id, { id, display: 'approval', title: 'private' }]]),
+    openIds: new Set([id]), sessions: { claudeTabs: () => new Map() } };
+  const run = t.mock.method(global, 'setInterval', fn => { tick = fn; return undefined; });
+  fs.writeFileSync(path.join(dir, 'online'), '');
+  const bridge = localBridge(api, sidebar, value => calls.push(value), dir, 'win32');
+  t.after(() => { bridge.dispose(); fs.rmSync(dir, { recursive: true, force: true }); });
+  assert.equal(run.mock.callCount(), 0);
+  enabled = true;
+  workspace.isTrusted = false;
+  onChange();
+  workspace.isTrusted = true;
+  api.env.remoteName = 'ssh';
+  onChange();
+  assert.equal(run.mock.callCount(), 0);
+  delete api.env.remoteName;
+  onChange();
+  const files = () => fs.readdirSync(dir).filter(p => p.endsWith('.window'));
+  const until = async fn => {
+    for (let i = 0; i < 100; i++) { if (fn()) return; await new Promise(r => setTimeout(r, 10)); }
+    assert.fail('Bridge state did not change');
+  };
+  await until(() => files().length === 1);
+  const file = path.join(dir, files()[0]);
+  const data = fs.readFileSync(file, 'utf8');
+  assert.ok(!data.includes('private'));
+  assert.equal(JSON.parse(data).states[id], 'approval');
+  const request = file.replace(/\.window$/, '.request');
+  async function send(extra) {
+    fs.writeFileSync(request, JSON.stringify({ target: folder, provider: 'Codex', id, nonce: randomUUID(),
+      expires: Date.now() + 10000, ...extra }));
+    for (let i = 0; i < 20 && fs.existsSync(request); i++) {
+      await new Promise(r => setTimeout(r, 10));
+      await tick();
+    }
+    assert.ok(!fs.existsSync(request));
+  }
+  for (const invalid of [{ target: 'other' }, { expires: 0 }, { provider: 'shell' }, { id: '../bad' }, { nonce: '../bad' }])
+    await send(invalid);
+  assert.deepEqual(calls, []);
+  await send({});
+  await send({ provider: 'Claude' });
+  assert.deepEqual(calls, [id, ['claude-vscode.editor.open', id, undefined, -1]]);
+  enabled = false;
+  onChange();
+  await until(() => !files().length);
+  await tick();
+  assert.equal(files().length, 0);
+});
+
 test('settings copy once per scope, keep the old keys for older versions and never return after a reset', async t => {
   const { migrateSettings } = require('../src/extension');
   const old = { workspace: vs.workspace, ConfigurationTarget: vs.ConfigurationTarget, window: vs.window };

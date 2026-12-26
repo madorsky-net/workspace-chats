@@ -2,7 +2,7 @@
   "name": "workspace-chats",
   "displayName": "Workspace Chats for Codex and Claude",
   "description": "Organize Codex and Claude Code chats by project in VS Code. Use either provider or both, track usage and reopen conversations in native editor tabs.",
-  "version": "0.22.3",
+  "version": "0.22.4",
   "icon": "media/ink-cyan.png",
   "license": "MIT",
   "publisher": "madorsky-net",
@@ -24,6 +24,12 @@
     "configuration": {
       "title": "Workspace Chats",
       "properties": {
+        "workspaceChats.enableLocalBridge": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "description": "Allow a local dashboard to find trusted VS Code windows and open Codex and Claude chats on Windows. Shares workspace paths, session IDs and activity with programs running as this user. Turn off to disconnect immediately."
+        },
         "workspaceChats.enableCodex": {
           "type": "boolean",
           "default": true,

@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Opt into a local Windows dashboard bridge in User settings to open Codex and Claude chats in a specific trusted window. Off by default. Local build 0.22.4, issue #156.
+
 - Show **(auto)** beside the Codex reset countdown when automatic use is enabled. Local build 0.22.3, issue #154, PR #155.
 - Opt into **Auto Use Codex Reset** in User settings to use one banked reset in its last 10 minutes. Windows in the same profile coordinate a single attempt and skip overlapping expiries. Off by default. Local build 0.22.2, issue #154, PR #155.
 - See a countdown beside Codex usage in the last 24 hours before a banked reset expires. Select it to see the highlighted local deadline. Local build 0.22.1, issue #154, PR #155.

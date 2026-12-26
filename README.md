@@ -197,6 +197,16 @@ With both providers enabled, open **… → Model configuration (Codex)**. With 
 
 **Figure: Refresh available models puts new choices at the top and keeps your existing selections.**
 
+## Connect a local dashboard on Windows
+
+In VS Code **User** settings, search for `workspaceChats.enableLocalBridge` and select **Enable Local Bridge**. It is off by default. Only trusted local folders and saved local workspaces participate. Turn it off to disconnect without reloading VS Code.
+
+While a companion dashboard is running, Workspace Chats shares workspace paths, editor details, open chat IDs and activity states in `%USERPROFILE%\.session-deck`. Programs running as your user can read these details and request a chat by provider and ID. The bridge accepts only the native Codex and Claude editor actions. It does not share messages, run shell commands or start a web server.
+
+![Enable Local Bridge unchecked in VS Code User settings](docs/screenshots/v0.22.4/bridge-setting.png)
+
+**Figure: Enable Local Bridge is off until you opt in on this machine.**
+
 ## Customize your workspace
 
 Open **… → Settings**. Choose **User** for all projects or **Workspace** for just this one. You can switch providers, choose whether Codex or Claude comes first, add topic emojis, move usage below the list or adjust when chat rows wrap.

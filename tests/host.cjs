@@ -137,6 +137,31 @@ exports.run = async function () {
     // A recent Codex runtime imports our synthetic JSONL files into paginated history
     // asynchronously. Its import writes the seed name, so finish it before testing title edits.
     await command('open', { id: fixture.ids[0] });
+    if (process.platform === 'win32') {
+      const { localBridge } = require(path.join(candidate.extensionPath, 'src/bridge.js'));
+      const { sessionUri, openEditor } = require(path.join(candidate.extensionPath, 'src/views.js'));
+      const dir = path.join(fixture.dir, 'bridge');
+      fs.mkdirSync(dir);
+      fs.writeFileSync(path.join(dir, 'online'), '');
+      assert.equal(setting.get('enableLocalBridge'), false);
+      const bridge = localBridge(vscode, sidebar, id => openEditor(sessionUri(id)), dir);
+      try {
+        await setting.update('enableLocalBridge', true, vscode.ConfigurationTarget.Global);
+        const registration = () => fs.readdirSync(dir).find(file => file.endsWith('.window'));
+        await wait(registration, 'Window did not register');
+        const file = path.join(dir, registration());
+        const { target } = JSON.parse(fs.readFileSync(file, 'utf8'));
+        const nonce = randomUUID();
+        fs.writeFileSync(file.replace(/\.window$/, '.request'), JSON.stringify({
+          nonce, target, expires: Date.now() + 15000, provider: 'Codex', id: fixture.ids[0] }));
+        const reply = path.join(dir, nonce + '.reply');
+        await wait(() => fs.existsSync(reply) && fs.readFileSync(reply, 'utf8') === 'ok', 'No bridge reply');
+        await wait(() => tabs().some(tab => tab.input.uri.path.endsWith(fixture.ids[0])), 'Missing native chat');
+        await setting.update('enableLocalBridge', undefined, vscode.ConfigurationTarget.Global);
+        await wait(() => !registration(), 'Window did not disconnect');
+        pass('Packaged local bridge registered on opt-in, opened the native Codex tab and disconnected on reset');
+      } finally { bridge.dispose(); }
+    }
     const catalog = new DatabaseSync(path.join(fixture.home, 'state_5.sqlite'), { readOnly: true });
     try {
       if (catalog.prepare("SELECT 1 FROM sqlite_master WHERE name='rollout_migration_state'").get()) {

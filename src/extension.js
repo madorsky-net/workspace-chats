@@ -2,6 +2,7 @@
 
 const vscode = require('vscode');
 const { randomUUID } = require('node:crypto');
+const { localBridge } = require('./bridge');
 const path = require('node:path');
 const { syncSections, queueSectionCleanup, initializeSectionUpgrade, upgradePending } = require('./sections');
 const { Codex } = require('./rpc');
@@ -1417,6 +1418,7 @@ async function activate(context) {
   await initializeSectionUpgrade(context.globalState, context.workspaceState.get(stateKey));
   await migrateSettings(context);
   const sidebar = new Sidebar(context);
+  context.subscriptions.push(localBridge(vscode, sidebar, id => openEditor(sessionUri(id))));
   const handlers = {
     modelDefaults: () => sidebar.chooseModelDefaults(),
     new: () => sidebar.newChat(), open: (n) => sidebar.open(n), find: () => sidebar.find(), refresh: () => sidebar.refresh(true),
