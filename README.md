@@ -153,6 +153,28 @@ Select the countdown or **View details** to see the deadline in local time. To u
 
 **Figure: Usage details shows the expiry time and available reset count at the top.**
 
+#### Automatically use an expiring reset
+
+In VS Code **User** settings, search for `workspaceChats.autoUseCodexReset`. This setting is off by default. Turning it on allows Workspace Chats to use a banked reset **without asking for confirmation**. It applies across projects in this local profile. A workspace cannot turn it on.
+
+![Auto Use Codex Reset checked in VS Code User settings](docs/screenshots/v0.22.2/auto-reset-setting.png)
+
+**Figure: Enable Auto Use Codex Reset to use one expiring credit automatically.**
+
+Keep at least one trusted local VS Code window open with Codex enabled. The sidebar can be hidden. Workspace Chats schedules the earliest available credit for 10 minutes before its deadline. If the computer wakes or VS Code starts inside that window, the next successful check can still use the credit before it expires. Using a reset restores eligible allowances and restarts their refresh schedules.
+
+![The usage report identifies a banked credit and shows that automatic use is on](docs/screenshots/v0.22.2/auto-reset-details.png)
+
+**Figure: The highlighted deadline includes the automatic use status.**
+
+Windows in the same profile share one attempt per account for overlapping ten-minute windows. For example, after an attempt for a credit expiring at 3:30 pm, a credit expiring at 3:35 pm is skipped. A separate credit expiring at 4 pm is eligible at 3:50 pm. Automatic use stays on until you turn it off.
+
+![Automatic Codex reset success notification](docs/screenshots/v0.22.2/auto-reset-applied.png)
+
+**Figure: The window that used the reset reports the result.**
+
+Workspace Chats checks the account, credit ID and deadline again before submitting. It stores hashes of the account and credit IDs with the expiry in local extension storage. If that record cannot be saved, it sends no request. If a request has an uncertain result, check usage online. The extension will not retry it or automatically use an overlapping credit. Separate profiles and devices do not share this record.
+
 ## Choose Codex models
 
 With both providers enabled, open **… → Model configuration (Codex)**. With Codex alone, choose **… → Model configuration**. Select your default model and reasoning effort, check the models you want in the picker, then save and reload VS Code.

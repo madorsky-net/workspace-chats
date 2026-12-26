@@ -778,7 +778,8 @@ class SidebarView {
   renderDetails() {
     if (!this.ready || !this.visible) return;
     const details = this.model.details;
-    this.publish('details', details ? detailsHtml({ ...details, busy: this.model.detailsBusy, period: this.usagePeriod }) : '', {
+    this.publish('details', details ? detailsHtml({ ...details, busy: this.model.detailsBusy, period: this.usagePeriod,
+      autoReset: this.model.autoResetEnabled?.() }) : '', {
       open: !!details, busy: !!(details?.loading || this.model.detailsBusy),
     });
   }

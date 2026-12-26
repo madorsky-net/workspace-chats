@@ -36,7 +36,7 @@ test('settings copy once per scope, keep the old keys for older versions and nev
   const { migrateSettings } = require('../src/extension');
   const old = { workspace: vs.workspace, ConfigurationTarget: vs.ConfigurationTarget, window: vs.window };
   t.after(() => Object.assign(vs, old));
-  const globalValue = { 'codexChats.enableClaude': true, 'codexChats.chatRowWrapWidth': 300 };
+  const globalValue = { 'codexChats.enableClaude': true, 'codexChats.chatRowWrapWidth': 300, 'codexChats.autoUseCodexReset': true };
   const workspaceValue = { 'codexChats.chatRowWrapWidth': 320, 'workspaceChats.chatRowWrapWidth': 400 };
   const workspaceFolderValue = { 'codexChats.autoTitleEmoji': true, 'codexChats.chatRowWrapWidth': 280 };
   const scopes = { globalValue, workspaceValue, workspaceFolderValue };
@@ -59,7 +59,7 @@ test('settings copy once per scope, keep the old keys for older versions and nev
   const context = { globalState: Object.assign(memento(), { setKeysForSync: keys => synced.push(...keys) }), workspaceState: memento() };
   await migrateSettings(context);
   // New keys get the old values; the old keys stay for 0.20.86 and earlier.
-  assert.deepEqual(globalValue, { 'codexChats.enableClaude': true, 'codexChats.chatRowWrapWidth': 300,
+  assert.deepEqual(globalValue, { 'codexChats.enableClaude': true, 'codexChats.chatRowWrapWidth': 300, 'codexChats.autoUseCodexReset': true,
     'workspaceChats.enableClaude': true, 'workspaceChats.chatRowWrapWidth': 300 });
   assert.equal(workspaceValue['workspaceChats.chatRowWrapWidth'], 400, 'a newer choice wins');
   assert.equal(workspaceValue['codexChats.chatRowWrapWidth'], 320);
@@ -2041,6 +2041,128 @@ test('daily tokens use the same compact notation in rows, hovers and accessible 
     assert.ok(html.includes('aria-valuetext="' + short + ' tokens"'));
   }
   assert.ok(html.includes('>1.2B</b>'));
+});
+
+function resetFixture(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'banked-reset-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const credit = { id: 'credit-0', status: 'available', resetType: 'codexRateLimits', expiresAt: Math.floor(Date.now() / 1000) + 300 };
+  const limits = { accountId: 'test-account', rateLimitResetCredits: { availableCount: 1, credits: [credit] } };
+  const calls = [];
+  const client = { usage: async () => limits,
+    consumeReset: async (...args) => { calls.push(args); return { outcome: 'reset' }; } };
+  return { dir, credit, client, limits, calls, accountId: limits.accountId, automatic: true, enabled: () => true, current: () => true };
+}
+
+test('automatic reset requires explicit User opt-in, a supported workspace and enabled Codex', t => {
+  const setting = require('../package.json').contributes.configuration.properties['workspaceChats.autoUseCodexReset'];
+  assert.equal(setting.default, false);
+  assert.equal(setting.scope, 'machine');
+  const config = vs.workspace.getConfiguration;
+  t.after(() => { vs.workspace.getConfiguration = config; });
+  const values = { workspaceValue: true, defaultValue: true };
+  vs.workspace.getConfiguration = () => ({ inspect: key => key === 'autoUseCodexReset' ? values : undefined });
+  const model = Object.assign(Object.create(Sidebar.prototype), { scope: { folders: ['local'] }, providers: { codex: true } });
+  assert.equal(model.autoResetEnabled(), false);
+  values.globalValue = true;
+  assert.equal(model.autoResetEnabled(), true);
+  model.providers.codex = false;
+  assert.equal(model.autoResetEnabled(), false);
+  model.providers.codex = true;
+  model.scope.folders = [];
+  assert.equal(model.autoResetEnabled(), false);
+});
+
+test('automatic use starts at ten minutes even when hidden and never repeats after refresh', async t => {
+  const { resetDelay } = require('../src/autoReset');
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.UTC(2026, 11, 7) });
+  const { dir, credit, client, limits, calls } = resetFixture(t);
+  const original = vs.window;
+  const messages = [];
+  vs.window = { showInformationMessage: text => messages.push(text) };
+  t.after(() => { vs.window = original; });
+  const model = Object.assign(Object.create(Sidebar.prototype), { epoch: 1, context: { globalStorageUri: { fsPath: dir } },
+    sessions: { visible: false }, autoResetEnabled: () => true, backend: () => client, refreshUsage() {} });
+  credit.expiresAt += 301;
+  assert.equal(resetDelay(credit), 1000);
+  assert.equal(resetDelay(credit, credit.expiresAt * 1000), undefined);
+  model.scheduleReset(limits);
+  t.mock.timers.tick(999);
+  assert.equal(calls.length, 0);
+  t.mock.timers.tick(1);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], credit.id);
+  assert.equal(messages.length, 1);
+  model.scheduleReset(limits);
+  assert.equal(model.autoTimer, undefined);
+  model.scheduleReset({ ...limits, rateLimitResetCredits: { availableCount: 1, credits: [{ ...credit, expiresAt: null }] } });
+  assert.equal(model.autoTimer, undefined);
+});
+
+test('automatic use fails closed on stale identity, timing, configuration, storage and missing credits', async t => {
+  const { useReset } = require('../src/autoReset');
+  const f = resetFixture(t);
+  const { credit, limits, client } = f;
+  for (const alt of [{ id: 'different' }, { expiresAt: credit.expiresAt + 1 }, { expiresAt: null },
+    { expiresAt: 1 }, { id: '' }, { status: 'redeemed' }, { resetType: 'other' }]) {
+    const candidate = { ...credit, ...alt };
+    client.usage = async () => ({ ...limits, rateLimitResetCredits: { availableCount: 1, credits: [candidate] } });
+    await useReset(f);
+  }
+  client.usage = async () => ({ ...limits, accountId: 'another-account' });
+  await useReset(f);
+  client.usage = async () => limits;
+  await useReset({ ...f, enabled: () => false });
+  await useReset({ ...f, current: () => false });
+  assert.equal((await useReset({ ...f, dir: undefined })).unverified, true);
+  credit.expiresAt += 400;
+  await useReset(f);
+  assert.equal(f.calls.length, 0);
+  assert.deepEqual(fs.readdirSync(f.dir), []);
+});
+
+test('ten hosts competing for ten credits send one specific request even with a lost response', async t => {
+  const { fork } = require('node:child_process');
+  const { once } = require('node:events');
+  const { useReset } = require('../src/autoReset');
+  const f = resetFixture(t);
+  const credits = Array.from({ length: 10 }, (_, i) => ({ ...f.credit, id: 'credit-' + i, expiresAt: f.credit.expiresAt + Math.max(0, i - 1) }));
+  const results = [];
+  const hosts = credits.map(() => {
+    const child = fork(path.join(__dirname, 'reset-worker.cjs'), [], { execArgv: [], windowsHide: true });
+    t.after(() => { if (child.exitCode === null) child.kill(); });
+    child.on('message', msg => { if (msg !== 'ready') results.push(msg); });
+    return { child, ready: once(child, 'message'), exit: once(child, 'exit') };
+  });
+  await Promise.all(hosts.map(h => h.ready));
+  hosts.forEach(({ child }, i) => child.send({ dir: f.dir, limits: { ...f.limits, rateLimitResetCredits: {
+    availableCount: credits.length, credits: i % 2 ? credits : [...credits].reverse(),
+  } } }));
+  for (const [code] of await Promise.all(hosts.map(h => h.exit))) assert.equal(code, 0);
+  const requests = results.filter(r => r.id);
+  assert.deepEqual(requests.map(r => r.id), ['credit-0']);
+  assert.ok(validId(requests[0].key));
+  assert.equal(results.filter(r => r.skipped).length, 9);
+  assert.equal(results.filter(r => r.notice?.includes('could not be confirmed')).length, 1);
+  assert.equal((await useReset(f)).skipped, true, 'a restarted host must not retry');
+  assert.equal(f.calls.length, 0);
+});
+
+test('manual and automatic attempts share a guard that survives expiry and permits a separate future window', async t => {
+  const { useReset } = require('../src/autoReset');
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 7) });
+  const f = resetFixture(t);
+  await Promise.all([useReset({ ...f, automatic: false }), useReset(f)]);
+  assert.equal(f.calls.length, 1);
+  t.mock.timers.tick(301000);
+  const next = { ...f.credit, id: 'second', expiresAt: f.credit.expiresAt + 599 };
+  f.limits.rateLimitResetCredits.credits = [next];
+  assert.equal((await useReset({ ...f, credit: next })).skipped, true);
+  next.id = 'separate';
+  next.expiresAt = f.credit.expiresAt + 600;
+  assert.equal((await useReset({ ...f, credit: next })).applied, true);
+  assert.deepEqual(f.calls.map(x => x[0]), ['credit-0', 'separate']);
 });
 
 test('reset redemption requires confirmation and rechecks the same account and credit', async () => {

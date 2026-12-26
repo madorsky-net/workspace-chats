@@ -7,6 +7,7 @@ const { syncSections, queueSectionCleanup, initializeSectionUpgrade, upgradePend
 const { Codex } = require('./rpc');
 const { SidebarView } = require('./sidebar');
 const { availableReset, dailyAllowance } = require('./usageDetails');
+const { resetDelay, useReset } = require('./autoReset');
 const { prefixedTitle, placeholderTitle } = require('./titleEmoji');
 const { topicTitle } = require('./topicTitle');
 const { DailyRates } = require('./dailyRates');
@@ -71,7 +72,10 @@ class Sidebar {
     void configureRates();
     const refreshVisible = () => {
       if (this.sessions.visible || this.newTitleTabs?.has(activeChat(false))) void this.refresh();
-      else if (this.scope?.folders.length && Object.keys(this.preferences.pendingArchives || {}).length) void this.refreshHistory();
+      else {
+        if (this.autoResetEnabled()) void this.refreshUsage(false);
+        if (this.scope?.folders.length && Object.keys(this.preferences.pendingArchives || {}).length) void this.refreshHistory();
+      }
     };
     const syncTab = () => {
       if (!this.providers.codex) {
@@ -115,6 +119,11 @@ class Sidebar {
 
         if (e.affectsConfiguration('workspaceChats.titleEmojiRules') || e.affectsConfiguration('workspaceChats.apiCostCurrency')) this.sessions.renderChats();
         if (e.affectsConfiguration('workspaceChats.usagePosition')) this.renderUsage();
+        if (e.affectsConfiguration('workspaceChats.autoUseCodexReset')) {
+          this.scheduleReset(this.resetLimits);
+          this.sessions.renderDetails();
+          if (this.autoResetEnabled()) void this.refreshUsage(true);
+        }
         if (e.affectsConfiguration('workspaceChats.firstProvider')) {
           this.sessions.renderProviders();
           this.sessions.renderChats();
@@ -298,6 +307,7 @@ class Sidebar {
     this.usageFlight = undefined;
     this.nextUsage = 0;
     this.accountLabel = this.usageChecked = this.resetLimits = undefined;
+    this.scheduleReset();
     this.closeDetails();
     this.providers = providers();
     const { codex, claude } = this.providers;
@@ -318,6 +328,7 @@ class Sidebar {
     this.tree.event.fire();
     if (upgradePending(this.context.globalState)) void this.syncGroups();
     if (this.sessions.visible) void this.refresh();
+    else if (this.autoResetEnabled()) void this.refreshUsage(true);
   }
 
   backend() {
@@ -348,7 +359,10 @@ class Sidebar {
   }
 
   applyUsage(result, metersOnly = false) {
-    if (!metersOnly) this.resetLimits = result;
+    if (!metersOnly) {
+      this.resetLimits = result;
+      this.scheduleReset(result);
+    }
     const entries = usageRows(result);
     this.usageChecked = entries.length ? Date.now() : undefined;
     if (result?.accountId) {
@@ -392,6 +406,7 @@ class Sidebar {
       if (limits) this.applyUsage(limits);
       else {
         this.resetLimits = undefined;
+        this.scheduleReset();
         this.renderUsage();
       }
       details.baseline = this.allowanceBaseline;
@@ -404,13 +419,61 @@ class Sidebar {
     }
   }
 
+  autoResetEnabled() {
+    return !this.closed && this.providers?.codex === true && !!this.scope?.folders.length &&
+      vscode.workspace.getConfiguration('workspaceChats').inspect('autoUseCodexReset')?.globalValue === true;
+  }
+
+  scheduleReset(limits) {
+    clearTimeout(this.autoTimer);
+    this.autoTimer = undefined;
+    if (!limits || !this.autoResetEnabled() || this.autoRunning) return;
+    const credit = availableReset(limits);
+    const delay = resetDelay(credit);
+    // Regular account checks will pick up more distant deadlines.
+    if (delay === undefined || delay > 86400000 || typeof limits.accountId !== 'string' || !limits.accountId.trim()) return;
+    if (this.lastAttempt?.account === limits.accountId && this.lastAttempt.expiry === credit.expiresAt) return;
+    this.autoTimer = setTimeout(() => this.autoUseReset(limits.accountId, credit), delay);
+  }
+
+  async autoUseReset(accountId, credit) {
+    if (!this.autoResetEnabled() || this.detailsBusy || this.autoRunning || resetDelay(credit) !== 0) return;
+    const epoch = this.epoch;
+    const timer = this.autoTimer;
+    this.autoRunning = true;
+    let refresh = false;
+    try {
+      const result = await useReset({
+        client: this.backend(), accountId, credit, automatic: true, dir: this.context.globalStorageUri?.fsPath,
+        enabled: () => this.autoResetEnabled(),
+        current: () => this.epoch === epoch && this.autoTimer === timer && !this.detailsBusy,
+      });
+      if (!result || this.epoch !== epoch) return;
+      // A failed read or unavailable storage sent nothing. Allow the next
+      // ordinary poll to retry verification, without a tight refresh loop.
+      if (!result.unverified) {
+        this.lastAttempt = { account: accountId, expiry: credit.expiresAt };
+        refresh = true;
+      }
+      if (!result.skipped) {
+        const message = 'Workspace Chats · Automatic Codex reset — ' + result.notice;
+        if (result.applied) void vscode.window.showInformationMessage(message);
+        else void vscode.window.showWarningMessage(message);
+      }
+    } catch {
+      void vscode.window.showWarningMessage('Workspace Chats could not verify the automatic Codex reset. Check usage online.');
+    } finally {
+      this.autoRunning = false;
+      if (refresh && epoch === this.epoch && this.autoResetEnabled()) void this.refreshUsage(true);
+    }
+  }
+
   async redeemReset() {
     const details = this.details;
     const credit = availableReset(details?.limits);
     if (!credit || this.detailsBusy) return;
     this.detailsBusy = true;
     this.sessions.renderDetails();
-    let attempted = false;
     try {
       const ok = 'Use one reset';
       const name = plain(credit.title, 100) || 'Codex rate-limit reset';
@@ -422,23 +485,13 @@ class Sidebar {
         modal: true, detail: name + '. ' + expiry + '\n\nUsing it restores eligible Codex allowances to 100% and restarts their refresh schedules.',
       }, ok);
       if (answer !== ok || this.details !== details) return;
-      const client = this.backend();
-      const fresh = await client.usage();
-      if (this.details !== details) return;
-      let notice = 'Available resets changed. Review the updated balance.';
-      const selected = availableReset(fresh);
-      if (fresh.accountId === details.limits.accountId && selected?.id === credit.id &&
-          selected.expiresAt === credit.expiresAt && selected.title === credit.title) {
-        attempted = true;
-        const result = await client.consumeReset(credit.id, randomUUID());
-        const outcomes = { reset: 'Reset applied.', nothingToReset: 'There are no eligible limits to reset.',
-          noCredit: 'No reset credit is available.', alreadyRedeemed: 'This reset credit was already used.' };
-        notice = outcomes[result?.outcome] || 'Check the usage dashboard to confirm the result.';
-      }
-      if (this.details === details) await this.loadDetails(notice);
+      const result = await useReset({
+        client: this.backend(), accountId: details.limits.accountId, credit, dir: this.context?.globalStorageUri?.fsPath,
+        enabled: () => this.autoResetEnabled(), current: () => this.details === details,
+      });
+      if (this.details === details) await this.loadDetails(result?.notice);
     } catch {
-      if (this.details === details) await this.loadDetails(attempted ?
-        'The reset result could not be confirmed. Check usage online before trying again.' : 'Could not verify this reset. Check usage online.');
+      if (this.details === details) await this.loadDetails('Could not verify this reset. Check usage online.');
     } finally {
       this.detailsBusy = false;
       this.sessions.renderDetails();
@@ -466,6 +519,7 @@ class Sidebar {
       } catch {
         if (epoch !== this.epoch) return;
         this.accountLabel = this.usageChecked = this.resetLimits = undefined;
+        this.scheduleReset();
         this.usageRows = [{ label: 'Usage unavailable', detail: 'Check Codex sign-in or refresh' }];
         this.renderUsage();
         if (details && this.details === details && !this.detailsBusy) {
@@ -1309,6 +1363,7 @@ class Sidebar {
     this.closed = true;
     this.epoch++;
     clearInterval(this.poll);
+    clearTimeout(this.autoTimer);
     for (const sub of [...this.disposables, this.sessions, this.tree]) sub.dispose();
     this.activity.close();
     this.client?.close();
@@ -1341,7 +1396,7 @@ async function migrateSettings(context) {
     const config = () => vscode.workspace.getConfiguration(undefined, uri);
     let complete = true;
     for (const [key, spec] of Object.entries(properties)) {
-      if (!key.startsWith('workspaceChats.') || uri && spec.scope !== 'resource') continue;
+      if (!key.startsWith('workspaceChats.') || spec.scope === 'machine' || uri && spec.scope !== 'resource') continue;
       const old = key.replace(/^workspaceChats\./, 'codexChats.');
       const value = config().inspect(old)?.[field];
       if (value === undefined || config().inspect(key)?.[field] !== undefined) continue;

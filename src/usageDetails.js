@@ -12,10 +12,11 @@ const date = (ms) => new Date(ms).toLocaleString(undefined, {
 function availableReset(limits, now = Date.now()) {
   const summary = limits?.rateLimitResetCredits;
   if (!limits?.accountId || !(summary?.availableCount > 0) || !Array.isArray(summary.credits)) return;
-  return summary.credits.filter((credit) => credit?.id && credit.resetType === 'codexRateLimits' &&
+  return summary.credits.filter((credit) => typeof credit?.id === 'string' && credit.id.trim() && credit.resetType === 'codexRateLimits' &&
     credit.status === 'available' && (credit.expiresAt == null ||
       Number.isSafeInteger(credit.expiresAt) && new Date(credit.expiresAt * 1000).getTime() > now))
-    .sort((a, b) => (a.expiresAt ?? Infinity) - (b.expiresAt ?? Infinity))[0];
+    .sort((a, b) => (a.expiresAt ?? Infinity) - (b.expiresAt ?? Infinity) ||
+      (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))[0];
 }
 
 const dayMs = 86400000;
@@ -141,7 +142,7 @@ function activityHtml(activity, rows, now, period) {
     (facts.length ? '<p>Both figures cover the account’s recorded Codex history. Codex supplies no subscription start date with these totals.</p>' : '');
 }
 
-function detailsHtml({ limits, activity, baseline, checked, loading, notice, busy, period }, now = Date.now()) {
+function detailsHtml({ limits, activity, baseline, checked, loading, notice, busy, period, autoReset }, now = Date.now()) {
   if (loading) return '<p role="status">Checking account usage…</p>';
   const rows = usageRows(limits);
   const windows = rows.map((r) => {
@@ -182,6 +183,7 @@ function detailsHtml({ limits, activity, baseline, checked, loading, notice, bus
     esc(warning.deadline) + '</p><p>' + balanceText + '</p>' :
     '<section><h3>Banked resets</h3><p>' + balanceText +
     (credit?.expiresAt ? ' Next credit expires ' + esc(date(credit.expiresAt * 1000)) + '.' : '') + '</p>') +
+    (autoReset && credit?.expiresAt ? '<p>Auto-use is on for the final 10 minutes. Overlapping resets are skipped.</p>' : '') +
     (credit ? '<button id="redeem-reset"' + (busy ? ' disabled' : '') + '>Use one reset…</button>' : '') +
     (notice ? '<p role="status">' + esc(notice) + '</p>' : '') + '</section>';
   return (warning ? banked : '') + (windows || '<p>Codex did not report current limits. Check usage online or refresh.</p>') +
