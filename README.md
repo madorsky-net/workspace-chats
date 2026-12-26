@@ -197,6 +197,28 @@ With both providers enabled, open **… → Model configuration (Codex)**. With 
 
 **Figure: Refresh available models puts new choices at the top and keeps your existing selections.**
 
+## Open Workspace Chat Orchestrator on Windows
+
+In VS Code **User** settings, search for `workspaceChats.enableLocalBridge` and select **Enable Local Bridge**. It is off by default. Only trusted local folders and saved local workspaces participate. Turn it off to disconnect without reloading VS Code.
+
+![Enable Local Bridge unchecked in VS Code User settings](docs/screenshots/v0.22.4/bridge-setting.png)
+
+**Figure: Enable Local Bridge is off until you opt in on this machine.**
+
+Choose **… → Open Orchestrator** in Workspace Chats. The first menu item opens the dashboard in your default browser. If the companion is stopped, Workspace Chats starts it and waits for it to respond. Enabling the setting alone leaves it stopped.
+
+![Open Orchestrator at the top of the compact three-dot menu](docs/screenshots/v0.22.5/orchestrator-compact.png)
+
+**Figure: In a narrow sidebar, Open Orchestrator comes before Create group.**
+
+![Open Orchestrator above Sort chats in the wide sidebar](docs/screenshots/v0.22.5/orchestrator-wide.png)
+
+**Figure: In a wide sidebar, Create group stays on the toolbar and Open Orchestrator is still first.**
+
+The bridge is bundled with this extension. The dashboard is a separate local companion. Starting it requires the companion files in `%USERPROFILE%\.session-deck\orchestrator` and either the Codex Python runtime or a standard per-user Python 3.12–3.14 installation. The extension checks the local service on port 47631 before opening it. It never downloads a companion or runs a launcher from your workspace.
+
+While connected, Workspace Chats shares workspace paths, editor details, open chat IDs and activity states in `%USERPROFILE%\.session-deck`. Programs running as your user can read these details and request a native Codex or Claude editor by session ID. The bridge does not share messages. The dashboard reads local provider history independently. Turning off the bridge hides the menu item and disconnects the window. Use the companion’s stop launcher to stop the dashboard itself.
+
 ## Customize your workspace
 
 Open **… → Settings**. Choose **User** for all projects or **Workspace** for just this one. You can switch providers, choose whether Codex or Claude comes first, add topic emojis, move usage below the list or adjust when chat rows wrap.
