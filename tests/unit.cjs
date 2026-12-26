@@ -359,6 +359,26 @@ test('Claude CLI limits use only labeled usage, with a separate reset per window
   assert.deepEqual(parseUsage('Usage credits are off. 40% used'), []);
 });
 
+test('Claude limits parse when headings carry a promotional multiplier', () => {
+  const { parseUsage } = require('../src/claudeUsage');
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const now = +new Date(2026, 11, 30, 22);
+  const reset = ' used Resets 1am (' + tz + ')';
+  const rows = parseUsage('Current session · 2x\x1b[32m▌X▌ ┃X 7%' + reset +
+    'Current week (all models) · Up to 1.5x ██ 42%' + reset +
+    'Current week (Fable) ██ 100%' + reset, now);
+  assert.deepEqual(rows.map(({ label, used }) => [label, used]),
+    [['5-hour limit', 7], ['Weekly limit', 42], ['Fable weekly', 100]]);
+  assert.ok(rows.every(row => row.reset === +new Date(2026, 11, 31, 1)));
+  assert.equal(parseUsage('Current session · 2x 100% used')[0].used, 100);
+  // A partly drawn row must not take the next row's percentage.
+  for (const badge of ['', ' · 2x']) {
+    assert.deepEqual(parseUsage('Current session' + badge + ' Current week (all models)' + badge + ' 42% used')
+      .map(({ label, used }) => [label, used]), [['Weekly limit', 42]]);
+  }
+  assert.deepEqual(parseUsage('Current session · 2x Last 24h 99% used'), []);
+});
+
 test('Claude currency meters preserve the cap and zero remaining without extrapolating from tokens', () => {
   const { parseUsage, meters } = require('../src/claudeUsage');
   for (const text of ['Usage credits $0/$0', 'Usage credits $30', 'Extra usage $20/€80']) assert.deepEqual(parseUsage(text), []);
