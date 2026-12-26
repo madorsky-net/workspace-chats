@@ -2,7 +2,7 @@
   "name": "workspace-chats",
   "displayName": "Workspace Chats for Codex and Claude",
   "description": "Organize Codex and Claude Code chats by project in VS Code. Use either provider or both, track usage and reopen conversations in native editor tabs.",
-  "version": "0.22.0",
+  "version": "0.22.3",
   "icon": "media/ink-cyan.png",
   "license": "MIT",
   "publisher": "madorsky-net",
@@ -29,6 +29,12 @@
           "default": true,
           "scope": "window",
           "description": "Show Codex chats, usage and actions. Requires the OpenAI Codex extension."
+        },
+        "workspaceChats.autoUseCodexReset": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "description": "Automatically use one banked Codex reset without confirmation 10 minutes before expiry, or on the next check before it expires. Requires an open local VS Code window with Codex enabled. Windows in this profile share one attempt and skip overlapping expiries."
         },
         "workspaceChats.enableClaude": {
           "type": "boolean",
