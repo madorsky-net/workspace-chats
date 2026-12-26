@@ -121,6 +121,7 @@ class Sidebar {
         if (e.affectsConfiguration('workspaceChats.usagePosition')) this.renderUsage();
         if (e.affectsConfiguration('workspaceChats.autoUseCodexReset')) {
           this.scheduleReset(this.resetLimits);
+          this.renderUsage();
           this.sessions.renderDetails();
           if (this.autoResetEnabled()) void this.refreshUsage(true);
         }

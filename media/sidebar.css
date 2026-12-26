@@ -190,6 +190,9 @@ summary { cursor: pointer; height: 22px; line-height: 22px; font-weight: 600; us
   color: var(--vscode-foreground); text-decoration: none; border-left: 3px solid var(--warning-color); font-size: .92em;
   max-width: calc(100% - 4px); white-space: normal }
 #reset-warning:is(:hover, :focus-visible) { text-decoration: underline }
+@media (max-width: 310px) {
+  #reset-warning:not([hidden]) { margin-inline: 0 -5px; padding-inline: 4px; font-size: .88em }
+}
 #usage-report .reset-warning { padding: 8px 10px; border-left: 3px solid var(--warning-color); margin: 6px 0 }
 #usage-report .reset-warning h3 { margin: 0 }
 #usage-report .reset-warning p { color: inherit }

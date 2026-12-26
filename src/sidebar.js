@@ -792,6 +792,11 @@ class SidebarView {
     const now = Date.now();
     const credit = enabled && availableReset(resetLimits, now);
     const { warning, delay } = resetExpiry(credit, now);
+    if (warning) {
+      const auto = this.model.autoResetEnabled?.();
+      warning.label = 'Reset expires in ' + warning.remaining + (auto ? ' (auto)' : '');
+      warning.description = warning.deadline + (auto ? '. Auto-use is on for the final 10 minutes' : '') + '. View usage details';
+    }
     this.publish('usage', usageHtml(enabled ? usageRows : [{ label: scope.message }], accountLabel, enabled, now, this.model.usageChecked),
       { warning, top: vscode.workspace.getConfiguration('workspaceChats').get('usagePosition') === 'top' });
     if (delay) {

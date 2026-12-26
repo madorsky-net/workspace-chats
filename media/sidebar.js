@@ -884,8 +884,8 @@ window.addEventListener('message', ({ data }) => {
   } else if (data.type === 'usage') {
     const warning = document.getElementById('reset-warning');
     warning.hidden = !data.warning;
-    warning.textContent = data.warning ? 'Reset expires in ' + data.warning.remaining : '';
-    if (data.warning) warning.setAttribute('aria-description', data.warning.deadline + '. View usage details');
+    warning.textContent = data.warning?.label || '';
+    if (data.warning) warning.setAttribute('aria-description', data.warning.description);
     else warning.removeAttribute('aria-description');
     const meters = document.getElementById('meters');
     const heldLink = meters.contains(document.activeElement);

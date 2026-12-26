@@ -161,6 +161,12 @@ In VS Code **User** settings, search for `workspaceChats.autoUseCodexReset`. Thi
 
 **Figure: Enable Auto Use Codex Reset to use one expiring credit automatically.**
 
+When automatic use is on, the countdown ends with **(auto)**. Hover over it or focus it with the keyboard to see the local deadline and the ten-minute rule.
+
+![Collapsed Codex usage heading showing Reset expires in 47m (auto)](docs/screenshots/v0.22.3/auto-countdown.png)
+
+**Figure: The countdown shows that automatic use is on even when the usage meters are collapsed.**
+
 Keep at least one trusted local VS Code window open with Codex enabled. The sidebar can be hidden. Workspace Chats schedules the earliest available credit for 10 minutes before its deadline. If the computer wakes or VS Code starts inside that window, the next successful check can still use the credit before it expires. Using a reset restores eligible allowances and restarts their refresh schedules.
 
 ![The usage report identifies a banked credit and shows that automatic use is on](docs/screenshots/v0.22.2/auto-reset-details.png)

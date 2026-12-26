@@ -1925,8 +1925,18 @@ test('the sidebar keeps credits through meter updates, ticks through expiry and 
   model.applyUsage(limits);
   model.applyUsage({ rateLimits: {} }, true);
   assert.equal(warning.remaining, '<1m');
+  assert.equal(warning.label, 'Reset expires in <1m');
+  model.autoResetEnabled = () => true;
+  model.renderUsage();
+  assert.equal(warning.label, 'Reset expires in <1m (auto)');
+  assert.match(warning.description, /Auto-use is on for the final 10 minutes/);
   t.mock.timers.tick(30000);
   assert.equal(warning.remaining, '1h 1m');
+  assert.equal(warning.label, 'Reset expires in 1h 1m (auto)');
+  model.autoResetEnabled = () => false;
+  model.renderUsage();
+  assert.equal(warning.label, 'Reset expires in 1h 1m');
+  assert.doesNotMatch(warning.description, /Auto-use/);
   assert.match(report, /Banked reset expires in 1h 1m.*1 reset available/);
   t.mock.timers.tick(40001);
   assert.equal(warning.remaining, '1h');
