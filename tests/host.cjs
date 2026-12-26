@@ -104,7 +104,8 @@ exports.run = async function () {
     assert.ok(candidate.packageJSON.keywords.includes('codex'));
     assert.ok(candidate.packageJSON.keywords.includes('claude'));
     assert.equal(candidate.packageJSON.extensionDependencies?.length || 0, 0);
-    assert.match(sidebar.sessions.view.webview.html, /<summary>Codex usage<\/summary>/);
+    assert.match(sidebar.sessions.view.webview.html,
+      /<summary>Codex usage <a id="reset-warning"[^>]*href="command:workspaceChats\.usageDetails" hidden><\/a><\/summary>/);
     const rowCommand = (name, id) => sidebar.sessions.handleAction({ type: 'rowCommand', command: name, id });
     await rowCommand('pin', fixture.ids[2]);
     assert.ok(!sidebar.preferences.pins.includes(fixture.ids[2]), 'Menu ignores chats outside the current project');
