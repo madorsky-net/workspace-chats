@@ -11,13 +11,32 @@ const date = (ms) => new Date(ms).toLocaleString(undefined, {
 
 function availableReset(limits, now = Date.now()) {
   const summary = limits?.rateLimitResetCredits;
-  if (!limits?.accountId || !(summary?.availableCount > 0)) return;
-  return summary.credits?.filter((credit) => credit.id && credit.resetType === 'codexRateLimits' &&
-    credit.status === 'available' && (credit.expiresAt == null || credit.expiresAt * 1000 > now))
+  if (!limits?.accountId || !(summary?.availableCount > 0) || !Array.isArray(summary.credits)) return;
+  return summary.credits.filter((credit) => credit?.id && credit.resetType === 'codexRateLimits' &&
+    credit.status === 'available' && (credit.expiresAt == null ||
+      Number.isSafeInteger(credit.expiresAt) && new Date(credit.expiresAt * 1000).getTime() > now))
     .sort((a, b) => (a.expiresAt ?? Infinity) - (b.expiresAt ?? Infinity))[0];
 }
 
 const dayMs = 86400000;
+
+// Schedule the threshold, each visible minute change and expiry from the same
+// deadline. Round down so the countdown never promises extra time to redeem.
+function resetExpiry(credit, now) {
+  if (!credit?.expiresAt) return {};
+  const left = credit.expiresAt * 1000 - now;
+  if (left <= 0) return {};
+  if (left > dayMs) return { delay: Math.min(left - dayMs, dayMs) };
+  const minutes = Math.floor(left / 60000);
+  const parts = [];
+  if (minutes >= 60) parts.push(Math.floor(minutes / 60) + 'h');
+  if (minutes % 60) parts.push(minutes % 60 + 'm');
+  return {
+    delay: minutes ? left % 60000 + 1 : left,
+    warning: { remaining: parts.join(' ') || '<1m', deadline: date(credit.expiresAt * 1000) },
+  };
+}
+
 const dayLabel = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 // Convert the local calendar date to an ordinal. Advancing by one ordinal always
@@ -139,7 +158,7 @@ function detailsHtml({ limits, activity, baseline, checked, loading, notice, bus
   if (tightest) {
     const days = (tightest.resetAt - now) / 86400000;
     const left = 100 - tightest.percent;
-    if (!left) tip = 'This window is fully used. Check the reset options below or wait for its scheduled reset.';
+    if (!left) tip = 'This window is fully used. Check the reset options or wait for its scheduled reset.';
     else if (days >= 1 / 24) tip = 'To spread the remaining ' + esc(tightest.label.replace(/ limit$/, '').toLowerCase()) +
       ' allowance evenly until reset, budget about ' + number.format(left / (days >= 1 ? days : days * 24)) +
       ' percentage points per ' + (days >= 1 ? 'day' : 'hour') + '.';
@@ -148,15 +167,27 @@ function detailsHtml({ limits, activity, baseline, checked, loading, notice, bus
   const balance = Number(credits?.balance);
   const creditInfo = credits?.hasCredits && !credits.unlimited && Number.isFinite(balance) && balance > 0 ?
     '<div class="usage-fact"><span>Credit balance</span><strong>' + esc(credits.balance) + ' credits</strong></div>' : '';
-  const count = limits?.rateLimitResetCredits?.availableCount;
+  const summary = limits?.rateLimitResetCredits;
+  let count = summary?.availableCount;
+  // A report may outlive its credits. The server can also omit some detail rows.
+  if (Number.isSafeInteger(count) && Array.isArray(summary.credits)) {
+    const expired = summary.credits.filter(c => c?.status === 'available' && Number.isSafeInteger(c.expiresAt) && c.expiresAt * 1000 <= now);
+    count = Math.max(0, count - expired.length);
+  }
   const credit = availableReset(limits, now);
-  return (windows || '<p>Codex did not report current limits. Check usage online or refresh.</p>') +
-    creditInfo + (tip ? '<aside>' + tip + '</aside>' : '') + '<h3>Account activity</h3>' + activityHtml(activity, rows, now, period) +
-    '<h3>Banked resets</h3><p>' + (Number.isSafeInteger(count) ? count + (count === 1 ? ' reset available.' : ' resets available.') :
-      'Check available resets on the usage dashboard.') + (credit?.expiresAt ? ' Next credit expires ' + esc(date(credit.expiresAt * 1000)) + '.' : '') + '</p>' +
+  const { warning } = resetExpiry(credit, now);
+  const balanceText = Number.isSafeInteger(count) ? count + (count === 1 ? ' reset available.' : ' resets available.') :
+    'Check available resets on the usage dashboard.';
+  const banked = (warning ? '<section class="reset-warning"><h3>Banked reset expires in ' + esc(warning.remaining) + '</h3><p>' +
+    esc(warning.deadline) + '</p><p>' + balanceText + '</p>' :
+    '<section><h3>Banked resets</h3><p>' + balanceText +
+    (credit?.expiresAt ? ' Next credit expires ' + esc(date(credit.expiresAt * 1000)) + '.' : '') + '</p>') +
     (credit ? '<button id="redeem-reset"' + (busy ? ' disabled' : '') + '>Use one reset…</button>' : '') +
-    (notice ? '<p role="status">' + esc(notice) + '</p>' : '') +
+    (notice ? '<p role="status">' + esc(notice) + '</p>' : '') + '</section>';
+  return (warning ? banked : '') + (windows || '<p>Codex did not report current limits. Check usage online or refresh.</p>') +
+    creditInfo + (tip ? '<aside>' + tip + '</aside>' : '') + '<h3>Account activity</h3>' + activityHtml(activity, rows, now, period) +
+    (warning ? '' : banked) +
     '<p class="checked">Checked ' + esc(new Date(checked).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })) + '</p>';
 }
 
-module.exports = { dashboard, availableReset, dailyAllowance, detailsHtml };
+module.exports = { dashboard, availableReset, resetExpiry, dailyAllowance, detailsHtml };

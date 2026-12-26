@@ -4,6 +4,7 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- See a countdown beside Codex usage in the last 24 hours before a banked reset expires. Select it to see the highlighted local deadline. Local build 0.22.1, issue #154, PR #155.
 - Create Codex sections on the first chat and remove empty linked sections after the last chat moves out or a group is removed. On upgrade, check once for empty sections left by older versions across workspaces. Local build 0.21.6, issue #148, PR #149.
 - Find the bundled Codex executable on Apple silicon and other ARM64 hosts so existing chats can load. Local build 0.21.5, issue #146, PR #150.
 - Show chats under Ungrouped before the first custom group is created. Find Codex chats saved under the resolved path of a mapped drive or folder alias, including extended Windows network paths. Local build 0.21.2, issue #144, PR #145.

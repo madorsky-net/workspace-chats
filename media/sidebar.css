@@ -180,6 +180,19 @@ input.sidebar-checkbox:focus, #browse [role=checkbox]:focus { outline: none }
 .top #usage { order: -1; border-top: 0; border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border, var(--vscode-widget-border, transparent)) }
 summary { cursor: pointer; height: 22px; line-height: 22px; font-weight: 600; user-select: none }
 #meters { padding-bottom: 2px }
+.reset-warning {
+  --warning-color: var(--vscode-editorWarning-foreground, #cca700);
+  background: color-mix(in srgb, var(--warning-color) 14%, transparent);
+  border-radius: 4px; font-variant-numeric: tabular-nums;
+}
+#usage summary { height: auto }
+#reset-warning:not([hidden]) { display: inline-block; margin-left: 4px; padding: 0 6px; line-height: 18px;
+  color: var(--vscode-foreground); text-decoration: none; border-left: 3px solid var(--warning-color); font-size: .92em;
+  max-width: calc(100% - 4px); white-space: normal }
+#reset-warning:is(:hover, :focus-visible) { text-decoration: underline }
+#usage-report .reset-warning { padding: 8px 10px; border-left: 3px solid var(--warning-color); margin: 6px 0 }
+#usage-report .reset-warning h3 { margin: 0 }
+#usage-report .reset-warning p { color: inherit }
 .top #usage[open] #meters { padding-bottom: 8px }
 #section-dialog, #model-dialog, :is(#usage-dialog, #claude-dialog) { width: min(410px, calc(100% - 16px)); max-height: calc(100% - 16px); padding: 0;
   color: var(--vscode-foreground); background: var(--vscode-editorWidget-background, var(--vscode-sideBar-background));

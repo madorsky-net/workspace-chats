@@ -744,7 +744,7 @@ test('exact normalized roots, Windows namespaced drive and UNC, POSIX case and n
 
 test('a failed Codex usage refresh clears the previous account from the footer', async () => {
   const sidebar = Object.assign(Object.create(Sidebar.prototype), {
-    epoch: 1, accountLabel: 'previous@example.invalid',
+    epoch: 1, accountLabel: 'previous@example.invalid', resetLimits: { accountId: 'old' },
     backend: () => ({
       usage: async () => { throw new Error('Usage unavailable'); },
       accountLabel: async () => undefined,
@@ -753,6 +753,7 @@ test('a failed Codex usage refresh clears the previous account from the footer',
   });
   await sidebar.refreshUsage(true);
   assert.equal(sidebar.accountLabel, undefined);
+  assert.equal(sidebar.resetLimits, undefined);
   assert.match(sidebar.footer, /Usage unavailable/);
   assert.match(sidebar.footer, />Codex<\/span>/);
   assert.doesNotMatch(sidebar.footer, /previous@example/);
@@ -1873,6 +1874,65 @@ test('automatic caption refresh checks the saved title, focused editor and first
     await m.offerTabTitle();
     assert.equal(closes, 1); assert.equal(opens, 1);
   } finally { Object.assign(vs, original); }
+});
+
+test('only available banked resets with a valid deadline in the next 24 hours warn', () => {
+  const { availableReset, resetExpiry, detailsHtml } = require('../src/usageDetails');
+  const now = Date.UTC(2026, 11, 7);
+  const credit = { id: 'first', resetType: 'codexRateLimits', status: 'available', expiresAt: now / 1000 + 86400 };
+  const limits = { accountId: 'sample', rateLimits: { primary: { usedPercent: 88, resetsAt: now / 1000 + 60 } },
+    rateLimitResetCredits: { availableCount: 1, credits: [credit] } };
+  const warning = (data, at = now) => resetExpiry(availableReset(data, at), at).warning;
+  assert.equal(resetExpiry(credit, now - 5000).delay, 5000);
+  assert.equal(warning(limits, now - 1), undefined);
+  assert.equal(warning(limits).remaining, '24h');
+  assert.equal(warning(limits, now + 86400000 - 3660000).remaining, '1h 1m');
+  assert.equal(warning(limits, now + 86400000 - 60000).remaining, '1m');
+  assert.equal(warning(limits, now + 86400000 - 1).remaining, '<1m');
+  assert.equal(warning(limits, now + 86400000), undefined);
+  const html = detailsHtml({ limits, checked: now }, now);
+  assert.ok(html.includes(warning(limits).deadline));
+  assert.match(html, /reset-warning.*Banked reset expires in 24h.*Use one reset.*Account activity/);
+  assert.doesNotMatch(detailsHtml({ limits, checked: now }, now - 1), /reset-warning/);
+  assert.doesNotMatch(detailsHtml({ limits, checked: now }, now + 86400000), /reset-warning|redeem-reset|1 reset available/);
+  assert.equal(warning({ ...limits, accountId: null }), undefined);
+  assert.equal(warning({ ...limits, rateLimitResetCredits: undefined }), undefined);
+  for (const item of [null, { ...credit, id: '' }, { ...credit, status: 'redeemed' }, { ...credit, resetType: 'other' },
+    ...[null, undefined, NaN, Infinity, String(credit.expiresAt)].map(expiresAt => ({ ...credit, expiresAt }))]) {
+    limits.rateLimitResetCredits.credits = [item];
+    assert.equal(warning(limits), undefined);
+  }
+});
+
+test('the sidebar keeps credits through meter updates, ticks through expiry and clears after redemption', t => {
+  const { SidebarView } = require('../src/sidebar');
+  const now = Date.UTC(2026, 11, 7);
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now });
+  const credit = { id: 'soon', resetType: 'codexRateLimits', status: 'available', expiresAt: now / 1000 + 30 };
+  const later = { ...credit, id: 'later', expiresAt: credit.expiresAt + 3700 };
+  const limits = { accountId: 'sample', rateLimitResetCredits: { availableCount: 2, credits: [later, credit] } };
+  const model = Object.assign(Object.create(Sidebar.prototype), {
+    scope: { folders: ['project'] }, context: { globalState: { get() {}, update() {} } }, details: { limits, checked: now },
+  });
+  let warning, report;
+  model.sessions = Object.assign(Object.create(SidebarView.prototype), {
+    ready: true, view: { visible: true }, model,
+    publish(type, html, data) {
+      if (type === 'usage') warning = data.warning;
+      if (type === 'details') report = html;
+    },
+  });
+  model.applyUsage(limits);
+  model.applyUsage({ rateLimits: {} }, true);
+  assert.equal(warning.remaining, '<1m');
+  t.mock.timers.tick(30000);
+  assert.equal(warning.remaining, '1h 1m');
+  assert.match(report, /Banked reset expires in 1h 1m.*1 reset available/);
+  t.mock.timers.tick(40001);
+  assert.equal(warning.remaining, '1h');
+  model.applyUsage({ accountId: 'sample', rateLimitResetCredits: { availableCount: 0, credits: [] } });
+  assert.equal(warning, undefined);
+  model.sessions.dispose();
 });
 
 test('usage details show remaining allowance, daily activity, pacing, and eligible reset credits', () => {

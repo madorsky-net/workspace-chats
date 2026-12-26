@@ -139,6 +139,20 @@ Hover over a countdown for the local reset time. Choose **View details** to see 
 | ![Codex daily tokens with the date range menu open](docs/screenshots/v0.20.19/recent.png) | ![Codex monthly chart with a highlighted peak and expanded daily totals](docs/screenshots/v0.20.19/month.png) |
 | **Figure: Choose a date range or the current allowance cycle.** | **Figure: The orange line marks the peak. Expand Daily totals to read individual days.** |
 
+### Banked Codex resets
+
+When a banked reset has 24 hours or less left, **Codex usage** shows a countdown even when collapsed. The countdown tracks the first available reset to expire. The timers beside the 5-hour and weekly limits still show when those limits refresh automatically.
+
+![Codex usage with a compact reset expiry countdown beside the heading](docs/screenshots/v0.22.1/reset-countdown.png)
+
+**Figure: The banked reset expires in 3 hours and 16 minutes.**
+
+Select the countdown or **View details** to see the deadline in local time. To use the reset, select **Use one reset…** and confirm.
+
+![Highlighted reset with the local deadline and Use one reset button](docs/screenshots/v0.22.1/reset-details.png)
+
+**Figure: Usage details shows the expiry time and available reset count at the top.**
+
 ## Choose Codex models
 
 With both providers enabled, open **… → Model configuration (Codex)**. With Codex alone, choose **… → Model configuration**. Select your default model and reasoning effort, check the models you want in the picker, then save and reload VS Code.

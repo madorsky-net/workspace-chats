@@ -859,6 +859,7 @@ window.addEventListener('message', ({ data }) => {
   if (data.type === 'details') {
     if (!data.open) { if (dialog.open) dialog.close(); return; }
     const periodFocused = document.activeElement?.id === 'usage-period';
+    const resetFocused = document.activeElement?.id === 'redeem-reset';
     const totals = dialog.querySelector('#monthly-totals');
     const list = totals?.querySelector('.activity-days');
     const totalsOpen = totals?.open;
@@ -872,6 +873,7 @@ window.addEventListener('message', ({ data }) => {
       if (focused) nextTotals.querySelector(focused).focus({ preventScroll: true });
     }
     if (periodFocused) document.getElementById('usage-period')?.focus({ preventScroll: true });
+    if (resetFocused) document.getElementById('redeem-reset')?.focus({ preventScroll: true });
     document.getElementById('refresh-usage').disabled = data.busy;
     if (!dialog.open) dialog.showModal();
     return;
@@ -880,6 +882,11 @@ window.addEventListener('message', ({ data }) => {
     if (editingTitle) { pendingChats = data; return; }
     updateChats(data);
   } else if (data.type === 'usage') {
+    const warning = document.getElementById('reset-warning');
+    warning.hidden = !data.warning;
+    warning.textContent = data.warning ? 'Reset expires in ' + data.warning.remaining : '';
+    if (data.warning) warning.setAttribute('aria-description', data.warning.deadline + '. View usage details');
+    else warning.removeAttribute('aria-description');
     const meters = document.getElementById('meters');
     const heldLink = meters.contains(document.activeElement);
     meters.innerHTML = data.html;

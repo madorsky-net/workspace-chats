@@ -297,7 +297,7 @@ class Sidebar {
     this.inFlight = undefined;
     this.usageFlight = undefined;
     this.nextUsage = 0;
-    this.accountLabel = this.usageChecked = undefined;
+    this.accountLabel = this.usageChecked = this.resetLimits = undefined;
     this.closeDetails();
     this.providers = providers();
     const { codex, claude } = this.providers;
@@ -341,12 +341,14 @@ class Sidebar {
     client.on('titleOrTurnUpdated', (id) => {
       if (epoch === this.epoch && this.client === client && this.newTitleTabs.has(id) && activeChat(false) === id) void this.refresh();
     });
-    client.on('limits', (result) => { if (epoch === this.epoch && this.client === client) this.applyUsage(result); });
+    // Live meter notifications omit account and banked reset information.
+    client.on('limits', (result) => { if (epoch === this.epoch && this.client === client) this.applyUsage(result, true); });
     this.client = client;
     return client;
   }
 
-  applyUsage(result) {
+  applyUsage(result, metersOnly = false) {
+    if (!metersOnly) this.resetLimits = result;
     const entries = usageRows(result);
     this.usageChecked = entries.length ? Date.now() : undefined;
     if (result?.accountId) {
@@ -388,6 +390,10 @@ class Sidebar {
       if (this.details !== details) return;
       Object.assign(details, { limits, activity, notice });
       if (limits) this.applyUsage(limits);
+      else {
+        this.resetLimits = undefined;
+        this.renderUsage();
+      }
       details.baseline = this.allowanceBaseline;
     } finally {
       if (this.details === details) {
@@ -459,7 +465,7 @@ class Sidebar {
         }
       } catch {
         if (epoch !== this.epoch) return;
-        this.accountLabel = this.usageChecked = undefined;
+        this.accountLabel = this.usageChecked = this.resetLimits = undefined;
         this.usageRows = [{ label: 'Usage unavailable', detail: 'Check Codex sign-in or refresh' }];
         this.renderUsage();
         if (details && this.details === details && !this.detailsBusy) {

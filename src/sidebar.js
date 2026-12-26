@@ -6,7 +6,7 @@ const path = require('node:path');
 const { randomBytes } = require('node:crypto');
 const { escapeHtml: esc, checkedTime, usageHtml } = require('./usage');
 
-const { detailsHtml, dashboard } = require('./usageDetails');
+const { availableReset, resetExpiry, detailsHtml, dashboard } = require('./usageDetails');
 const { sortChats, sortOptions, compactTokens, plain } = require('./catalog');
 const { Codex } = require('./rpc');
 const claudeUsage = require('./claudeUsage');
@@ -159,6 +159,7 @@ class SidebarView {
       view.onDidChangeVisibility(() => {
         if (view.visible) {
           this.renderStartup();
+          this.renderDetails();
           if (this.searchPending) this.focusSearch();
           if (this.groupPending) this.createGroup();
           if (this.defaultsPending) this.openModelDefaults();
@@ -219,7 +220,7 @@ class SidebarView {
       </div>
       <div id="no-matches" role="status" hidden>No matching chats</div>
       <div id="chats" role="tree" tabindex="0" aria-label="Workspace chats" aria-multiselectable="true"></div>
-      <details id="usage" open><summary>Codex usage</summary><div id="meters"></div></details>
+      <details id="usage" open><summary>Codex usage <a id="reset-warning" class="reset-warning" href="command:workspaceChats.usageDetails" hidden></a></summary><div id="meters"></div></details>
       <dialog id="section-dialog" aria-labelledby="section-title">
         <form id="section-form">
           <h2 id="section-title">Codex sections</h2>
@@ -783,11 +784,21 @@ class SidebarView {
   }
 
   renderUsage() {
+    clearTimeout(this.resetTimer);
     if (!this.ready || !this.visible) return;
-    const { scope, usageRows, accountLabel } = this.model;
+    const { scope, usageRows, accountLabel, resetLimits } = this.model;
     const enabled = scope.folders.length > 0;
-    this.publish('usage', usageHtml(enabled ? usageRows : [{ label: scope.message }], accountLabel, enabled, Date.now(), this.model.usageChecked),
-      { top: vscode.workspace.getConfiguration('workspaceChats').get('usagePosition') === 'top' });
+    const now = Date.now();
+    const credit = enabled && availableReset(resetLimits, now);
+    const { warning, delay } = resetExpiry(credit, now);
+    this.publish('usage', usageHtml(enabled ? usageRows : [{ label: scope.message }], accountLabel, enabled, now, this.model.usageChecked),
+      { warning, top: vscode.workspace.getConfiguration('workspaceChats').get('usagePosition') === 'top' });
+    if (delay) {
+      this.resetTimer = setTimeout(() => {
+        this.renderUsage();
+        if (this.model.details) this.renderDetails();
+      }, delay);
+    }
   }
 
   renderFirstUse() {
@@ -1154,7 +1165,7 @@ class SidebarView {
     });
   }
 
-  dispose() { this.usageCheck?.abort(); this.view = undefined; this.ready = false; }
+  dispose() { clearTimeout(this.resetTimer); this.usageCheck?.abort(); this.view = undefined; this.ready = false; }
 
   renderTitleRefresh() {
     if (this.ready && this.visible) this.publish('titleRefresh', '', { target: this.model.titleRefreshTarget() ?? null });
