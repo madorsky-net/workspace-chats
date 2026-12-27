@@ -11,6 +11,7 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 - Keep newly created empty Codex sections when a window repeats the one-time upgrade check. Local build 0.22.7, issue #160, PR #162.
 - New builds support a rolling two months of stable VS Code releases. Check Windows, macOS and Linux before publishing, and skip draft PR builds. Issue #176, PR #177.
+- PRs and previews test the latest VS Code release on macOS and Linux. Windows coverage stays the same. Stable releases still test every supported version on all three platforms. Issue #182, PR #183.
 
 ## 0.22.232 — Preview — 2026-12-28
 

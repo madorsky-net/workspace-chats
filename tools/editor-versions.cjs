@@ -29,11 +29,11 @@ function selectVersions(releases, now) {
   const minors = new Map();
   for (const version of all) minors.set(version.slice(0, version.lastIndexOf('.')), version);
   const windows = [...minors.values()];
-  const recent = windows.slice(-3);
+  const latest = all.at(-1);
   return {
     cutoff: cutoff.toISOString().slice(0, 10), asOf: now.toISOString().slice(0, 10),
-    minimum: all[0], latest: all.at(-1),
-    preview: { windows, macos: recent, linux: recent },
+    minimum: all[0], latest,
+    preview: { windows, macos: [latest], linux: [latest] },
     stable: { windows: all, macos: all, linux: all },
   };
 }
