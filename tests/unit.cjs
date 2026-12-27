@@ -32,42 +32,58 @@ for (const [platform, arch, binary] of [
   });
 }
 
-test('settings copy once per scope, keep the old keys for older versions and never return after a reset', async t => {
-  const { migrateSettings } = require('../src/extension');
+// Serves settings.json values by scope, like VS Code's own configuration.
+function settingsFixture(t, scopes) {
   const old = { workspace: vs.workspace, ConfigurationTarget: vs.ConfigurationTarget, window: vs.window };
   t.after(() => Object.assign(vs, old));
+  const f = { scopes, warnings: [], writes: [], failing: new Set() };
+  const { properties } = require('../src/settings');
+  vs.window = { ...old.window, showWarningMessage: m => f.warnings.push(m) };
+  vs.ConfigurationTarget = { Global: 'globalValue', Workspace: 'workspaceValue', WorkspaceFolder: 'workspaceFolderValue' };
+  f.folder = { toString: () => 'file:///sample' };
+  vs.workspace = { workspaceFile: scopes.workspaceFolderValue && {}, workspaceFolders: [{ uri: f.folder }],
+    getConfiguration: (section, uri) => {
+      const full = key => section ? section + '.' + key : key;
+      const inspect = key => ({ defaultValue: properties[full(key)]?.default, globalValue: scopes.globalValue[full(key)],
+        workspaceValue: scopes.workspaceValue?.[full(key)], workspaceFolderValue: uri ? scopes.workspaceFolderValue?.[full(key)] : undefined });
+      return { inspect,
+        get: key => { const v = inspect(key); return v.workspaceFolderValue ?? v.workspaceValue ?? v.globalValue ?? v.defaultValue; },
+        update: async (key, value, target) => {
+          if (target === 'workspaceFolderValue') assert.equal(uri, f.folder);
+          if (f.failing.has(target) || f.failing.has(full(key))) throw Error('read-only');
+          // VS Code refuses to write a setting that package.json does not declare.
+          assert.ok(value === undefined || properties[full(key)], full(key) + ' is declared');
+          f.writes.push([target, full(key), value]);
+          if (value === undefined) delete scopes[target][full(key)];
+          else scopes[target][full(key)] = value;
+        } };
+    } };
+  const memento = () => { const data = new Map(); return { data, get: k => data.get(k),
+    update: async (k, v) => { if (v === undefined) data.delete(k); else data.set(k, v); } }; };
+  f.synced = [];
+  f.context = { globalState: Object.assign(memento(), { setKeysForSync: keys => { f.synced = keys; } }), workspaceState: memento() };
+  return f;
+}
+const firstMarker = 'settingsMigratedFromCodexChats', providerMarker = 'settingsMigratedToProviderNames';
+
+test('settings copy once per scope, keep the old keys for older versions and never return after a reset', async t => {
+  const { migrateSettings } = require('../src/extension');
   const globalValue = { 'codexChats.enableClaude': true, 'codexChats.chatRowWrapWidth': 300, 'codexChats.autoUseCodexReset': true };
   const workspaceValue = { 'codexChats.chatRowWrapWidth': 320, 'workspaceChats.chatRowWrapWidth': 400 };
   const workspaceFolderValue = { 'codexChats.autoTitleEmoji': true, 'codexChats.chatRowWrapWidth': 280 };
-  const scopes = { globalValue, workspaceValue, workspaceFolderValue };
-  const warnings = [];
-  vs.window = { ...old.window, showWarningMessage: m => warnings.push(m) };
-  vs.ConfigurationTarget = { Global: 'globalValue', Workspace: 'workspaceValue', WorkspaceFolder: 'workspaceFolderValue' };
-  const folder = { toString: () => 'file:///sample' };
-  vs.workspace = { workspaceFile: {}, workspaceFolders: [{ uri: folder }],
-    getConfiguration: (_, uri) => ({
-      inspect: key => ({ globalValue: globalValue[key], workspaceValue: workspaceValue[key],
-        workspaceFolderValue: uri ? workspaceFolderValue[key] : undefined }),
-      update: async (key, value, target) => {
-        if (target === 'workspaceFolderValue') assert.equal(uri, folder);
-        if (value === undefined) delete scopes[target][key];
-        else scopes[target][key] = value;
-      },
-    }) };
-  const memento = () => { const data = new Map(); return { data, get: k => data.get(k), update: async (k, v) => { data.set(k, v); } }; };
-  const synced = [];
-  const context = { globalState: Object.assign(memento(), { setKeysForSync: keys => synced.push(...keys) }), workspaceState: memento() };
+  const f = settingsFixture(t, { globalValue, workspaceValue, workspaceFolderValue }), { context, warnings } = f;
   await migrateSettings(context);
-  // New keys get the old values; the old keys stay for 0.20.86 and earlier.
+  // New keys get the old values, straight from 0.20.86 too. The old keys stay.
   assert.deepEqual(globalValue, { 'codexChats.enableClaude': true, 'codexChats.chatRowWrapWidth': 300, 'codexChats.autoUseCodexReset': true,
-    'workspaceChats.enableClaude': true, 'workspaceChats.chatRowWrapWidth': 300 });
+    'workspaceChats.claude.enabled': true, 'workspaceChats.chatRowWrapWidth': 300 });
   assert.equal(workspaceValue['workspaceChats.chatRowWrapWidth'], 400, 'a newer choice wins');
   assert.equal(workspaceValue['codexChats.chatRowWrapWidth'], 320);
   // Folder scope copies only resource settings.
   assert.deepEqual(workspaceFolderValue, { 'codexChats.autoTitleEmoji': true, 'codexChats.chatRowWrapWidth': 280, 'workspaceChats.autoTitleEmoji': true });
-  assert.deepEqual([...context.globalState.data.keys()], ['settingsMigratedFromCodexChats']);
-  assert.deepEqual([...context.workspaceState.data.keys()].sort(), ['settingsMigratedFromCodexChats', 'settingsMigratedFromCodexChats:file:///sample']);
-  assert.deepEqual(synced, ['settingsMigratedFromCodexChats']);
+  assert.deepEqual([...context.globalState.data.keys()], [firstMarker, providerMarker]);
+  assert.deepEqual([...context.workspaceState.data.keys()].sort(),
+    [firstMarker, firstMarker + ':file:///sample', providerMarker, providerMarker + ':file:///sample']);
+  assert.deepEqual(f.synced, [firstMarker], 'a machine that does not sync settings still makes its own copy');
   // Reset after migration: the old value does not come back.
   delete globalValue['workspaceChats.chatRowWrapWidth'];
   delete workspaceFolderValue['workspaceChats.autoTitleEmoji'];
@@ -75,25 +91,158 @@ test('settings copy once per scope, keep the old keys for older versions and nev
   assert.equal(globalValue['workspaceChats.chatRowWrapWidth'], undefined);
   assert.equal(workspaceFolderValue['workspaceChats.autoTitleEmoji'], undefined);
   assert.deepEqual(warnings, []);
-  // A failed write leaves the scope unmarked and warns, so the next launch retries.
-  const retry = { globalState: memento(), workspaceState: memento() };
-  retry.globalState.setKeysForSync = () => {};
-  const failing = vs.workspace.getConfiguration;
-  vs.workspace = { ...vs.workspace, getConfiguration: (s, uri) => ({ ...failing(s, uri), update: async () => { throw Error('read-only'); } }) };
-  globalValue['codexChats.usagePosition'] = 'bottom';
-  await migrateSettings(retry);
-  assert.equal(retry.globalState.get('settingsMigratedFromCodexChats'), undefined);
-  assert.equal(warnings.length, 1);
 });
 
-test('old codexChats keys stay undeclared so the Settings editor lists each setting once', () => {
-  const properties = require('../package.json').contributes.configuration.properties;
-  assert.deepEqual(Object.keys(properties).filter(k => !k.startsWith('workspaceChats.')), []);
+test('provider settings keep every saved choice when they move to their new names', async t => {
+  const { migrateSettings, providerSelection } = require('../src/extension');
+  const { renamed, readSetting } = require('../src/settings');
+  // Every value differs from its default, or repeats it on purpose to override User settings.
+  const saved = { enableCodex: false, syncWorkspaceGroups: true, reopenRestoredChatsOnStartup: 'always', autoRefreshTabTitle: true, enableClaude: true };
+  const globalValue = Object.fromEntries(Object.entries(saved).map(([k, v]) => ['workspaceChats.' + k, v]));
+  const workspaceValue = { 'workspaceChats.enableCodex': true, 'workspaceChats.enableClaude': false };
+  const before = structuredClone({ globalValue, workspaceValue });
+  // Reset after the first rename, so this older value must not return.
+  globalValue['codexChats.autoTitleEmoji'] = true;
+  delete globalValue['workspaceChats.autoRefreshTabTitle'];
+  globalValue['codexChats.autoRefreshTabTitle'] = true;
+  const f = settingsFixture(t, { globalValue, workspaceValue });
+  await f.context.globalState.update(firstMarker, true);
+  await f.context.workspaceState.update(firstMarker, true);
+  await migrateSettings(f.context);
+  for (const [name, old] of Object.entries(renamed)) {
+    if (old === 'autoUseCodexReset') continue;
+    assert.equal(globalValue['workspaceChats.' + name], old === 'autoRefreshTabTitle' ? undefined : saved[old], name);
+    assert.equal(workspaceValue['workspaceChats.' + name], before.workspaceValue['workspaceChats.' + old], name);
+  }
+  assert.equal(globalValue['workspaceChats.autoTitleEmoji'], undefined);
+  assert.equal(globalValue['workspaceChats.enableClaude'], true, 'older versions keep working');
+  const chosen = providerSelection({ get: readSetting }, true, true);
+  assert.deepEqual([chosen.codex, chosen.claude], [true, false]);
+  assert.deepEqual(f.warnings, []);
+  f.writes.length = 0;
+  await migrateSettings(f.context);
+  assert.deepEqual(f.writes, []);
+});
+
+test('a failed settings copy keeps the earlier choices in force and tries again', async t => {
+  const { migrateSettings } = require('../src/extension');
+  const { readSetting, userSetting } = require('../src/settings');
+  const globalValue = { 'workspaceChats.enableClaude': true, 'workspaceChats.enableCodex': false, 'workspaceChats.autoUseCodexReset': true };
+  const workspaceValue = { 'workspaceChats.enableCodex': true };
+  const f = settingsFixture(t, { globalValue, workspaceValue });
+  f.failing.add('globalValue');
+  await migrateSettings(f.context);
+  assert.equal(f.warnings.length, 1);
+  assert.deepEqual([...f.context.globalState.data], [[providerMarker, []]]);
+  assert.deepEqual([readSetting('claude.enabled'), readSetting('codex.enabled'), readSetting('codex.syncGroups')], [true, true, false]);
+  assert.equal(readSetting('codex.autoUseReset'), false, 'automatic use never relies on the earlier name');
+  assert.deepEqual([userSetting('codex.enabled'), userSetting('claude.enabled')], [false, true], 'first-time setup shows the choices in force');
+  globalValue['workspaceChats.claude.enabled'] = false; // A new choice wins at once.
+  assert.equal(readSetting('claude.enabled'), false);
+  f.failing.clear();
+  await migrateSettings(f.context);
+  assert.deepEqual([globalValue['workspaceChats.claude.enabled'], globalValue['workspaceChats.codex.enabled']], [false, false]);
+  assert.equal(globalValue['workspaceChats.codex.autoUseReset'], true);
+  assert.equal(f.warnings.length, 1);
+  delete workspaceValue['workspaceChats.codex.enabled'];
+  assert.equal(readSetting('codex.enabled'), false, 'earlier names stop counting after the copy');
+});
+
+test('a partly finished settings copy never repeats the settings it finished', async t => {
+  const { migrateSettings } = require('../src/extension');
+  const { readSetting } = require('../src/settings');
+  const claude = 'workspaceChats.claude.enabled', codex = 'workspaceChats.codex.enabled';
+  // Straight from 0.20.86 as well: the first copy is still due and shares the list.
+  const globalValue = { 'workspaceChats.enableClaude': true, 'codexChats.enableCodex': false, 'codexChats.chatRowWrapWidth': 300 };
+  const f = settingsFixture(t, { globalValue });
+  f.failing.add(codex);
+  await migrateSettings(f.context);
+  assert.deepEqual([globalValue[claude], globalValue[codex], readSetting('codex.enabled')], [true, undefined, false]);
+  assert.deepEqual([...f.context.globalState.data], [[providerMarker, ['chatRowWrapWidth', 'claude.enabled']]]);
+  // Both finished settings are reset before the next start.
+  delete globalValue[claude];
+  delete globalValue['workspaceChats.chatRowWrapWidth'];
+  assert.equal(readSetting('claude.enabled'), false);
+  f.failing.clear();
+  await migrateSettings(f.context);
+  assert.deepEqual([globalValue[claude], globalValue['workspaceChats.chatRowWrapWidth'], globalValue[codex]], [undefined, undefined, false]);
+  assert.deepEqual([...f.context.globalState.data], [[providerMarker, true], [firstMarker, true]]);
+});
+
+test('a remote window reads earlier settings but leaves the copy to a local window', async t => {
+  const { migrateSettings } = require('../src/extension');
+  const { readSetting } = require('../src/settings');
+  const globalValue = { 'workspaceChats.enableClaude': true, 'workspaceChats.autoUseCodexReset': true };
+  const f = settingsFixture(t, { globalValue });
+  const env = vs.env;
+  t.after(() => { vs.env = env; });
+  vs.env = { ...env, remoteName: 'ssh-remote' };
+  await migrateSettings(f.context);
+  assert.deepEqual([f.writes, f.warnings, [...f.context.globalState.data]], [[], [], []]);
+  assert.deepEqual([readSetting('claude.enabled'), readSetting('codex.autoUseReset')], [true, false]);
+  vs.env = env;
+  await migrateSettings(f.context);
+  assert.deepEqual([globalValue['workspaceChats.claude.enabled'], globalValue['workspaceChats.codex.autoUseReset']], [true, true]);
+});
+
+test('automatic reset use moves only an explicit User choice and cannot return after opting out', async t => {
+  const { migrateSettings } = require('../src/extension');
+  const key = 'workspaceChats.codex.autoUseReset', old = 'workspaceChats.autoUseCodexReset';
+  const run = async (globalValue, workspaceValue = {}) => {
+    const f = settingsFixture(t, { globalValue, workspaceValue });
+    await migrateSettings(f.context);
+    return f;
+  };
+  for (const value of [true, false]) {
+    const globalValue = { [old]: value };
+    await run(globalValue);
+    assert.deepEqual(globalValue, { [key]: value }, 'moved, so a rollback cannot turn it back on');
+  }
+  const global = {}, workspace = { [old]: true };
+  await run(global, workspace);
+  assert.deepEqual([global, workspace], [{}, { [old]: true }], 'a workspace cannot opt in');
+  const both = { [old]: true, [key]: false };
+  await run(both);
+  assert.deepEqual(both, { [key]: false });
+  // The old entry could not be removed. A later Reset still means off.
+  const stuck = { [old]: true };
+  const f = settingsFixture(t, { globalValue: stuck });
+  f.failing.add(old);
+  await migrateSettings(f.context);
+  assert.deepEqual([stuck[key], f.warnings.length], [true, 1]);
+  delete stuck[key];
+  f.failing.clear();
+  await migrateSettings(f.context);
+  assert.deepEqual(stuck, {});
+  // Settings Sync skips machine settings only while they are declared.
+  const { properties } = require('../src/settings');
+  assert.equal(properties[old].scope, 'machine');
+  assert.ok(properties[old].deprecationMessage);
+});
+
+test('the Settings editor groups each setting once by provider, and no code reads an earlier name', () => {
+  const { renamed, properties } = require('../src/settings');
+  const sections = require('../package.json').contributes.configuration;
+  assert.deepEqual(sections.map(s => s.title), ['General', 'Codex', 'Claude']);
+  for (const { title, properties: listed } of sections) for (const [key, spec] of Object.entries(listed)) {
+    assert.match(key, /^workspaceChats\./);
+    if (spec.deprecationMessage) continue;
+    const prefix = /^workspaceChats\.(codex|claude)\./.exec(key)?.[1];
+    assert.equal(prefix ?? 'general', title.toLowerCase(), key);
+    // Every provider setting that had an earlier name is in the table.
+    if (prefix && key !== 'workspaceChats.claude.syncGroups') assert.ok(renamed[key.slice('workspaceChats.'.length)], key);
+  }
+  assert.deepEqual(Object.values(renamed).filter(old => properties['workspaceChats.' + old]), ['autoUseCodexReset']);
+  const root = path.join(__dirname, '..');
+  const files = ['src', 'media', 'tests/live'].flatMap(dir => fs.readdirSync(path.join(root, dir)).map(name => path.join(root, dir, name)))
+    .concat(path.join(__dirname, 'host.cjs')).filter(file => /\.c?js$/.test(file) && path.basename(file) !== 'settings.js');
+  const stale = new RegExp("(?<!codex\\.)\\b(" + Object.values(renamed).join('|') + ")\\b");
+  for (const file of files) assert.doesNotMatch(fs.readFileSync(file, 'utf8'), stale, path.basename(file));
 });
 
 test('Claude groups are read without writing the profile', t => {
   const { readGroups } = require('../src/claudeGroups');
-  assert.equal(require('../package.json').contributes.configuration.properties['workspaceChats.experimentalDirectClaudeGroupMoves'], undefined);
+  assert.equal(require('../src/settings').properties['workspaceChats.experimentalDirectClaudeGroupMoves'], undefined);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'groups-'));
   const db = new DatabaseSync(path.join(dir, 'state.vscdb'));
   t.after(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
@@ -451,7 +600,7 @@ test('provider selection respects settings and installed extensions independentl
   assert.equal(defaults.codex, true);
   assert.equal(defaults.claude, false);
   for (const codex of [true, false]) for (const claude of [true, false]) {
-    const settings = options({ enableCodex: codex, enableClaude: claude });
+    const settings = options({ 'codex.enabled': codex, 'claude.enabled': claude });
     for (const installed of [true, false]) {
       const mode = providerSelection(settings, installed, !installed);
       assert.equal(mode.codex, codex && installed);
@@ -2147,13 +2296,13 @@ function resetFixture(t) {
 }
 
 test('automatic reset requires explicit User opt-in, a supported workspace and enabled Codex', t => {
-  const setting = require('../package.json').contributes.configuration.properties['workspaceChats.autoUseCodexReset'];
+  const setting = require('../src/settings').properties['workspaceChats.codex.autoUseReset'];
   assert.equal(setting.default, false);
   assert.equal(setting.scope, 'machine');
   const config = vs.workspace.getConfiguration;
   t.after(() => { vs.workspace.getConfiguration = config; });
   const values = { workspaceValue: true, defaultValue: true };
-  vs.workspace.getConfiguration = () => ({ inspect: key => key === 'autoUseCodexReset' ? values : undefined });
+  vs.workspace.getConfiguration = () => ({ inspect: key => key === 'codex.autoUseReset' ? values : undefined });
   const model = Object.assign(Object.create(Sidebar.prototype), { scope: { folders: ['local'] }, providers: { codex: true } });
   assert.equal(model.autoResetEnabled(), false);
   values.globalValue = true;
@@ -2872,7 +3021,7 @@ test('First Provider defaults to Codex and tells the sidebar when Claude comes f
   const { SidebarView } = require('../src/sidebar');
   const original = vs.workspace;
   t.after(() => { vs.workspace = original; });
-  const setting = require('../package.json').contributes.configuration.properties['workspaceChats.firstProvider'];
+  const setting = require('../src/settings').properties['workspaceChats.firstProvider'];
   assert.deepEqual([setting.default, setting.enum], ['codex', ['codex', 'claude']]);
   let value = setting.default;
   vs.workspace = { getConfiguration: () => ({ get: key => key === 'firstProvider' ? value : undefined }) };
@@ -2931,7 +3080,7 @@ function claudeSyncFixture(t) {
 }
 
 test('Claude group sync is on by default and turning it off keeps moves and removals local', async t => {
-  const setting = require('../package.json').contributes.configuration.properties['workspaceChats.claude.syncGroups'];
+  const setting = require('../src/settings').properties['workspaceChats.claude.syncGroups'];
   assert.equal(setting.default, true);
   const f = claudeSyncFixture(t), { model: m, view, chats } = f;
   view.moveClaudeChats = async () => assert.fail('No Claude picker while sync is off');
@@ -3054,8 +3203,8 @@ test('First-use setup saves the Claude sync choice before enabling Claude', asyn
   const { workspace, ConfigurationTarget } = vs;
   t.after(() => Object.assign(vs, { workspace, ConfigurationTarget }));
   vs.ConfigurationTarget = { Global: 1 };
-  const defaults = { enableCodex: true, enableClaude: false, autoTitleEmoji: false, syncWorkspaceGroups: false, 'claude.syncGroups': true };
-  for (const [claude, expected] of [[true, [['claude.syncGroups', false], ['enableClaude', true]]], [false, []]]) {
+  const defaults = { 'codex.enabled': true, 'claude.enabled': false, autoTitleEmoji: false, 'codex.syncGroups': false, 'claude.syncGroups': true };
+  for (const [claude, expected] of [[true, [['claude.syncGroups', false], ['claude.enabled', true]]], [false, []]]) {
     const writes = [];
     vs.workspace = { getConfiguration: () => ({ inspect: key => ({ defaultValue: defaults[key] }), update: async (key, value) => writes.push([key, value]) }) };
     const m = Object.create(Sidebar.prototype);

@@ -15,6 +15,7 @@ const { UNGROUPED, ARCHIVED, awaitingArchive, syncOn, localClaude, localGroup, n
 const { loadClaude, saveTitle, followClaudeTitles } = require('./claude');
 const { treeNodes } = require('./views');
 const { topicEmoji } = require('./titleEmoji');
+const { userSetting } = require('./settings');
 
 const toolbarActions = [
   ['new', 'New chat', 'M8 2v12M2 8h12'],
@@ -1025,16 +1026,12 @@ class SidebarView {
 
   renderFirstUse() {
     const settings = vscode.workspace.getConfiguration('workspaceChats');
-    const userValue = key => {
-      const value = settings.inspect(key);
-      return value.globalValue ?? value.defaultValue;
-    };
     const { codexInstalled, claudeInstalled } = this.model.providers;
     const suggestClaude = !codexInstalled &&
-      settings.inspect('enableClaude').globalValue === undefined && settings.inspect('enableCodex').globalValue === undefined;
+      settings.inspect('claude.enabled').globalValue === undefined && settings.inspect('codex.enabled').globalValue === undefined;
     this.publish('firstUse', '', { show: !this.model.context.globalState.get('workspaceChats.setupComplete'),
-      codex: !suggestClaude && userValue('enableCodex'), claude: (suggestClaude && claudeInstalled) || userValue('enableClaude'),
-      emoji: userValue('autoTitleEmoji'), sections: userValue('syncWorkspaceGroups'), claudeGroups: userValue('claude.syncGroups') });
+      codex: !suggestClaude && userSetting('codex.enabled'), claude: (suggestClaude && claudeInstalled) || userSetting('claude.enabled'),
+      emoji: userSetting('autoTitleEmoji'), sections: userSetting('codex.syncGroups'), claudeGroups: userSetting('claude.syncGroups') });
   }
 
   claudeEnabled() {

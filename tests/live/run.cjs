@@ -29,8 +29,8 @@ function start() {
   fs.writeFileSync(path.join(user, 'settings.json'), JSON.stringify({
     'extensions.autoUpdate': false, 'extensions.autoCheckUpdates': false, 'telemetry.telemetryLevel': 'off',
     'update.mode': 'none', 'workbench.startupEditor': 'none', 'window.restoreWindows': 'none',
-    'window.dialogStyle': 'custom', 'workspaceChats.enableClaude': true, 'workspaceChats.autoTitleEmoji': true,
-    'workspaceChats.syncWorkspaceGroups': false, 'workspaceChats.autoRefreshTabTitle': false,
+    'window.dialogStyle': 'custom', 'workspaceChats.claude.enabled': true, 'workspaceChats.autoTitleEmoji': true,
+    'workspaceChats.codex.syncGroups': false, 'workspaceChats.codex.autoRefreshTabTitle': false,
     'workspaceChats.restoreLastChatOnStartup': false, 'claudeCode.preferredLocation': 'panel',
   }), { flag: 'wx' });
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(VSCODE_|ELECTRON_RUN_AS_NODE$)/i.test(k)));
