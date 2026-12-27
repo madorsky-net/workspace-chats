@@ -40,7 +40,10 @@ function prepare(editor, fixture) {
   const config = { editor, bus, user, home: dir, scheme: 'vscode', port: 0, editorArgs: [
     '--user-data-dir', path.dirname(user), '--extensions-dir', extensions,
     '--extensionDevelopmentPath', official, '--extensionTestsPath', path.join(__dirname, 'orchestrator-host.cjs'),
-    '--disable-workspace-trust', '--hidden-window', '--disable-gpu', '--in-process-gpu', '--skip-welcome', '--skip-release-notes',
+    // Exercise a normal visible cold launch on macOS. Hidden workbenches can
+    // stall during activation before the bridge gets a chance to register.
+    ...(process.platform === 'darwin' ? [] : ['--hidden-window']),
+    '--disable-workspace-trust', '--disable-gpu', '--in-process-gpu', '--skip-welcome', '--skip-release-notes',
   ] };
   return { config, isolated };
 }
@@ -112,13 +115,16 @@ async function run(fixture) {
     assert.ok(!(await hide('hide')).rows.some(r => r.key === row.key));
     assert.equal((await post('open', { key: row.key })).status, 400);
     assert.ok((await hide('show')).rows.some(r => r.key === row.key));
+    const started = Date.now();
     const result = process.env.WORKSPACE_CHATS_BROWSER_TEST === '1'
       ? await require('./browser/click.cjs').click(url, token, row)
       : await (await post('open', { key: row.key })).json();
-    // Hidden CI windows can select a real tab but cannot take desktop focus.
+    // Include the first host signal even when activation never completes.
+    const progress = path.join(dir, 'cold-progress.json');
+    const entered = fs.statSync(progress, { throwIfNoEntry: false })?.birthtimeMs;
+    if (entered) console.log('Cold host entered after', Math.round(entered - started), 'ms. Handoff elapsed', Date.now() - started, 'ms.');
     const receipt = path.join(dir, 'cold-result.json');
     if (!fs.existsSync(receipt) && !result.ok) {
-      const progress = path.join(dir, 'cold-progress.json');
       const stage = fs.existsSync(progress) ? fs.readFileSync(progress, 'utf8') : 'No test host signal';
       const registrations = fs.readdirSync(bus).filter(name => name.endsWith('.window')).length;
       throw new Error(result.error + ' ' + stage + '. Window registrations: ' + registrations);
