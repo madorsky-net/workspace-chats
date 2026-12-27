@@ -4,6 +4,7 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Move Codex chats immediately on archive or restore and show a warning if the move fails. Right-click a pinned Codex or Claude chat in **Archived** to unpin it there. Local build 0.22.10, issue #170, PR #172.
 - Keep newly created empty Codex sections when a window repeats the one-time upgrade check. Local build 0.22.7, issue #160, PR #162.
 - Show Claude five-hour and weekly limits again when Claude Code adds a multiplier such as **2x** to their headings. Local build 0.22.6, issue #158, PR #159.
 - Show **(auto)** beside the Codex reset countdown when automatic use is enabled. Local build 0.22.3, issue #154, PR #155.
