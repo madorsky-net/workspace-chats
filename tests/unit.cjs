@@ -813,7 +813,7 @@ test('Claude organization survives refresh and never enters the Codex section qu
   view.claudeRows = new Map([[id, row]]);
   const original = vs.workspace;
   t.after(() => { vs.workspace = original; });
-  vs.workspace = { getConfiguration: () => ({ get: key => key === 'autoTitleEmoji' ? true : '🧪 Otherwise' }) };
+  vs.workspace = { getConfiguration: () => ({ get: key => key === 'autoTitleEmoji' || key === 'claude.syncGroups' ? true : '🧪 Otherwise' }) };
   const originalWindow = vs.window;
   t.after(() => { vs.window = originalWindow; });
   const moves = [];
@@ -3179,10 +3179,11 @@ function claudeSyncFixture(t) {
   return f;
 }
 
-test('Claude group sync is on by default and turning it off keeps moves and removals local', async t => {
+test('Claude group sync defaults to off and keeps moves and removals local', async t => {
   const setting = require('../src/settings').properties['workspaceChats.claude.syncGroups'];
-  assert.equal(setting.default, true);
+  assert.equal(setting.default, false);
   const f = claudeSyncFixture(t), { model: m, view, chats } = f;
+  f.on = undefined; // No saved preference or registered default.
   view.moveClaudeChats = async () => assert.fail('No Claude picker while sync is off');
   await view.claudeSyncChanged();
   assert.equal(m.preferences.claudeLocalGroups, true);
@@ -3303,13 +3304,28 @@ test('First-use setup saves the Claude sync choice before enabling Claude', asyn
   const { workspace, ConfigurationTarget } = vs;
   t.after(() => Object.assign(vs, { workspace, ConfigurationTarget }));
   vs.ConfigurationTarget = { Global: 1 };
-  const defaults = { 'codex.enabled': true, 'claude.enabled': false, autoTitleEmoji: false, 'codex.syncGroups': false, 'claude.syncGroups': true };
-  for (const [claude, expected] of [[true, [['claude.syncGroups', false], ['claude.enabled', true]]], [false, []]]) {
+  const { properties } = require('../src/settings');
+  const { SidebarView } = require('../src/sidebar');
+  for (const [claude, saved, sync, expected] of [
+    [true, undefined, false, [['claude.enabled', true]]],
+    [true, undefined, true, [['claude.syncGroups', true], ['claude.enabled', true]]],
+    [true, true, true, [['claude.enabled', true]]],
+    [true, true, false, [['claude.syncGroups', false], ['claude.enabled', true]]],
+    [false, false, true, []],
+  ]) {
     const writes = [];
-    vs.workspace = { getConfiguration: () => ({ inspect: key => ({ defaultValue: defaults[key] }), update: async (key, value) => writes.push([key, value]) }) };
+    vs.workspace = { getConfiguration: () => ({
+      inspect: key => ({ defaultValue: properties['workspaceChats.' + key].default, globalValue: key === 'claude.syncGroups' ? saved : undefined }),
+      update: async (key, value) => writes.push([key, value]),
+    }) };
     const m = Object.create(Sidebar.prototype);
     Object.assign(m, { scope: { folders: [project] }, context: { globalState: { get() {}, update: async () => {} } }, sessions: { renderFirstUse() {} }, refresh: async () => {} });
-    await m.saveFirstUse(false, false, true, claude, false);
+    m.providers = { codexInstalled: true, claudeInstalled: true };
+    let setup;
+    SidebarView.prototype.renderFirstUse.call({ model: m, publish: (_, html, data) => { setup = data; } });
+    assert.equal(setup.sections, false);
+    assert.equal(setup.claudeGroups, saved ?? false);
+    await m.saveFirstUse(false, false, true, claude, sync);
     assert.deepEqual(writes, expected);
   }
 });

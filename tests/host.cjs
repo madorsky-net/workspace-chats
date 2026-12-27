@@ -150,6 +150,7 @@ exports.run = async function () {
     } finally { catalog.close(); }
     await command('refresh');
     assert.equal(setting.get('autoTitleEmoji'), false);
+    assert.equal(setting.get('claude.syncGroups'), false);
     assert.equal(sidebar.sectionsEnabled(), false);
     await sidebar.backend().rename(fixture.ids[0], 'PAS - Review SSO configuration');
     await sidebar.backend().rename(fixture.ids[1], 'Review the load balancer spike');
@@ -160,7 +161,7 @@ exports.run = async function () {
     await sidebar.sessions.handleAction({ type: 'saveFirstUse', codex: true, claude: false, emoji: true, sections: true });
     assert.equal(sidebar.context.globalState.get('workspaceChats.setupComplete'), true);
     assert.equal(sidebar.sectionsEnabled(), true);
-    pass('Fresh profiles start with sidebar emojis and section sync off');
+    pass('Fresh profiles start with sidebar emojis and group sync off for both providers');
     await command('open', { id: fixture.ids[0] });
     const savedReceipt = async (id) => (await sidebar.backend().list(fixture.folders.slice(0, 1), false, id))[0].receipt;
     await wait(async () => !(await savedReceipt(fixture.ids[0])).firstUnread, 'Opening the selected chat should acknowledge its saved result');
