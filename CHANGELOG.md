@@ -4,6 +4,12 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+## 0.24.267 — Preview — 2026-12-28
+
+- Open Workspace Chat Orchestrator from **… → Open Orchestrator** on Windows, macOS and Linux. Enable it in first-time setup or turn on **Enable Local Bridge** in User settings. It starts off and requires no separate Python or Node.js installation. Local build 0.24.0, issue #184, PR #157.
+- See Codex and Claude chats, usage and waiting requests across workspaces. Group chats by status, workspace or group, hide workspaces and use **Next waiting** to cycle through requests. The VS Code status bar shows the waiting count. Issue #156, PR #157.
+- Select a chat to open its original workspace, reveal Workspace Chats in its current sidebar or panel and confirm the selected editor. The bridge connects only to trusted local windows. Issue #156, PR #157.
+
 ## 0.23.261 — Stable — 2026-12-28
 
 - Includes the changes in previews 0.22.232, 0.23.255 and 0.23.260. Finished Codex chats now clear **Needs input**. Claude group sync defaults to off unless you saved a preference.

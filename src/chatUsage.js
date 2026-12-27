@@ -115,8 +115,14 @@ function summarize(samples) {
   if (groups.size) return { tokens: total.input + total.output, quantities: total.quantities, groups: [...groups.values()] };
 }
 
-async function readCodex(file, id) {
-  const stream = fs.createReadStream(file, { encoding: 'utf8' });
+async function readCodex(file, id, summarizeSamples = summarize) {
+  const input = fs.createReadStream(file);
+  let stream = input;
+  if (file.endsWith('.zst')) {
+    stream = require('node:zlib').createZstdDecompress();
+    input.on('error', error => stream.destroy(error));
+    input.pipe(stream);
+  }
   const lines = readline.createInterface({ input: stream, crlfDelay: Infinity });
   let context, previous, matched = false;
   const samples = [];
@@ -147,8 +153,8 @@ async function readCodex(file, id) {
       samples.push(sample(turn?.model, turn?.effort, delta, true));
       previous = total;
     }
-    return summarize(samples);
-  } finally { stream.destroy(); }
+    return summarizeSamples(samples);
+  } finally { stream.destroy(); input.destroy(); }
 }
 
 module.exports = { costUsd, claudeSamples, summarize, readCodex };

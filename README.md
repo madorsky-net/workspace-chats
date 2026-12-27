@@ -16,11 +16,11 @@ Today, one sidebar shows just the chats for your open workspace, with usage mete
 
 1. Install and sign in to [Codex](https://marketplace.visualstudio.com/items?itemName=openai.chatgpt), [Claude Code](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code), or both. Workspace Chats installs neither automatically.
 2. Install [Workspace Chats](https://marketplace.visualstudio.com/items?itemName=madorsky-net.workspace-chats) and use a trusted local window in desktop VS Code. Each build supports stable VS Code releases from the preceding two calendar months. Update VS Code if the newest extension requires a newer editor.
-3. Open **Workspace Chats** in the Activity Bar, select your providers and choose **Save choices**. Click **+** to start a chat. With both providers enabled, use the badge on each plus button to choose one.
+3. Open **Workspace Chats** in the Activity Bar, select your providers and optionally check **Enable Workspace Chat Orchestrator**. Choose **Save choices**. Click **+** to start a chat. With both providers enabled, use the badge on each plus button to choose one.
 
-![Setup with Codex and Claude Code selected and both group sync options unchecked](docs/screenshots/v0.23.0/setup.png)
+![First-time setup with both providers selected and the optional Orchestrator unchecked](docs/screenshots/v0.23.0/setup.png)
 
-**Figure: Group sync starts off for both providers. You can enable each one separately.**
+**Figure: Group sync and Workspace Chat Orchestrator start unchecked. Saving your choices leaves the browser closed.**
 
 ![Codex and Claude new chat buttons beside Create Group](docs/screenshots/v0.20.27/create-actions.png)
 
@@ -181,7 +181,7 @@ Select the countdown or **View details** to see the deadline in local time. To u
 
 #### Automatically use an expiring reset
 
-In VS Code **User** settings, search for `workspaceChats.codex.autoUseReset`. This setting is off by default. Turning it on allows Workspace Chats to use a banked reset **without asking for confirmation**. It applies across projects in this local profile. A workspace cannot turn it on.
+During setup, select **Enable Workspace Chat Orchestrator** and choose **Save choices**. To enable it later, open VS Code **User** settings, search for `workspaceChats.codex.autoUseReset`. This setting is off by default. Turning it on allows Workspace Chats to use a banked reset **without asking for confirmation**. It applies across projects in this local profile. A workspace cannot turn it on.
 
 ![Codex: Auto Use Reset checked in VS Code User settings](docs/screenshots/v0.22.11/auto-reset-setting.png)
 
@@ -214,6 +214,62 @@ With both providers enabled, open **… → Model configuration (Codex)**. With 
 ![Codex model dialog showing a new available model above two selected models](docs/screenshots/v0.20.18/model-configuration.png)
 
 **Figure: Refresh available models puts new choices at the top and keeps your existing selections.**
+
+## Open Workspace Chat Orchestrator on Windows, macOS and Linux
+
+The dashboard ships inside Workspace Chats. Desktop VS Code provides its runtime. No separate companion, Python or system Node.js installation is required. Install and sign in to the official Codex or Claude Code extension for each provider you use.
+
+In VS Code **User** settings, search for `workspaceChats.enableLocalBridge` and select **Enable Local Bridge**. It is off by default. Only trusted local folders and saved local workspaces participate. Turn it off to disconnect without reloading VS Code.
+
+![Enable Local Bridge unchecked in VS Code User settings](docs/screenshots/v0.23.0/bridge-setting.png)
+
+**Figure: Enable Local Bridge is off until you opt in on this machine.**
+
+Choose **… → Open Orchestrator** in Workspace Chats. The first menu item opens the dashboard in your default browser. Workspace Chats starts the local service if needed. Enabling the setting alone leaves it stopped.
+
+![Open Orchestrator at the top of the compact three-dot menu](docs/screenshots/v0.22.5/orchestrator-compact.png)
+
+**Figure: In a narrow sidebar, Open Orchestrator comes before Create group.**
+
+![Open Orchestrator above Sort chats in the wide sidebar](docs/screenshots/v0.22.5/orchestrator-wide.png)
+
+**Figure: In a wide sidebar, Create group stays on the toolbar and Open Orchestrator is still first.**
+
+When the Orchestrator reports pending approvals, questions or failures, click the waiting count in the VS Code status bar to open the next chat in its original workspace. Questions and approvals come first. Resolve requests in the native editor. Hidden workspaces are excluded. The indicator disappears when the queue is empty or the service stops.
+
+Opening a chat through the bridge also reveals Workspace Chats in its current location, whether you docked it in the primary sidebar, secondary sidebar or panel. The selected chat keeps keyboard focus.
+
+![Two chats waiting in the status bar](docs/screenshots/v0.22.7/next-waiting.png)
+
+**Figure: The status bar opens the next waiting chat.**
+
+Once started, the dashboard can list local chats after VS Code exits. Selecting a chat starts the same VS Code installation if necessary and waits for the bridge in the target workspace. Keep the bridge enabled there. Desktop focus and maximization depend on your window manager.
+
+The service listens on `127.0.0.1:47631` only. Use **Open Orchestrator** to connect a browser tab. The extension passes a temporary access key to the tab. Reopen from the menu after restarting the service. Opening it from an updated extension or a different profile restarts the service to pick up the new installation. If you previously used the separate Windows preview, stop it first to free this port.
+
+The dashboard reads both providers’ local history, message excerpts, project paths, groups and cached pricing. It uses installed provider extensions to check usage with your existing sign-ins. Bridge files in `~/.session-deck` contain the access key, workspace paths, open chat IDs and activity. Other programs running as your user can read these files and request a chat. Only enable this on a trusted machine. Opening a chat never approves a request or sends a prompt.
+
+Turning off **Enable Local Bridge** disconnects the window. Closing a browser tab leaves the service running. Run **Workspace Chats: Stop Orchestrator** from the Command Palette to stop it and invalidate its key.
+
+### Workspace Chat Orchestrator preview
+
+The browser dashboard runs on your computer. These screenshots use sample workspaces, messages and usage figures.
+
+![Dark dashboard showing Codex and Claude subscriptions, chat previews and three requests needing attention](docs/screenshots/v0.22.13/orchestrator.png)
+
+**Figure: Select a chat to open it in its workspace. Next waiting cycles through matching requests, even when the previous one is unresolved.**
+
+![Light dashboard with workspace groups and older chats collapsed inside the Atlas group](docs/screenshots/v0.22.13/orchestrator-workspaces.png)
+
+**Figure: On a portrait screen the filters move to the top. Each workspace has its own section for chats older than seven days.**
+
+![Manage workspaces with custom order selected and the maximize option checked](docs/screenshots/v0.22.13/orchestrator-manage.png)
+
+**Figure: Hide workspaces, drag them into a custom order or choose whether to maximize new VS Code windows.**
+
+![Codex chat usage showing token share and estimated cost for two models](docs/screenshots/v0.22.13/orchestrator-usage.png)
+
+**Figure: Select a chat’s usage to see token counts and estimated API costs by model. Subscription charges are separate.**
 
 ## Customize your workspace
 
@@ -287,7 +343,7 @@ Compatibility checks cover Windows x64, macOS on Apple silicon and Linux x64. Re
 
 ## Running the tests
 
-From the repository root on Windows, run `node --test tests/unit.cjs tests/writer.cjs` for fast checks. Run `.\tests\run-workspace.ps1` in PowerShell to test the packaged extension in a disposable VS Code profile.
+Building the VSIX requires Node.js and Python. From the repository root on Windows, run `node --test tests/unit.cjs tests/writer.cjs` for fast checks. Run `.\tests\run-workspace.ps1` in PowerShell to test the packaged extension in a disposable VS Code profile. The packaged test starts the local service, checks access controls and both providers’ sample histories, and asks the service to open a closed workspace. A separate VS Code host verifies the requested Codex tab. CI uses Chrome for the latest editor on each OS. To include the browser click locally, run `npm ci --prefix tests/browser --ignore-scripts` and set `WORKSPACE_CHATS_BROWSER_TEST=1` before running the packaged test.
 
 ## License
 

@@ -137,6 +137,40 @@ exports.run = async function () {
     // A recent Codex runtime imports our synthetic JSONL files into paginated history
     // asynchronously. Its import writes the seed name, so finish it before testing title edits.
     await command('open', { id: fixture.ids[0] });
+    {
+      const { localBridge } = require(path.join(candidate.extensionPath, 'src/bridge.js'));
+      const { sessionUri, openEditor } = require(path.join(candidate.extensionPath, 'src/views.js'));
+      const dir = path.join(fixture.dir, 'bridge');
+      fs.mkdirSync(dir);
+      fs.writeFileSync(path.join(dir, 'online'), '');
+      assert.equal(setting.get('enableLocalBridge'), false);
+      const menu = () => JSON.parse(sidebar.sessions.last.providers).orchestrator;
+      assert.equal(menu(), false);
+      assert.match(sidebar.sessions.view.webview.html, /class="tools-menu">\s*<button data-command="openOrchestrator" hidden>/);
+      const bridge = localBridge(vscode, sidebar, id => openEditor(sessionUri(id)), dir);
+      try {
+        await setting.update('enableLocalBridge', true, vscode.ConfigurationTarget.Global);
+        await wait(menu, 'Open Orchestrator did not appear on opt-in');
+        const registration = () => fs.readdirSync(dir).find(file => file.endsWith('.window'));
+        await wait(registration, 'Window did not register');
+        const file = path.join(dir, registration());
+        const { target } = JSON.parse(fs.readFileSync(file, 'utf8'));
+        const nonce = randomUUID();
+        fs.writeFileSync(file.replace(/\.window$/, '.request'), JSON.stringify({
+          nonce, target, expires: Date.now() + 15000, provider: 'Codex', id: fixture.ids[0] }));
+        const reply = path.join(dir, nonce + '.reply');
+        await wait(() => fs.existsSync(reply), 'No bridge reply');
+        const ack = fs.readFileSync(reply, 'utf8');
+        assert.equal(ack, vscode.window.state.focused ? 'ok' : 'unfocused');
+        if (ack === 'ok') assert.equal(sidebar.activeLastChat(), fixture.ids[0]);
+        await wait(() => tabs().some(tab => tab.input.uri.path.endsWith(fixture.ids[0])), 'Missing native chat');
+        await setting.update('enableLocalBridge', undefined, vscode.ConfigurationTarget.Global);
+        await wait(() => !menu(), 'Open Orchestrator did not hide on reset');
+        pass('Open Orchestrator comes first and follows the live User setting');
+        await wait(() => !registration(), 'Window did not disconnect');
+        pass('Packaged local bridge registered on opt-in, opened the native Codex tab and disconnected on reset');
+      } finally { bridge.dispose(); }
+    }
     const catalog = new DatabaseSync(path.join(fixture.home, 'state_5.sqlite'), { readOnly: true });
     try {
       if (catalog.prepare("SELECT 1 FROM sqlite_master WHERE name='rollout_migration_state'").get()) {
@@ -158,7 +192,13 @@ exports.run = async function () {
     assert.equal(sidebar.rows.get(fixture.ids[1]).savedName, 'Review the load balancer spike');
     await command('open', { id: fixture.ids[0] });
     assert.equal((await sidebar.backend().list([fixture.folders[0]], false, fixture.ids[0]))[0].savedName, 'PAS - Review SSO configuration');
-    await sidebar.sessions.handleAction({ type: 'saveFirstUse', codex: true, claude: false, emoji: true, sections: true });
+    assert.equal(JSON.parse(sidebar.sessions.last.firstUse).orchestrator, false);
+    assert.match(sidebar.sessions.view.webview.html, /id="setup-orchestrator"[^>]+>Enable Workspace Chat Orchestrator/);
+    await sidebar.sessions.handleAction({ type: 'saveFirstUse', codex: true, claude: false, emoji: true, sections: true, orchestrator: true });
+    await wait(() => JSON.parse(sidebar.sessions.last.providers).orchestrator, 'First-use opt-in did not reveal Open Orchestrator');
+    assert.equal(vscode.workspace.getConfiguration('workspaceChats').inspect('enableLocalBridge').globalValue, true);
+    // Keep this choice for the cold launch in the neighboring workspace.
+    pass('First-time setup offers the Orchestrator unchecked and saves an explicit opt-in to User settings');
     assert.equal(sidebar.context.globalState.get('workspaceChats.setupComplete'), true);
     assert.equal(sidebar.sectionsEnabled(), true);
     pass('Fresh profiles start with sidebar emojis and group sync off for both providers');
@@ -602,6 +642,8 @@ exports.run = async function () {
         modelServer.close();
       }
     }
+    await require('./orchestrator.cjs').begin(vscode, candidate, sidebar.context, fixture);
+    pass('The packaged extension started the bundled dashboard using this VS Code runtime');
     report.passed = true;
     save();
   } catch (e) {

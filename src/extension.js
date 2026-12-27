@@ -2,6 +2,7 @@
 
 const vscode = require('vscode');
 const { randomUUID } = require('node:crypto');
+const { localBridge, bridgeWorkspace } = require('./bridge');
 const path = require('node:path');
 const { localClaude } = require('./claudeGroups');
 const { readSetting, userSetting, migrateSettings } = require('./settings');
@@ -111,6 +112,10 @@ class Sidebar {
       vscode.workspace.onDidChangeWorkspaceFolders(() => this.changeScope()),
       vscode.workspace.onDidGrantWorkspaceTrust(() => this.changeScope()),
       vscode.workspace.onDidChangeConfiguration((e) => {
+        if (e.affectsConfiguration('workspaceChats.enableLocalBridge')) {
+          this.sessions.renderProviders();
+          this.sessions.renderFirstUse();
+        }
         if (e.affectsConfiguration('workspaceChats.apiCostCurrency')) void configureRates();
         if (e.affectsConfiguration('chatgpt.runCodexInWindowsSubsystemForLinux') ||
             e.affectsConfiguration('workspaceChats.codex.enabled') || e.affectsConfiguration('workspaceChats.claude.enabled')) {
@@ -229,7 +234,7 @@ class Sidebar {
     }
     const initialTab = vscode.window.tabGroups.activeTabGroup.activeTab;
     const epoch = this.epoch;
-    const shouldRestore = () => epoch === this.epoch && !this.closed && (claude || this.startupPhase === 'ready') &&
+    const shouldRestore = () => !this.bridgeRequested && epoch === this.epoch && !this.closed && (claude || this.startupPhase === 'ready') &&
       initialTab === vscode.window.tabGroups.activeTabGroup.activeTab && this.activeLastChat() !== id &&
       vscode.workspace.getConfiguration('workspaceChats').get('restoreLastChatOnStartup');
     this.restoringChat = true;
@@ -275,6 +280,7 @@ class Sidebar {
     this.activity.close();
     this.fallback.clear();
     this.rows.clear();
+    this.bridgeObserved = 0;
     this.reading.clear();
     this.hasChatSnapshot = false;
     this.activeId = undefined;
@@ -611,6 +617,7 @@ class Sidebar {
       this.tree.event.fire();
     });
     this.rows = rows;
+    this.bridgeObserved = Date.now();
     if (draft && candidates.length && this.nativeDrafts.get(draftTab) === draft) {
       await this.matchNativeDraft(draftTab, draft, candidates, writers);
       if (epoch !== this.epoch) return;
@@ -656,7 +663,7 @@ class Sidebar {
     return localClaude(this.preferences, vscode.workspace.getConfiguration('workspaceChats'));
   }
 
-  async saveFirstUse(emoji, sections, codex, claude, claudeGroups) {
+  async saveFirstUse(emoji, sections, codex, claude, claudeGroups, orchestrator) {
     if (!this.scope.folders.length || this.context.globalState.get('workspaceChats.setupComplete') ||
         typeof emoji !== 'boolean' || typeof sections !== 'boolean') return;
     const settings = vscode.workspace.getConfiguration('workspaceChats');
@@ -665,6 +672,7 @@ class Sidebar {
     // Save this first: enabling Claude starts reading its groups.
     if (claude && typeof claudeGroups === 'boolean') choices.unshift(['claude.syncGroups', claudeGroups]);
     if (codex) choices.push(['codex.syncGroups', sections]);
+    if (typeof orchestrator === 'boolean' && bridgeWorkspace(vscode)) choices.push(['enableLocalBridge', orchestrator]);
     for (const [key, value] of choices) {
       if (value !== userSetting(key)) await settings.update(key, value, vscode.ConfigurationTarget.Global);
     }
@@ -1408,7 +1416,11 @@ async function activate(context) {
   await initializeSectionUpgrade(context.globalState, context.workspaceState.get(stateKey));
   await migrateSettings(context);
   const sidebar = new Sidebar(context);
+  const bridge = localBridge(vscode, sidebar, id => openEditor(sessionUri(id)));
+  context.subscriptions.push(bridge);
   const handlers = {
+    stopOrchestrator: () => require('./orchestrator').stop(),
+    nextWaiting: () => bridge.next(),
     modelDefaults: () => sidebar.chooseModelDefaults(),
     new: () => sidebar.newChat(), open: (n) => sidebar.open(n), find: () => sidebar.find(), refresh: () => sidebar.refresh(true),
     usageDetails: () => sidebar.usageDetails(), statusKey: () => showStatusKey(sidebar.icons),

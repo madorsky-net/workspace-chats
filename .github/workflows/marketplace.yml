@@ -180,7 +180,14 @@ jobs:
             node --test tests/writer.cjs
             if ($LASTEXITCODE) { throw 'Repeated writer check failed.' }
           }
-      - name: Test the exact VSIX in a disposable workspace
+      - name: Prepare the Orchestrator browser test for this OS
+        if: matrix.editor == needs.build.outputs.latest && needs.build.outputs.commit == github.sha
+        shell: pwsh
+        run: |
+          npm ci --prefix tests/browser --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { throw 'Unable to prepare the browser test.' }
+          "WORKSPACE_CHATS_BROWSER_TEST=1" >> $env:GITHUB_ENV
+      - name: Test the exact VSIX and Orchestrator handoff in a disposable workspace
         shell: pwsh
         run: |
           if ($IsLinux) { xvfb-run -a pwsh -File ./tests/run-workspace.ps1 -PackagePath ./candidate.vsix }
