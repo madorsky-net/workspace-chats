@@ -1,6 +1,10 @@
 # Workspace Chats for Codex and Claude
 
-Find the conversation you started in this project and pick up where you left off. Workspace Chats brings Codex and Claude Code into one VS Code sidebar. Select a chat to open it in its original editor.
+I started Workspace Chats to make Codex easier to use in VS Code. Back then, finding a chat for the workspace I had open meant sifting through conversations from every other project.
+
+It was hard to group related chats or keep several sessions open at once. I couldn’t tell at a glance which sessions were still running, which needed a reply or how close I was to my usage limits.
+
+I later added support for Claude Code. Today, one VS Code sidebar shows just the chats for your open workspace, with usage meters for both Codex and Claude Code. You can group chats by task, keep several open in separate tabs and see which ones need your attention. Select a chat to open it in its original editor.
 
 ![Codex and Claude usage above grouped conversations with topic emojis, a pinned chat and an expanded archive](docs/screenshots/v0.20.19/overview.png)
 
