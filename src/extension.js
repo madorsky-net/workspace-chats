@@ -267,6 +267,7 @@ class Sidebar {
   changeScope() {
     this.epoch++;
     this.archiveJobs = new Map();
+    this.archivePreviews = new Map();
     this.newTitleTabs = new Set();
     this.nativeDrafts = new Map();
     this.offeredTitles = new Set();
@@ -1090,7 +1091,11 @@ class Sidebar {
   }
 
   async pin(node, pin) {
-    if (validId(node?.id)) {
+    if (!pin) {
+      // Pins belong to this workspace. Unpin never needs to reopen a provider chat.
+      if (!this.preferences.pins.includes(node?.id) || this.archivePreviews?.has(node.id)) return;
+      if (!this.rows.has(node.id) && !this.sessions?.claudeRow(node.id)) return;
+    } else if (validId(node?.id)) {
       if (!await this.member(node.id, false)) return;
     } else if (this.sessions?.claudeRow(node?.id)?.archived !== false) return;
     this.preferences.pins = this.preferences.pins.filter((id) => id !== node.id);
@@ -1145,10 +1150,13 @@ class Sidebar {
     try {
       const action = 'Archive All Chats';
       const choice = await vscode.window.showWarningMessage(
-        'Archive ' + ids.length + (ids.length === 1 ? ' chat' : ' chats') + ' in ?' + (group?.label || 'Ungrouped') + '??',
-        { modal: true, detail: 'Includes filtered chats from enabled providers. Open, busy or locked chats are skipped. Claude chats are archived only in Workspace Chats. The group stays in place.' }, action);
+        'Archive ' + ids.length + (ids.length === 1 ? ' chat' : ' chats') + ' in “' + (group?.label || 'Ungrouped') + '”?',
+        { modal: true, detail: 'Includes filtered chats from enabled providers. Open, busy or locked chats are skipped. ' +
+          (this.claudeLocal() ? 'Claude chats are archived only in Workspace Chats.' :
+            'Each Claude chat opens briefly while it moves to “Archived (Claude)” in Claude Code. Keep this window focused.') + ' The group stays in place.' }, action);
       if (choice !== action || epoch !== this.epoch) return;
       let count = 0, failed = 0;
+      const claude = [];
       await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Archiving chats', cancellable: true },
         async (progress, token) => {
           for (const id of ids) {
@@ -1166,12 +1174,14 @@ class Sidebar {
               } else {
                 if ([...this.sessions.claudeTabs(true).values()].includes(id)) continue;
                 await this.sessions.changeClaude(id, { archived: true });
+                claude.push(id);
               }
               count++;
             } catch { failed++; }
           }
         });
       if (epoch !== this.epoch || this.closed) return;
+      if (claude.length) this.sessions.syncClaudeArchive(claude);
       if (count && this.providers.codex) await this.reloadAfterChange();
       const summary = 'Archived ' + count + ' of ' + ids.length + ' chats. Skipped ' + (ids.length - count - failed) + '.';
       if (failed) return vscode.window.showWarningMessage(summary + ' Could not archive ' + failed + '.');
@@ -1183,10 +1193,45 @@ class Sidebar {
 
   async archive(node, archived, batchGuard) {
     const jobs = this.archiveJobs ??= new Map();
-    if (jobs.has(node?.id)) return jobs.get(node.id);
+    const id = node?.id, epoch = this.epoch;
+    if (jobs.has(id)) return jobs.get(id);
+    const row = !batchGuard && this.rows?.get(id);
     const job = this.changeArchived(node, archived, batchGuard);
-    jobs.set(node?.id, job);
-    try { return await job; } finally { jobs.delete(node?.id); }
+    jobs.set(id, job);
+    // Only the sidebar sees this move. Lock checks and group sync keep using
+    // the provider snapshot, even if a refresh lands while Codex is busy.
+    if (row && row.archived !== archived) {
+      const preview = { ...row, archived };
+      preview.display = displayState(preview, preview.observation, this.preferences?.seen?.[id]);
+      (this.archivePreviews ??= new Map()).set(id, preview);
+      this.tree.event.fire();
+    }
+    try {
+      return await job;
+    } catch (error) {
+      if (!row || epoch !== this.epoch) throw error;
+      throw new Error('Could not ' + (archived ? 'archive' : 'restore') + ' “' + row.title + '”. ' + error.message, { cause: error });
+    } finally {
+      jobs.delete(id);
+      if (epoch === this.epoch) this.clearArchivePreview(id);
+    }
+  }
+
+  clearArchivePreview(id) {
+    if (this.archivePreviews?.delete(id)) this.tree.event.fire();
+  }
+
+  async archiveConfirmed(id, epoch) {
+    // Drain any pre-write list before committing the result. A failed refresh
+    // must not undo a successful Codex write.
+    await this.inFlight;
+    if (epoch !== this.epoch) return;
+    const preview = this.archivePreviews?.get(id);
+    if (preview) {
+      if (preview.archived && !this.sessions.archiveShown()) this.rows.delete(id);
+      else this.rows.set(id, preview);
+    }
+    await this.refreshHistory();
   }
 
   async cancelArchive(id) {
@@ -1241,6 +1286,7 @@ class Sidebar {
   }
 
   async offerNativeArchive(row, local = true) {
+    this.clearArchivePreview(row.id);
     const epoch = this.epoch, action = 'Open in Codex editor', defer = 'Archive when released';
     const holder = local ? 'The Codex extension in this VS Code window' : 'A Codex process';
     const choice = await vscode.window.showWarningMessage(holder + ' still holds “' +
@@ -1266,7 +1312,12 @@ class Sidebar {
   async changeArchived(node, archived, batchGuard) {
     const epoch = this.epoch;
     const row = await this.member(node?.id, !archived);
-    if (!row) return;
+    if (!row) {
+      if (!batchGuard && epoch === this.epoch && this.rows?.has(node?.id)) {
+        throw new Error('The chat list changed. Refresh and try again.');
+      }
+      return;
+    }
     const reportLock = owner => {
       const current = this.rows.get(row.id);
       if (current) {
@@ -1277,7 +1328,7 @@ class Sidebar {
     };
     if (!archived) {
       await this.backend().setArchived(row.id, false);
-      return this.reloadAfterChange();
+      return this.archiveConfirmed(row.id, epoch);
     }
     const queryOwner = async () => (await this.activity.writerOwners([row], new Set([row.id])))[row.id];
     const owner = await queryOwner();
@@ -1298,7 +1349,7 @@ class Sidebar {
     };
     if (batchGuard) return attempt();
     if (!tabs.length && owner?.local) {
-      if (await attempt()) return this.reloadAfterChange();
+      if (await attempt()) return this.archiveConfirmed(row.id, epoch);
       if (!stillClosed()) return;
       return this.offerNativeArchive(row);
     }
@@ -1342,7 +1393,7 @@ class Sidebar {
       if ((done === 'held' || done === 'unknownHolder') && stillClosed()) return this.offerNativeArchive(row, done === 'held');
       if (done !== true) return;
     }
-    await this.reloadAfterChange();
+    await this.archiveConfirmed(row.id, epoch);
   }
 
   dispose() {

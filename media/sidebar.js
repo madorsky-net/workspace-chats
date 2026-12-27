@@ -724,7 +724,7 @@ window.addEventListener('message', ({ data }) => {
     }
     moreTools.querySelector('[data-command=modelDefaults]').hidden = !data.codex;
     moreTools.querySelector('[data-command=sectionSettings]').hidden = !data.codex;
-    moreTools.querySelector('[data-command=syncClaudeGroups]').hidden = !data.claudeLocal;
+    moreTools.querySelector('[data-command=syncClaudeGroups]').hidden = !data.claudeSync;
     document.getElementById('claude-usage').hidden = !data.claude;
     if (!data.claude && claudeDialog.open) claudeDialog.close();
     document.getElementById('claude-total').textContent = data.total;

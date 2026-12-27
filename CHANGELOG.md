@@ -4,14 +4,18 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
-- Open the bundled Workspace Chat Orchestrator on Windows, macOS and Linux without installing Python or a separate companion. Local build 0.22.14, issue #184, PR #157.
+- Open the bundled Workspace Chat Orchestrator on Windows, macOS and Linux without installing Python or a separate companion. Local build 0.23.0, issue #184, PR #157.
 
 - Reveal Workspace Chats in its current sidebar or panel when opening a chat through the bridge, keeping the chat editor focused. Local build 0.22.13, issue #156, PR #157.
 - Show a waiting count in the VS Code status bar when the optional companion has pending requests. Verify the active chat before reporting success, refresh activity with the sidebar hidden and report startup failures sooner. Local build 0.22.7, issue #156, PR #157.
 - With Enable Local Bridge on, choose **… → Open Orchestrator** to start or reopen Workspace Chat Orchestrator. Local build 0.22.5, issue #156, PR #157.
 - Opt into a local Windows dashboard bridge in User settings to open Codex and Claude chats in a specific trusted window. Off by default. Local build 0.22.4, issue #156, PR #157.
 
-- Keep newly created empty Codex sections when a window repeats the one-time upgrade check. Local build 0.22.7, issue #160, PR #162.
+- Move Codex chats immediately on archive or restore and show a warning if the move fails. Right-click a pinned Codex or Claude chat in **Archived** to unpin it there. Local build 0.23.0, issue #170, PR #172.
+
+- With **Claude: Sync Groups** on, archiving a Claude chat moves it to a Claude Code group named **Archived (Claude)**, and restoring it moves it back. Archive that group in Claude Code to finish. For Claude chats archived earlier, run **… → Sync Claude groups now** once. Local build 0.23.0, issue #138, PR #161.
+- Claude group sync now defaults to off like Codex section sync. Saved settings still apply. If you used the previous default, enable **Claude: Sync Groups** to continue syncing automatically or choose **… → Sync Claude groups now** for a one-time update. Local build 0.23.0, issue #180, PR #181.
+- Show the Claude weekly reset countdown again when the reset falls in the next calendar year. Claude Code then adds the year to the date. Local build 0.22.13, issue #178, PR #179.
 - New builds support a rolling two months of stable VS Code releases. Check Windows, macOS and Linux before publishing, and skip draft PR builds. Issue #176, PR #177.
 - PRs and previews test the latest VS Code release on macOS and Linux. Windows coverage stays the same. Stable releases still test every supported version on all three platforms. Issue #182, PR #183.
 

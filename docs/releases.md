@@ -13,7 +13,7 @@ The Marketplace ID is `madorsky-net.workspace-chats`. Both channels use this ID.
 
 Run manual operations from `main`. Leaving the SHA blank selects main as it stood when the run started. Selecting a merge commit releases everything through that merge. Later commits stay out. Marketplace requires a unique numeric version for each upload. Both channels use the source major and minor plus the workflow run number as the patch. A stable promotion of the same source therefore receives a fresh version. Stable users receive stable releases. Preview users can receive a newer stable version until the next preview.
 
-The run number also counts pull request checks, so patch numbers skip and do not restart after a minor bump. Raise the minor version in `package.json` in the first feature PR after a stable release. Fixes keep the current minor.
+The run number also counts pull request checks, so patch numbers skip and do not restart after a minor bump. Choose the major and minor in `package.json` by the [versioning rules](../AGENTS.md#versioning). The first feature PR after a stable release raises the minor. Fixes keep it.
 
 ## Following a change through CI
 

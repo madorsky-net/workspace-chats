@@ -184,6 +184,7 @@ exports.run = async function () {
     } finally { catalog.close(); }
     await command('refresh');
     assert.equal(setting.get('autoTitleEmoji'), false);
+    assert.equal(setting.get('claude.syncGroups'), false);
     assert.equal(sidebar.sectionsEnabled(), false);
     await sidebar.backend().rename(fixture.ids[0], 'PAS - Review SSO configuration');
     await sidebar.backend().rename(fixture.ids[1], 'Review the load balancer spike');
@@ -194,7 +195,7 @@ exports.run = async function () {
     await sidebar.sessions.handleAction({ type: 'saveFirstUse', codex: true, claude: false, emoji: true, sections: true });
     assert.equal(sidebar.context.globalState.get('workspaceChats.setupComplete'), true);
     assert.equal(sidebar.sectionsEnabled(), true);
-    pass('Fresh profiles start with sidebar emojis and section sync off');
+    pass('Fresh profiles start with sidebar emojis and group sync off for both providers');
     await command('open', { id: fixture.ids[0] });
     const savedReceipt = async (id) => (await sidebar.backend().list(fixture.folders.slice(0, 1), false, id))[0].receipt;
     await wait(async () => !(await savedReceipt(fixture.ids[0])).firstUnread, 'Opening the selected chat should acknowledge its saved result');
@@ -360,6 +361,7 @@ exports.run = async function () {
       if (process.platform === 'win32') assert.equal(sidebar.activity.writer(fixture.ids[1]), 'present');
       await command('open', { id: fixture.ids[1] });
       await wait(() => sidebar.openIds.has(fixture.ids[1]), 'Archive starts with the target editor open');
+      await rowCommand('pin', fixture.ids[1]);
       await sidebar.sessions.handleAction({ type: 'archive', id: fixture.ids[1] });
       await wait(() => !sidebar.rows.has(fixture.ids[1]), 'Archiving should close the editor and wait for its writer to release');
     } finally {
@@ -374,12 +376,18 @@ exports.run = async function () {
     try { assert.equal((await archiveReader.list([fixture.folders[0]], true, fixture.ids[1]))[0]?.id, fixture.ids[1]); }
     finally { archiveReader.close(); }
     assert.ok(sidebar.tree.getChildren().some((g) => g.id === ':archived'));
+    assert.ok(sidebar.preferences.pins.includes(fixture.ids[1]));
+    await rowCommand('unpin', fixture.ids[1]);
+    assert.equal(sidebar.rows.get(fixture.ids[1]).archived, true);
+    assert.ok(!sidebar.context.workspaceState.get('workspaceChats.organizer.v1').pins.includes(fixture.ids[1]));
     await sidebar.rename(fixture.ids[1], 'Archived sample');
     assert.equal(sidebar.rows.get(fixture.ids[1])?.archived, true);
     assert.equal(sidebar.rows.get(fixture.ids[1])?.title, 'Archived sample');
     await sidebar.sessions.handleAction({ type: 'restore', id: fixture.ids[1] });
     assert.equal(sidebar.rows.get(fixture.ids[1])?.title, 'Archived sample');
     assert.equal(sidebar.rows.get(fixture.ids[1])?.archived, false);
+    assert.ok(!sidebar.preferences.pins.includes(fixture.ids[1]));
+    pass('Unpin in Archived persisted without restoring the chat and survived a later restore');
     pass('Archiving an open chat closed its editor, kept the neighboring chat open, and round-tripped the official archive');
     const scopes = await sidebar.backend().list(fixture.folders);
     assert.deepEqual(scopes.map((r) => r.id).sort(), fixture.ids.slice().sort());
