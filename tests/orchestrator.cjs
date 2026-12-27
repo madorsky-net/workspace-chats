@@ -17,17 +17,10 @@ async function wait(read, message, ms = 15000) {
   throw new Error(message);
 }
 
-function prepare(editor, fixture) {
+function prepare({ editor, user, editorArgs, scheme }, fixture) {
   const { dir, home, folders, official } = fixture;
   assert.equal(home, path.join(dir, 'codex-home'));
-  const extensions = path.join(dir, 'extensions');
-  const bus = path.join(dir, '.session-deck'), user = path.join(dir, 'cold', 'User');
-  fs.mkdirSync(user, { recursive: true });
-  fs.writeFileSync(path.join(user, 'settings.json'), JSON.stringify({
-    'workspaceChats.enableLocalBridge': true, 'window.restoreWindows': 'none',
-    'extensions.autoUpdate': false, 'extensions.autoCheckUpdates': false,
-    'telemetry.telemetryLevel': 'off', 'update.mode': 'none', 'workbench.startupEditor': 'none',
-  }));
+  const bus = path.join(dir, '.session-deck');
   const claude = path.join(dir, 'claude-home');
   const isolated = { HOME: dir, USERPROFILE: dir, CODEX_HOME: home, CLAUDE_CONFIG_DIR: claude };
   const synthetic = randomUUID(), bucket = path.join(claude, 'projects', 'sample');
@@ -37,11 +30,11 @@ function prepare(editor, fixture) {
     { type: 'assistant', message: { id: 'sample', content: 'Ready for review', model: 'claude-opus-5-5',
       usage: { input_tokens: 25, output_tokens: 5 } } },
   ].map(e => JSON.stringify({ ...e, cwd: folders[0], sessionId: synthetic })).join('\n') + '\n');
-  const config = { editor, bus, user, home: dir, scheme: 'vscode', port: 0, editorArgs: [
-    '--user-data-dir', path.dirname(user), '--extensions-dir', extensions,
+  const config = { editor, bus, user, home: dir, scheme, port: 0, editorArgs: [
+    // Reopen the opted-in profile using the same launch arguments as the dashboard.
+    ...editorArgs,
     '--extensionDevelopmentPath', official, '--extensionTestsPath', path.join(__dirname, 'orchestrator-host.cjs'),
-    // Exercise a normal visible cold launch on macOS. Hidden workbenches can
-    // stall during activation before the bridge gets a chance to register.
+    // Use a normal visible cold launch on hosted Macs.
     ...(process.platform === 'darwin' ? [] : ['--hidden-window']),
     '--disable-workspace-trust', '--disable-gpu', '--in-process-gpu', '--skip-welcome', '--skip-release-notes',
   ] };
@@ -58,7 +51,8 @@ async function begin(vscode, candidate, context, fixture) {
   assert.equal(actual.editorArgs[0], '--user-data-dir');
   assert.equal(actual.editorArgs[1], fs.realpathSync.native(path.join(fixture.dir, 'vscode')));
   assert.equal(actual.editorArgs[3], fs.realpathSync.native(path.join(fixture.dir, 'extensions')));
-  const { config, isolated } = prepare(actual.editor, fixture);
+  assert.equal(vscode.workspace.getConfiguration('workspaceChats').inspect('enableLocalBridge').globalValue, true);
+  const { config, isolated } = prepare(actual, fixture);
   const check = addressCheck(probe, config.bus);
   await launch({ enabled: () => true, check, run: () => start(config, { ...process.env, ...isolated }), open: () => true });
   assert.equal(await probe(config.bus, address(config.bus), config), 'ready');

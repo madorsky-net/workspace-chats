@@ -197,7 +197,7 @@ exports.run = async function () {
     await sidebar.sessions.handleAction({ type: 'saveFirstUse', codex: true, claude: false, emoji: true, sections: true, orchestrator: true });
     await wait(() => JSON.parse(sidebar.sessions.last.providers).orchestrator, 'First-use opt-in did not reveal Open Orchestrator');
     assert.equal(vscode.workspace.getConfiguration('workspaceChats').inspect('enableLocalBridge').globalValue, true);
-    await setting.update('enableLocalBridge', undefined, vscode.ConfigurationTarget.Global);
+    // Keep this choice for the cold launch in the neighboring workspace.
     pass('First-time setup offers the Orchestrator unchecked and saves an explicit opt-in to User settings');
     assert.equal(sidebar.context.globalState.get('workspaceChats.setupComplete'), true);
     assert.equal(sidebar.sectionsEnabled(), true);

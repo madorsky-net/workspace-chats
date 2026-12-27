@@ -18,6 +18,9 @@ async function run() {
     else throw new Error('Unknown test phase');
     return runHost();
   }
+  // Keep the opted-in bridge and provider storage inside the fixture for both launches.
+  env.HOME = env.USERPROFILE = fixture.dir;
+  env.CLAUDE_CONFIG_DIR = path.join(fixture.dir, 'claude-home');
   let release, watcher;
   try {
     if (process.platform === 'win32') {

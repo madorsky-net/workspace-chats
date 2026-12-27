@@ -19,7 +19,8 @@ exports.run = async () => {
     assert.ok(vscode.workspace.workspaceFolders?.length, 'No workspace folder opened');
     assert.equal(pathKey(vscode.workspace.workspaceFolders[0].uri.fsPath), pathKey(fixture.folders[1]));
     assert.equal(pathKey(require('node:os').homedir()), pathKey(dir));
-    assert.equal(vscode.workspace.getConfiguration('workspaceChats').get('enableLocalBridge'), true);
+    assert.equal(vscode.workspace.getConfiguration('workspaceChats').inspect('enableLocalBridge').globalValue, true);
+    assert.equal(pathKey(extension.extensionPath), pathKey(path.join(dir, 'extensions', path.basename(extension.extensionPath))));
     const { bridgeTarget } = require(path.join(extension.extensionPath, 'src/bridge.js'));
     fs.writeFileSync(progress, JSON.stringify({ stage: 'waiting for tab', trusted: vscode.workspace.isTrusted,
       correctTarget: pathKey(bridgeTarget(vscode)) === pathKey(fixture.folders[1]) }));
