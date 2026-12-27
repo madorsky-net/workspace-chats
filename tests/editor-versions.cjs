@@ -9,7 +9,7 @@ const { selectVersions, matrix, updateMinimum } = require('../tools/editor-versi
 
 const release = (version, date) => ({ version, date: new Date(date) });
 
-test('28 December window gives 8/3/3 previews and 13/13/13 stable with the same minimum', () => {
+test('28 December window gives 8/1/1 previews and 13/13/13 stable with the same minimum', () => {
   const versions = ['1.144.1', '1.145.0', '1.145.1', '1.145.2', '1.145.3', '1.146.0', '1.147.0',
     '1.148.0', '1.149.0', '1.149.1', '1.150.0', '1.151.0', '1.151.1'];
   const input = versions.map(v => release(v, '2026-11-01'));
@@ -18,13 +18,12 @@ test('28 December window gives 8/3/3 previews and 13/13/13 stable with the same 
   assert.equal(plan.cutoff, '2026-10-28');
   assert.equal(plan.minimum, '1.144.1');
   assert.equal(plan.latest, '1.151.1');
-  const recent = ['1.149.1', '1.150.0', '1.151.1'];
   assert.deepEqual(plan.preview, {
-    windows: ['1.144.1', '1.145.3', '1.146.0', '1.147.0', '1.148.0', ...recent],
-    macos: recent, linux: recent,
+    windows: ['1.144.1', '1.145.3', '1.146.0', '1.147.0', '1.148.0', '1.149.1', '1.150.0', '1.151.1'],
+    macos: ['1.151.1'], linux: ['1.151.1'],
   });
   assert.deepEqual(plan.stable, { windows: versions, linux: versions, macos: versions });
-  for (const [stage, count] of [['preview', 14], ['stable', 39]]) {
+  for (const [stage, count] of [['preview', 10], ['stable', 39]]) {
     const jobs = matrix(plan, stage);
     assert.equal(jobs.length, count);
     for (const job of jobs) assert.equal(job.runner, { windows: 'windows-latest', macos: 'macos-15', linux: 'ubuntu-latest' }[job.os]);
@@ -32,12 +31,14 @@ test('28 December window gives 8/3/3 previews and 13/13/13 stable with the same 
   }
 });
 
-test('inclusive UTC cutoff rolls by patch across years, clamps month ends and handles fewer than three minors', () => {
+test('inclusive UTC cutoff rolls by patch across years, clamps month ends and handles a single release', () => {
   const dates = [release('1.9.10', '2027-01-02'), release('1.9.2', '2026-12-31'), release('1.10.0', '2027-02-01')];
   const first = selectVersions(dates, new Date('2027-02-28'));
   assert.equal(first.cutoff, '2026-12-28');
   assert.equal(first.minimum, '1.9.2');
-  assert.deepEqual(first.preview.linux, ['1.9.10', '1.10.0']);
+  assert.deepEqual(first.preview.windows, ['1.9.10', '1.10.0']);
+  assert.deepEqual(first.preview.linux, ['1.10.0']);
+  assert.deepEqual(first.preview.macos, ['1.10.0']);
   const next = selectVersions(dates, new Date('2027-03-01'));
   assert.equal(next.minimum, '1.9.10');
   assert.deepEqual(next.stable.windows, ['1.9.10', '1.10.0']);
