@@ -82,7 +82,8 @@ function rowCommands(model, id, chat = model.rows.get(id)) {
   if (!chat) return id === ':ungrouped' ? ['archiveGroup'] :
     model.preferences.groups.some(g => g.id === id) ? ['renameGroup', 'archiveGroup', 'removeGroup'] : [];
   if (chat.panelOnly) return [];
-  if (chat.archived) return ['rename', 'restore'];
+  if (model.archivePreviews?.has(id)) return [];
+  if (chat.archived) return model.preferences.pins.includes(id) ? ['rename', 'unpin', 'restore'] : ['rename', 'restore'];
   const commands = [...chatCommands];
   commands.splice(2, 0, model.preferences.pins.includes(id) ? 'unpin' : 'pin');
   if (model.preferences.pendingArchives?.[id]) commands.unshift('cancelArchive');
@@ -817,6 +818,7 @@ class SidebarView {
   }
 
   async handleAction(message) {
+    if (this.model.archivePreviews?.has(message.id)) return;
     if (message.type === 'findProvider') {
       const id = message.provider === 'claude' ? 'anthropic.claude-code' : message.provider === 'codex' ? 'openai.chatgpt' : undefined;
       if (id) return vscode.commands.executeCommand('workbench.extensions.search', '@id:' + id);
@@ -1289,10 +1291,12 @@ class SidebarView {
   }
 
   renderChats() {
+    const rows = new Map(this.model.rows);
+    for (const [id, preview] of this.model.archivePreviews ?? []) rows.set(id, preview);
     const state = historyState(this.model, this.claudeScope, this.claudeFailed, true);
     if (state) this.title = 'Workspace Chats';
     else if (this.model.hasChatSnapshot) {
-      let count = [...this.model.rows.values()].filter(row => !row.archived).length;
+      let count = [...rows.values()].filter(row => !row.archived).length;
       if (this.claudeScope === this.model.scope && this.claudeEnabled()) {
         for (const [id, row] of this.claudeRows) {
           if (!this.model.preferences.claude?.[id]?.archived && !this.archivedByClaude(row)) count++;
@@ -1306,7 +1310,6 @@ class SidebarView {
     const tree = this.model.tree;
     const { codex, claude: showClaude } = this.model.providers;
     const providerMark = showClaude && codex ? this.codexProviderMark() : '';
-    const rows = new Map(this.model.rows);
     const autoArchive = this.autoArchive();
     const archived = this.archiveShown();
     if (showClaude && this.claudeScope === this.model.scope) {
@@ -1358,7 +1361,10 @@ class SidebarView {
       const commands = rowCommands(this.model, node.id, chat).join(' ');
       const icon = isGroup ? `<span class="caret"></span><svg class="group-icon" aria-hidden="true" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" d="${node.id === ':archived' ? archivePath : folderPath}"/></svg>` :
         '<img width="16" height="16" alt="" src="' + esc(item.iconPath.toString(true)) + '">';
-      const moving = !isGroup && this.pendingClaudeMoves?.get(node.id);
+      const preview = this.model.archivePreviews?.get(node.id);
+      const moving = preview ? { label: preview.archived ? 'Archived' :
+        this.model.preferences.groups.find(g => g.id === group)?.label ?? 'Ungrouped' } :
+        !isGroup && this.pendingClaudeMoves?.get(node.id);
       const movingText = moving && (moving.waiting ? 'Waiting to move to ' : 'Moving to ') + moving.label + '…';
       const lockText = writer?.name ?'Locked by another process (' + writer.name + ', PID ' + writer.pid + ').' : writer ? 'Locked by another process.' : '';
       // Rename and search read the label text. Keep decoration out of it.
@@ -1375,7 +1381,7 @@ class SidebarView {
         '" data-kind="' + node.kind + '" data-id="' + id + '" data-group="' + esc(group) +
         '"' + facets + ' data-commands="' + (moving ? '' : commands) + '" data-tooltip="' + esc([movingText || item.tooltip || item.label, archiveHint].filter(Boolean).join('\n')) +
         '" aria-label="' + esc([item.accessibilityInformation?.label || item.label, movingText, lockText, archiveHint].filter(Boolean).join(', ')) + '"' +
-        (isGroup ? ' aria-expanded="true"' + (item.contextValue === 'customGroup' ? ' data-reorder' : '') : chat?.archived ? '' : chat?.panelOnly ? ' data-claude="true"' : moving ? ' data-claude="true" data-claude-moving aria-busy="true"' :
+        (preview ? ' aria-busy="true"' : isGroup ? ' aria-expanded="true"' + (item.contextValue === 'customGroup' ? ' data-reorder' : '') : chat?.archived ? '' : chat?.panelOnly ? ' data-claude="true"' : moving ? ' data-claude="true" data-claude-moving aria-busy="true"' :
           claude ? ' data-claude="true" data-movable="true"' : ' data-movable="true"') +
         '>' + (moving ? '' : tip) + icon + title + '<span class="meta">' + (moving ? '<span class="move-spinner" aria-hidden="true"></span>' + esc(movingText) :
         pin + (claude && providerMark ? this.claudeProviderMark() : chat ? providerMark : '') + esc(item.description)) + '</span>' +

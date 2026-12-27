@@ -1965,6 +1965,86 @@ test('Linked group removal verifies moves, survives refresh and restores reused 
   assert.equal(m.preferences.groups[0].nativeClaudeId, 'replacement');
 });
 
+test('Codex archive and restore project one busy row across refreshes and roll back on failure', async t => {
+  const { SidebarView } = require('../src/sidebar');
+  const original = vs.window;
+  t.after(() => { vs.window = original; });
+  vs.window = { tabGroups: { all: [] } };
+  const chat = row(), id = chat.id;
+  const preferences = { groups: [{ id: 'g', label: 'Planning' }], assignments: { [id]: 'g' }, pins: [id], archived: true };
+  let html, writes = 0;
+  const model = Object.assign(Object.create(Sidebar.prototype), {
+    preferences, scope: { folders: [project] }, providers: { codex: true }, hasChatSnapshot: true,
+    rows: new Map([[id, chat]]), openIds: new Set(), member: async () => model.rows.get(id),
+    activity: { writerOwners: async () => ({}), writer: () => 'gone', get: () => new Map() },
+    tree: { event: { fire: () => view.renderChats() }, getTreeItem: node => ({
+      label: node.label || chat.title, description: node.count, iconPath: 'icon',
+    }) },
+    refreshHistory: async () => {},
+  });
+  const view = model.sessions = Object.assign(Object.create(SidebarView.prototype), {
+    model, ready: true, view: { visible: true }, renderTitleRefresh() {}, publish: (_, value) => { html = value; },
+  });
+  for (const archived of [true, false]) {
+    const target = archived ? ':archived' : 'g', source = archived ? 'g' : ':archived';
+    const write = Promise.withResolvers();
+    model.backend = () => ({ setArchived: () => { writes++; return write.promise; } });
+    const pending = model.archive(chat, archived);
+    assert.equal(model.rows.get(id).archived, !archived);
+    assert.equal(view.title, archived ? '0 chats' : '1 chat');
+    assert.ok(html.includes('data-group="' + target + '"'));
+    assert.match(html, /data-commands=""[^>]*aria-busy="true"/);
+    assert.match(html, archived ? /Moving to Archived…/ : /Moving to Planning…/);
+    assert.doesNotMatch(html, /data-movable|data-action="restore"|data-action="archive"/);
+    model.rows = new Map([[id, { ...model.rows.get(id), updated: 500 }]]);
+    view.renderChats();
+    assert.ok(html.includes('data-group="' + target + '"'));
+    await view.handleAction({ type: 'rowCommand', command: 'unpin', id });
+    await new Promise(resolve => setImmediate(resolve));
+    write.reject(new Error('Provider unavailable'));
+    await assert.rejects(pending, archived ? /Could not archive.*Provider unavailable/ : /Could not restore.*Provider unavailable/);
+    assert.ok(html.includes('data-group="' + source + '"'));
+    assert.match(html, /chat-pin/);
+    assert.doesNotMatch(html, /aria-busy/);
+    assert.equal(model.rows.get(id).updated, 500);
+    model.backend = () => ({ setArchived: async () => { writes++; } });
+    await Promise.all([model.archive(chat, archived), model.archive(chat, archived)]);
+    assert.equal(model.rows.get(id).archived, archived);
+    assert.ok(html.includes('data-group="' + target + '"'));
+    assert.doesNotMatch(html, /aria-busy/);
+    if (archived) assert.match(html, /data-commands="rename unpin restore"/);
+  }
+  assert.equal(writes, 4);
+  preferences.archived = false;
+  const hidden = model.archive(chat, true);
+  assert.doesNotMatch(html, /data-kind="chat"/);
+  await hidden;
+  assert.equal(model.rows.has(id), false);
+});
+
+test('Unpin in Archived only removes the local pin for each provider', async () => {
+  const { SidebarView } = require('../src/sidebar');
+  const id = ids[0], claude = 'claude:' + ids[1], other = ids[2];
+  const saved = [];
+  const model = Object.assign(Object.create(Sidebar.prototype), {
+    rows: new Map([[id, { id, archived: true }]]), preferences: { pins: [id, claude, other] },
+    tree: { event: { fire() {} } }, context: { workspaceState: { update: async (_, value) => saved.push(value) } },
+    backend: () => assert.fail('unpin is local'),
+  });
+  const row = { id: claude, archived: true, nativeArchived: true };
+  const view = model.sessions = Object.assign(Object.create(SidebarView.prototype), {
+    model, claudeRow: key => key === claude ? row : undefined,
+    changeClaude: () => assert.fail('must not change Claude archive state'),
+  });
+  await model.pin({ id }, false);
+  await view.claudeCommand(row, 'unpin');
+  await view.claudeCommand(row, 'pin');
+  await model.pin({ id: other }, false);
+  assert.deepEqual(saved, [{ pins: [claude, other] }, { pins: [other] }]);
+  assert.equal(model.rows.get(id).archived, true);
+  assert.equal(row.archived, true);
+});
+
 test('a workspace switch drops in-flight membership checks before opening or archiving', async () => {
   const m = Object.create(Sidebar.prototype); m.scope = { folders: [project] }; m.epoch = 0;
   let resume, mutations = 0;
@@ -2082,7 +2162,7 @@ test('a known local writer can accept an archive even after the editor tab was c
   sidebar.activity = { writerOwners: async () => ({ [chat.id]: { local: true } }),
     writer: () => 'present', get: () => new Map() };
   sidebar.backend = () => ({ setArchived: async () => { archives++; } });
-  sidebar.reloadAfterChange = async () => {};
+  sidebar.refreshHistory = async () => {};
   vs.window = { tabGroups: { all: [] } };
   try {
     await sidebar.archive(chat, true);

@@ -79,13 +79,21 @@ With [Claude: Sync Groups](#sync-groups-with-claude-code) enabled, Workspace Cha
 
 To bring a chat back, choose **… → Show archived chats**, point to the conversation and select the restore button, or right-click it. The pencil renames a chat and leaves it archived. Codex uses its own archive. Claude chats archived here are hidden in this workspace’s sidebar, and Claude Code [needs one more step](#known-limitations). Renaming a Claude chat also renames it in Claude Code. An open chat uses Claude Code’s rename box, and a closed chat gets a title record in its saved history. Workspace Chats also reads Claude Code’s own archive. When it finds archived sessions in this workspace, **Archived** appears automatically unless you have chosen to hide it. Restoring one of those chats here does not change its archive in Claude Code.
 
+When you archive or restore a Codex chat, it moves immediately. A spinner shows where it’s going while Codex responds. If the move fails, the chat returns to its previous group and VS Code shows a warning.
+
+![A Codex chat in Archived with a spinner and Moving to Archived](docs/screenshots/v0.22.10/archive-progress.png)
+
+**Figure: The chat moves into Archived while Codex completes the request.**
+
 ![Archived group with rename and restore buttons on a sample chat](docs/screenshots/v0.20.29/archived-buttons.png)
 
 **Figure: Archived chats have a pencil and a restore button.**
 
-![Right-click menu on an archived sample chat with Rename Chat and Unarchive chat](docs/screenshots/v0.20.29/archived-menu.png)
+Pins belong to Workspace Chats. Right-click a pinned Codex or Claude chat in **Archived** and choose **Unpin Chat** to remove its pin without restoring it.
 
-**Figure: Right-click an archived chat to rename or restore it.**
+![Archived chat menu with Unpin Chat between Rename Chat and Unarchive chat](docs/screenshots/v0.22.10/archive-unpin.png)
+
+**Figure: Unpin Chat leaves the conversation in Archived.**
 
 If chats are missing, run **Workspace Chats: Check Claude Archive** from the Command Palette. It refreshes Claude and compares the number of local archived sessions in this VS Code profile with the number matched in the open workspace. Expand the notification for details.
 
