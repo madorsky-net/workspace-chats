@@ -1410,7 +1410,7 @@ test('busy, waiting, unseen, manually unread, done, failed and stopped have dist
   assert.equal(state({}, { status: 'inProgress', owner: 'present' }), 'running');
   assert.equal(state({}, { status: 'inProgress', owner: 'unknown' }), 'recorded');
   assert.equal(state({}, { status: 'inProgress', owner: 'gone' }), 'stopped');
-  assert.equal(state({}, { status: 'completed', pendingQuestion: true }), 'question');
+  assert.equal(state({ status: 'idle', flags: ['waitingOnUserInput'] }, { status: 'completed' }), 'finished');
   assert.equal(state({}, { status: 'failed' }), 'failed');
   assert.equal(state({}, { status: 'interrupted' }), 'stopped');
   assert.equal(state({}, { status: 'unconfirmed' }), 'unknown');
@@ -1433,7 +1433,7 @@ test('Claude session priority, gray open and empty closed markers, and tab membe
   assert.equal(sample('failed', false, { receipt }).mark, 'unread');
   assert.equal(sample('running', true, { receipt }).mark, 'working');
   assert.equal(sample('approval', true, { receipt }).mark, 'waiting');
-  assert.equal(sample('question', false, { receipt }).mark, 'waiting');
+  assert.equal(sample('waiting', false, { receipt }).mark, 'waiting');
   assert.equal(sample('running', false, { observation: { owner: 'present' } }).mark, 'workingElsewhere');
   assert.equal(sample('waiting', false, { observation: { owner: 'present' } }).mark, 'waitingElsewhere');
   const tab = (id, opts = {}) => ({ input: { viewType: 'chatgpt.conversationEditor', uri: { scheme: 'openai-codex', authority: 'route', path: '/local/' + id }, ...opts } });
@@ -1589,7 +1589,7 @@ test('thread token totals come only from listed IDs, including archives, and tol
   } finally { activity.close(); fs.rmSync(dir, {recursive: true, force: true}); }
 });
 
-test('read-only activity lookup returns status and question presence only, scoped to supplied IDs', () => {
+test('read-only activity lookup keeps unanswered questions for tab safety without overriding live or read state', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'workspace-chats-test-'));
   const file = path.join(dir, 'thread_history_1.sqlite');
   const db = new DatabaseSync(file);
@@ -1603,8 +1603,18 @@ test('read-only activity lookup returns status and question presence only, scope
     assert.deepEqual([...a.keys()], [ids[0]]);
     assert.deepEqual(a.get(ids[0]), { turnId: ids[1], status: 'completed', pendingQuestion: true, owner: undefined });
     assert.throws(() => history.db.exec('CREATE TABLE forbidden (id INTEGER)'), /readonly|read.only/i);
+    assert.equal(displayState(row(), { ...a.get(ids[0]), status: 'inProgress', owner: 'present' }), 'running');
     add.run(ids[0], ids[1], 'userMessage', 4, '{}');
     assert.equal(history.get([{ id: ids[0] }]).get(ids[0]).pendingQuestion, false);
+    const marker = (chat, open) => sessionStatus({ ...chat, display: displayState(chat, a.get(ids[0])) }, open).mark;
+    const unread = { ...row(), receipt: { firstUnread: { type: 'turn' } } };
+    assert.equal(marker(unread, false), 'unread');
+    assert.equal(marker(row(), true), 'open');
+    assert.equal(marker(row(), false), 'closed');
+    assert.equal(marker({ ...unread, status: 'active', flags: [] }, true), 'working');
+    for (const flag of ['waitingOnUserInput', 'waitingOnApproval']) {
+      assert.equal(marker({ ...unread, status: 'active', flags: [flag] }, true), 'waiting');
+    }
   } finally { history.close(); db.close(); fs.unlinkSync(file); fs.rmdirSync(dir); }
 });
 
