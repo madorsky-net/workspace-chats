@@ -2,7 +2,7 @@
   "name": "workspace-chats",
   "displayName": "Workspace Chats for Codex and Claude",
   "description": "Organize Codex and Claude Code chats by project in VS Code. Use either provider or both, track usage and reopen conversations in native editor tabs.",
-  "version": "0.22.13",
+  "version": "0.23.0",
   "icon": "media/ink-cyan.png",
   "license": "MIT",
   "publisher": "madorsky-net",
@@ -134,9 +134,9 @@
           "workspaceChats.claude.syncGroups": {
             "order": 2,
             "type": "boolean",
-            "default": true,
+            "default": false,
             "scope": "window",
-            "description": "Keep groups in sync with Claude Code. Turn off to move Claude chats faster in Workspace Chats, without opening each chat or keeping the window focused. You can still choose Sync Claude Groups Now from the … menu."
+            "description": "Keep groups in sync with Claude Code. Each synced move opens the chat briefly and requires window focus. With sync off, use the … menu to sync Claude groups once."
           }
         }
       }

@@ -18,9 +18,9 @@ Today, one sidebar shows just the chats for your open workspace, with usage mete
 2. Install [Workspace Chats](https://marketplace.visualstudio.com/items?itemName=madorsky-net.workspace-chats) and use a trusted local window in desktop VS Code. Each build supports stable VS Code releases from the preceding two calendar months. Update VS Code if the newest extension requires a newer editor.
 3. Open **Workspace Chats** in the Activity Bar, select your providers and choose **Save choices**. Click **+** to start a chat. With both providers enabled, use the badge on each plus button to choose one.
 
-![Workspace Chats setup with Codex and Claude Code selected and checkboxes for emojis and group sync](docs/screenshots/v0.22.8/setup.png)
+![Setup with Codex and Claude Code selected and both group sync options unchecked](docs/screenshots/v0.23.0/setup.png)
 
-**Figure: Choose providers, sidebar emojis and group sync during setup.**
+**Figure: Group sync starts off for both providers. You can enable each one separately.**
 
 ![Codex and Claude new chat buttons beside Create Group](docs/screenshots/v0.20.27/create-actions.png)
 
@@ -61,7 +61,9 @@ Right-click a group and choose **Archive All Chats** to archive its conversation
 
 **Figure: Archive All Chats keeps the group available for new conversations.**
 
-Click the folder button and type the group name at the top of the list. Press Enter to save or Escape to cancel. Click **+** on the group to start a conversation there, or drag an existing chat onto it. For Claude, Workspace Chats briefly focuses the chat and makes the move in Claude Code’s own group picker. The row shows **Moving to …** with a spinner, and a notification shows progress until Claude confirms. Keep the window focused during the move. Drag a Claude chat onto **Ungrouped** to take it out of its group. If you don’t need these groups in Claude Code, turn off [Claude: Sync Groups](#sync-groups-with-claude-code) for faster moves.
+Click the folder button and type the group name at the top of the list. Press Enter to save or Escape to cancel. Click **+** on the group to start a conversation there, or drag an existing chat onto it. Drag a Claude chat onto **Ungrouped** to take it out of its group.
+
+With [Claude: Sync Groups](#sync-groups-with-claude-code) enabled, Workspace Chats briefly focuses the chat and makes the move in Claude Code’s group picker. Keep the window focused while the row shows **Moving to …**.
 
 ![New group name field above the chat list](docs/screenshots/v0.20.21/create-group.png)
 
@@ -238,9 +240,11 @@ If you mostly use Claude, set **Workspace Chats → First Provider** to **Claude
 
 ## Sync groups with Claude Code
 
-**Claude: Sync Groups** is on by default. Groups you change here change in Claude Code, and the other way around. Each Claude move opens the chat briefly and needs the window focused.
+**Claude: Sync Groups** is off by default, just like Codex section sync. Claude chats move immediately within Workspace Chats. Group changes in either app stay in that app.
 
-Turn it off in Settings or during setup if you only organize chats here. Claude chats then move at once, and Workspace Chats leaves Claude Code’s groups alone. Changes made in Claude Code don’t appear here either.
+For two-way sync, select **Sync groups with Claude Code** during setup or enable **Claude: Sync Groups** in Settings. Each synced move opens the chat briefly and requires the window to stay focused.
+
+**Upgrading?** Saved user and workspace settings still apply. If you relied on the previous default, turn sync on in Settings to keep syncing automatically. Leaving the box checked during earlier setup may have left the setting unset.
 
 To update Claude Code once, choose **… → Sync Claude groups now**. It moves only the chats whose group you changed here. You can cancel it and continue later.
 
@@ -254,8 +258,8 @@ If you turn sync back on after moving chats, Workspace Chats asks whether to upd
 
 Claude Code lets other extensions move a chat only into a group. These Claude actions therefore work differently:
 
-- **Ungrouping a Claude chat** moves it into a Claude Code group named **Ungrouped (Claude)**, which Workspace Chats creates the first time. Workspace Chats lists those chats under **Ungrouped**. Claude Code’s own sessions list shows **Ungrouped (Claude)** as an ordinary group.
-- **Remove Group** removes a linked group from Workspace Chats. Claude chats move to **Ungrouped (Claude)** first. The empty group remains in Claude Code and reappears here if you add chats to it there.
+- With sync on, **ungrouping a Claude chat** moves it into a Claude Code group named **Ungrouped (Claude)**, which Workspace Chats creates the first time. Workspace Chats lists those chats under **Ungrouped**. Claude Code’s own sessions list shows **Ungrouped (Claude)** as an ordinary group.
+- With sync on, **Remove Group** removes a linked group from Workspace Chats. Claude chats move to **Ungrouped (Claude)** first. The empty group remains in Claude Code and reappears here if you add chats to it there.
 - **Synced Claude moves need the window focused.** Each move briefly opens the chat and uses Claude Code’s group picker, so switching windows during a move cancels it.
 
 ## Privacy and compatibility
