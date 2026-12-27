@@ -149,9 +149,9 @@ input.sidebar-checkbox:focus, #browse [role=checkbox]:focus { outline: none }
 .row-actions button:is(:hover,:focus-visible) { background: var(--vscode-toolbar-hoverBackground) }
 .row-actions button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px }
 .row-actions svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round }
-.claude-archive { flex: none; margin-inline-start: auto; padding: 1px 7px; border: 0; border-radius: 3px; font: inherit; font-size: .9em; cursor: pointer;
-  background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground) }
-.claude-archive:hover { background: var(--vscode-button-secondaryHoverBackground) }
+.claude-archive { flex: none; margin-inline-start: auto; padding: 1px 5px; border: 0; border-radius: 3px; background: transparent;
+  color: var(--vscode-textLink-foreground); font: inherit; font-size: .92em; cursor: pointer }
+.claude-archive:hover { color: var(--vscode-textLink-activeForeground); text-decoration: underline }
 .claude-archive:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px }
 .not-archived { width: 13px; height: 13px; vertical-align: -2px; margin-inline-end: 4px; fill: none; stroke: currentColor; stroke-width: 1.4 }
 #action-tip { position: fixed; z-index: 11; pointer-events: none; border-radius: var(--sidebar-control-radius); padding: 5px 9px;

@@ -81,10 +81,18 @@ To bring a chat back, choose **… → Show archived chats**, point to the conve
 
 ### Archive Claude chats in Claude Code
 
-Archiving a Claude chat hides it here at once. Claude Code still lists it, because it gives other extensions no way to archive a session. A dashed circle marks these chats under **Archived**. To archive them in both places:
+Archiving a Claude chat hides it here at once. Claude Code still lists it, because it gives other extensions no way to archive a session. A dashed circle marks these chats under **Archived** (choose **… → Show archived chats** if it is hidden). To archive them in both places:
 
 1. Select **Move to Claude** on the **Archived** heading. Each chat opens briefly while Claude Code moves it to a group named **Archived (Claude)**. Keep the window focused until it finishes.
 2. In Claude Code’s sessions list, right-click **Archived (Claude)** and choose **Archive sessions**. In Claude Code’s classic look, select the chats in that group with Ctrl+click or Shift+click instead, then right-click and choose **Archive**.
+
+![Archived heading with Move 3 to Claude and three marked sample chats](docs/screenshots/v0.22.7/move-to-claude.png)
+
+**Figure: Dashed circles mark the chats that Claude Code has not archived. Move 3 to Claude starts the move.**
+
+![Archived heading with Finish in Claude and three marked sample chats](docs/screenshots/v0.22.7/waiting.png)
+
+**Figure: Finish in Claude shows the last step while chats wait in Archived (Claude).**
 
 The marker disappears once Claude Code has archived the chat. Unarchiving it there then also brings it back here. If you restore a chat here before step 2, it returns to its previous group in Claude Code. After an upgrade, Workspace Chats offers step 1 once per workspace for Claude chats you archived earlier.
 
