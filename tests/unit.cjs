@@ -2881,6 +2881,8 @@ test('Codex uses cumulative deltas once and separates models without adding reas
   fs.writeFileSync(file, events.map(event => JSON.stringify(event)).join('\n'));
   const summary = await readCodex(file, id);
   assert.equal(summary.tokens, 300000);
+  fs.writeFileSync(file + '.zst', require('node:zlib').zstdCompressSync(fs.readFileSync(file)));
+  assert.deepEqual(await readCodex(file + '.zst', id), summary);
   assert.equal(require('../src/chatUsage').costUsd(summary).toFixed(2), '1.50');
   assert.equal(summary.groups[1].input, 80000);
   const mixed = chatHover({ usage: summary }, 'USD');
@@ -3723,4 +3725,56 @@ test('Claude chats archived by earlier versions move once from the sync menu, wi
     await view.syncClaudeNow();
     assert.deepEqual(f.moves.slice(1).sort(), [[chats[0], 'Alpha'], [chats[2], ARCHIVED]].sort());
   }
+});
+
+test('Orchestrator requires trusted local opt-in on all desktop hosts', () => {
+  const { bridgeTarget } = require('../src/bridge');
+  const root = { scheme: 'file', fsPath: '/Project' };
+  const api = { workspace: { isTrusted: true, workspaceFolders: [{ uri: root }],
+    getConfiguration: () => ({ inspect: () => ({ globalValue: true }) }) }, env: {} };
+  for (const host of ['win32','linux','darwin']) {
+    assert.equal(bridgeTarget(api, host), root.fsPath);
+    assert.equal(bridgeTarget({ ...api, env: { remoteName: 'ssh-remote' } }, host), undefined);
+    assert.equal(bridgeTarget({ ...api, workspace: { ...api.workspace, isTrusted: false } }, host), undefined);
+  }
+  assert.equal(bridgeTarget(api, 'web'), undefined);
+});
+
+test('Orchestrator routes only matching roots and prefers a matching tab over a focused neighbor', () => {
+  const { choose } = require('../src/dashboard/routing');
+  const folder = path.join(os.tmpdir(), 'Work');
+  const row = { provider: 'Claude', cwd: folder, id: randomUUID() };
+  const unrelated = { target: folder + '-old', roots: [], claudeTabs: [row.id] };
+  const multi = { target: folder + '.code-workspace', roots: [folder], claudeTabs: [row.id] };
+  assert.equal(choose(row, [unrelated, { target: folder, roots: [folder] }, multi]), multi);
+  assert.equal(choose(row, [unrelated]), undefined);
+  if (process.platform !== 'win32') assert.equal(choose({ ...row, cwd: folder.toLowerCase() }, [multi]), undefined);
+});
+
+test('Orchestrator workspace group exclusions apply to new folders and permit individual restores', t => {
+  const { visibility } = require('../src/dashboard/profile');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'visibility-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const rows = [{ provider: 'Codex', cwd: path.join(dir, 'Documents/Codex/2026-12-01/project') }];
+  assert.equal(visibility(dir, rows, { group: 'codex', action: 'hide' }).rows.length, 0);
+  rows.push({ ...rows[0], cwd: rows[0].cwd + '-new', status: 'Archived' });
+  assert.deepEqual(visibility(dir, rows, { path: rows[0].cwd, action: 'show' }).rows, [rows[0]]);
+  assert.equal(visibility(dir, rows, { group: 'codex', action: 'show' }).rows.length, 2);
+  assert.throws(() => visibility(dir, rows, { path: dir, action: 'hide' }), /listed/);
+});
+
+test('Dashboard history excludes injected context, tool results and files outside Codex storage', t => {
+  const { excerpt, rollout } = require('../src/dashboard/sessions');
+  assert.equal(excerpt('user', '# AGENTS.md instructions for /project'), undefined);
+  assert.equal(excerpt('assistant', [{ type: 'tool_result', content: 'private' }]), undefined);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rollout-')), id = randomUUID();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, id + '.jsonl');
+  fs.writeFileSync(file, '');
+  assert.equal(rollout(dir, file, id), undefined);
+  fs.mkdirSync(path.join(dir, 'sessions'));
+  const safe = path.join(dir, 'sessions', id + '.jsonl');
+  fs.writeFileSync(safe + '.zst', '');
+  assert.equal(rollout(dir, safe, id), fs.realpathSync.native(safe + '.zst'));
+  assert.equal(rollout(dir, safe, randomUUID()), undefined);
 });

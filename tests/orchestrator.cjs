@@ -131,4 +131,4 @@ async function run(fixture) {
   }
 }
 
-module.exports = { run, begin, prepare };
+module.exports = { run, begin };

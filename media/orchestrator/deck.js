@@ -472,7 +472,7 @@ function manageList(){
      :'Choose Custom order to rearrange workspaces. Your saved order is preserved while sorting alphabetically.';
  if(!bySource){
    const compare=workspaceCompare();
-   matches.sort((a,b)=>compare(a.path.toLowerCase(),b.path.toLowerCase()));
+   matches.sort((a,b)=>compare(workspaceKey(a.path),workspaceKey(b.path)));
    for(const w of matches)list.append(manageEntry(w,true));
  }else for(const [kind,name] of Object.entries(kinds)){
    const all=data.workspaces.filter(w=>w.kind===kind);

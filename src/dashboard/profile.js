@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { pathKey, plain, validId, sessionStatus } = require('../catalog');
+const { awaitingArchive } = require('../claudeGroups');
 const { query, entries } = require('./sessions');
 const { read, save, choose } = require('./routing');
 
@@ -76,6 +77,7 @@ function profile(user) {
   const archived = new Set(native.hiddenSessionIds), assignments = new Map(), links = new Map(), claude = new Map();
   for (const [key, groups] of Object.entries(native)) {
     if (!key.startsWith('sessionGroups:') || !Array.isArray(groups)) continue;
+    for (const id of awaitingArchive(groups.filter(g => typeof g?.name === 'string' && Array.isArray(g.sessionIds)))) archived.add(id);
     for (const group of groups) {
       if (!plain(group?.name) || /^ungrouped \(claude\)$/i.test(group.name)) continue;
       for (const id of group.sessionIds || []) if (validId(id))
