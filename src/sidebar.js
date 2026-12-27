@@ -958,7 +958,10 @@ class SidebarView {
       try { result = await loadClaude(scope.folders, cache); }
       catch {
         if (scope !== this.model.scope || cache !== this.claudeCache || !this.claudeEnabled()) return;
-        if (this.claudeScope !== scope) this.claudeRows.clear();
+        if (this.claudeScope !== scope) {
+          this.claudeRows.clear();
+          this.claudeAwaiting = undefined;
+        }
         this.claudeScope = scope;
         this.archiveUnavailable = true;
         this.claudeFailed = true;
@@ -983,8 +986,9 @@ class SidebarView {
       this.claudeRows = rows;
       const native = readGroups(storage, scope.folders[0]);
       // A readable profile without a saved list has no groups. A busy one keeps the last answer.
+      if (this.claudeScope !== scope) this.claudeAwaiting = undefined;
       if (native) this.claudeAwaiting = awaitingArchive(native);
-      else if (this.claudeScope !== scope) this.claudeAwaiting = savedArchive && new Set();
+      else if (savedArchive) this.claudeAwaiting ??= new Set();
       this.archiveUnavailable = !savedArchive;
       this.nativeArchive = savedArchive ?? (this.claudeScope === scope ? this.nativeArchive : undefined);
       this.claudeScope = scope;

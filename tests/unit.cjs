@@ -409,6 +409,43 @@ test('Claude Code decides about a chat once it has archived it', () => {
   assert.equal(followClaudeArchive(undefined, rows, new Set([a])), false);
 });
 
+test('Archive steps appear without saved Claude groups after a busy first read', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-step-'));
+  const home = process.env.CLAUDE_CONFIG_DIR;
+  const originalWindow = vs.window;
+  vs.window = { ...originalWindow, tabGroups: { all: [], activeTabGroup: {} } };
+  t.after(() => {
+    vs.window = originalWindow;
+    if (home === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = home;
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  process.env.CLAUDE_CONFIG_DIR = dir;
+  const cwd = path.join(dir, 'project'), session = randomUUID(), id = 'claude:' + session;
+  const store = path.join(dir, 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'));
+  fs.mkdirSync(store, { recursive: true });
+  fs.mkdirSync(cwd);
+  fs.writeFileSync(path.join(store, session + '.jsonl'), JSON.stringify({ type: 'user', sessionId: session, cwd, message: { content: 'Sample' } }));
+  const { SidebarView } = require('../src/sidebar');
+  const view = Object.create(SidebarView.prototype);
+  const scope = { folders: [cwd] };
+  const noop = () => {};
+  Object.assign(view, { claudeRows: new Map(), claudeCache: new Map(), groupDrafts: new Map(), claudeEnabled: () => true,
+    renderStartup: noop, renderProviders: noop, renderChats: noop, checkClaudeUsage: noop, offerClaudeArchive: async () => {} });
+  view.claudeAwaiting = new Set([session]); // Left by the previous workspace.
+  view.model = { scope, preferences: { groups: [], assignments: {}, claude: { [id]: { archived: true } } }, save: async () => {},
+    context: { globalStorageUri: { fsPath: path.join(dir, 'workspace-chats') } } };
+  await view.scanClaude(scope, view.claudeCache); // No readable profile.
+  assert.equal(view.claudeRow(id).archived, true);
+  assert.equal(view.claudeRow(id).archiveStep, undefined);
+  const db = new DatabaseSync(path.join(dir, 'state.vscdb'));
+  db.exec('CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value BLOB)');
+  db.prepare('INSERT INTO ItemTable VALUES (?,?)').run('Anthropic.claude-code', JSON.stringify({ hiddenSessionIds: [] }));
+  db.close();
+  await view.scanClaude(scope, view.claudeCache);
+  assert.equal(view.claudeRow(id).archiveStep, 'here');
+  assert.deepEqual(view.claudeArchiveStep().here, [id]);
+});
+
 test('Deleting a Claude group does not keep it here for a chat waiting to be archived', () => {
   const { importGroups } = require('../src/claudeGroups');
   const a = randomUUID(), rows = new Map([['claude:' + a, {}]]);
