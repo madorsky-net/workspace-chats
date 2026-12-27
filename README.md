@@ -109,7 +109,7 @@ While the sidebar is visible, Codex and Claude check account limits about every 
 
 **Missing a chat?** Open the folder where you started it and clear the search and filters. A separate Git worktree has its own history. If a Codex tab fails to load, copy any draft and save attachments before choosing **Reopen Chat Editor**.
 
-On Windows, when restoring Codex chats, Workspace Chats checks the current window’s local Codex log for an initialization reply before starting its own history and usage process. If the log is unavailable, the wait ends after five seconds. To reopen idle tabs once after a panel timeout or a fatal startup error followed by a new initialization, set `workspaceChats.codex.reopenRestoredChatsOnStartup` to `onTimeout`. This is off by default because reopening can also affect healthy tabs and discard unsent attachments. Workspace Chats cannot restart a failed native server.
+On Windows, when restoring Codex chats, Workspace Chats checks the current window’s local Codex log for an initialization reply before starting its own history and usage process. Activation and the log check share a five-second limit. Slow startup alone still allows restoration. If activation fails or Codex logs a fatal error without a new initialization, Workspace Chats skips automatic restoration. To reopen idle tabs once after a panel timeout or a fatal error followed by a new initialization within the first two minutes, set `workspaceChats.codex.reopenRestoredChatsOnStartup` to `onTimeout`. This is off by default because reopening can also affect healthy tabs and discard unsent attachments. Workspace Chats cannot restart a failed native server.
 
 ### What do the dots mean?
 

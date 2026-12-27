@@ -63,6 +63,7 @@ class Sidebar {
     this.editorChatId = activeChat(false);
     this.rows = new Map();
     this.epoch = 0;
+    this.startedAt = Date.now() - process.uptime() * 1000;
     this.activity = new Activity();
     this.fallback = new Map();
     this.usageRows = [];
@@ -192,13 +193,32 @@ class Sidebar {
     return vscode.Uri.joinPath(this.context.logUri, '..', 'openai.chatgpt', 'Codex.log');
   }
 
-  async waitForNative(epoch) {
+  configureNativeStartup() {
+    // A folder or settings change replaces the client, not the native host.
+    if (!this.providers.codex || !this.scope.folders.length) {
+      this.nativeStartup = undefined;
+      return;
+    }
+    if (this.epoch !== 1 || process.platform !== 'win32') return;
+    if (this.openIds.size || (validId(this.context.workspaceState.get(lastChatKey)) &&
+        vscode.workspace.getConfiguration('workspaceChats').get('restoreLastChatOnStartup'))) {
+      this.nativeStartup = this.waitForNative();
+    }
+  }
+
+  async waitForNative(timeout = 5000) {
     const official = vscode.extensions.getExtension('openai.chatgpt');
-    try { await official.activate(); }
-    catch { return false; } // History reports activation errors and supports manual retry.
+    const deadline = Date.now() + timeout;
+    let timer;
+    try {
+      // Activation and the log check share one budget, even if activation stalls.
+      await Promise.race([official.activate(), new Promise(resolve => { timer = setTimeout(resolve, timeout); })]);
+    } catch {
+      return false; // Still allow the independent history reader to start.
+    } finally { clearTimeout(timer); }
     const log = this.nativeLog();
     if (log.scheme !== 'file') return true;
-    return waitForNativeStartup(log.fsPath, this.startedAt, () => !this.closed && this.epoch === epoch);
+    return waitForNativeStartup(log.fsPath, this.startedAt, () => !this.closed && !!this.nativeStartup, deadline);
   }
 
   async startEditors(restored) {
@@ -337,11 +357,7 @@ class Sidebar {
     this.scope = workspaceScope(codex);
     this.openIds = codex ? openChatIds(vscode.window.tabGroups.all) : new Set();
     this.editorChatId = codex ? activeChat(false) : undefined;
-    this.startedAt = Date.now() - process.uptime() * 1000;
-    const restoring = this.openIds.size || (validId(this.context.workspaceState.get(lastChatKey)) &&
-      vscode.workspace.getConfiguration('workspaceChats').get('restoreLastChatOnStartup'));
-    this.nativeStartup = process.platform === 'win32' && this.epoch === 1 && codex && this.scope.folders.length && restoring
-      ? this.waitForNative(this.epoch) : undefined;
+    this.configureNativeStartup();
     this.hasChatSnapshot = !codex && !!this.scope.folders.length;
     this.startupPhase = !this.scope.folders.length ? 'unavailable' : codex ? 'loading' : 'ready';
     if (!claude) void this.sessions.refreshClaude();
@@ -598,7 +614,7 @@ class Sidebar {
   async load(epoch) {
     const { folders } = this.scope;
     const pendingArchives = Object.entries(this.preferences.pendingArchives || {});
-    if (this.startupPhase === 'loading') {
+    if (this.startupPhase === 'loading' && !this.nativeStartup) {
       const official = vscode.extensions.getExtension('openai.chatgpt');
       if (!official) throw new Error('The official OpenAI Codex extension is required.');
       await official.activate();

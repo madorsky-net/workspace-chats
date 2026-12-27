@@ -2413,6 +2413,43 @@ test('reset redemption requires confirmation and rechecks the same account and c
   } finally { vs.window.showWarningMessage = old; }
 });
 
+test('a stalled Codex activation cannot block the reader or make history wait a second time', async t => {
+  const extensions = vs.extensions;
+  t.after(() => { vs.extensions = extensions; });
+  let calls = 0;
+  vs.extensions = { getExtension: () => ({ activate() { calls++; return new Promise(() => {}); } }) };
+  const sidebar = Object.assign(Object.create(Sidebar.prototype), {
+    startupPhase: 'loading', scope: { folders: [project] }, preferences: {}, epoch: 1,
+    nativeLog: () => ({ scheme: 'file', fsPath: path.join(os.tmpdir(), randomUUID()) }),
+    backend: () => { throw Error('reached the independent reader'); },
+  });
+  sidebar.nativeStartup = sidebar.waitForNative(10);
+  assert.equal(await sidebar.nativeStartup, true);
+  await assert.rejects(sidebar.load(1), /reached the independent reader/);
+  assert.equal(calls, 1);
+});
+
+test('Claude-only startup skips the Codex wait even with a restored Codex tab', () => {
+  const sidebar = Object.assign(Object.create(Sidebar.prototype), {
+    providers: { claude: true, codex: false }, scope: { folders: [project] }, epoch: 1,
+    openIds: new Set([ids[0]]), waitForNative: () => assert.fail('Codex startup must be skipped'),
+  });
+  sidebar.configureNativeStartup();
+  assert.equal(sidebar.nativeStartup, undefined);
+});
+
+test('changing folders preserves an in-progress native wait until Codex is disabled', () => {
+  const pending = Promise.resolve(true);
+  const sidebar = Object.assign(Object.create(Sidebar.prototype), {
+    providers: { codex: true }, scope: { folders: [neighbor] }, epoch: 2, nativeStartup: pending,
+  });
+  sidebar.configureNativeStartup();
+  assert.equal(sidebar.nativeStartup, pending);
+  sidebar.providers.codex = false;
+  sidebar.configureNativeStartup();
+  assert.equal(sidebar.nativeStartup, undefined);
+});
+
 test('a pending native startup holds the observer and disposal cancels its launch', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-startup-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -2474,7 +2511,7 @@ test('only a new native initialize reply after a fatal startup error permits rec
   append('[warning] Shared app-server unavailable: IOException');
   append(spawn);
   append(init.replace('id=1', 'id=10'));
-  assert.equal(await ready(), false);
+  assert.equal(await ready(), true, 'slow startup still permits last-chat and always restore after the deadline');
   append(init);
   assert.equal(await ready(), true);
   assert.equal(await recover(), false, 'healthy startup leaves tabs alone');
@@ -2482,6 +2519,8 @@ test('only a new native initialize reply after a fatal startup error permits rec
   assert.equal(await ready(), false);
   assert.equal(await recover(), false);
   append(spawn);
+  append(init.replace('id=1', 'id=10'));
+  assert.equal(await ready(), false, 'a spawn after a fatal error still needs a fresh initialize reply');
   append(init, end + 1);
   assert.equal(await recover(), false);
   append(init);

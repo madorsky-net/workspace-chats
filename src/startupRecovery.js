@@ -7,7 +7,9 @@ const { setTimeout: delay } = require('node:timers/promises');
 // A missing or unrecognized log must not prevent loading the sidebar.
 async function waitForNativeStartup(file, since, enabled, deadline = Date.now() + 5000) {
   const state = await watchStartup(file, since, enabled, deadline, 100, s => s.server === 'ready');
-  return state.server === 'ready' || state.server === 'unknown';
+  // A slow spawn alone is not a failure. Only suppress restore for an
+  // observed fatal error without a subsequent initialization reply.
+  return !state.failed || state.server === 'ready';
 }
 
 async function startupRecoveryNeeded(file, since, enabled, deadline = since + 120000) {

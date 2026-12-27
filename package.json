@@ -112,7 +112,7 @@
             "enum": ["off", "onTimeout", "always"],
             "default": "off",
             "scope": "window",
-            "enumDescriptions": ["Use manual editor recovery.", "Recover after a panel startup timeout or when the native Codex server initializes again after a fatal startup error.", "Recover once after workspace history loads on every startup."],
+            "enumDescriptions": ["Use manual editor recovery.", "During the first two minutes, recover after a panel timeout or when Codex initializes again after a fatal error.", "Recover once after workspace history loads on every startup."],
             "description": "Recreate restored, idle Codex chat editors once. Includes healthy editors. Reopening can discard unsent attachments."
           },
           "workspaceChats.codex.autoRefreshTabTitle": {
