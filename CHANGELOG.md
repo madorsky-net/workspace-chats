@@ -4,7 +4,7 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
-- Archive Claude chats in Claude Code too. With **Claude: Sync Groups** on, archiving a Claude chat moves it to a Claude Code group named **Archived (Claude)**, and restoring it moves it back. Archive that group in Claude Code to finish. For Claude chats archived earlier, run **… → Sync Claude groups now** once. Local build 0.22.9, issue #138, PR #161.
+- Archive Claude chats in Claude Code too. With **Claude: Sync Groups** on, archiving a Claude chat moves it to a Claude Code group named **Archived (Claude)**, and restoring it moves it back. Archive that group in Claude Code to finish. For Claude chats archived earlier, run **… → Sync Claude groups now** once. Local build 0.23.0, issue #138, PR #161.
 - Release checks skip draft pull requests and start when a draft is marked ready for review. Issue #166, PR #161.
 - Choose whether groups sync with Claude Code. Turn off **Claude: Sync Groups** in Settings or during setup to move Claude chats at once, without opening each one. Run **… → Sync Claude groups now** when you want Claude Code to match. On by default, as before. Local build 0.22.8, issue #163, PR #165.
 - Hide Model configuration and Codex sections in the … menu when Codex is off. Local build 0.22.8, issue #163, PR #165.

@@ -12,6 +12,22 @@ Maintain the feature screenshots in README.md as the interface changes. Capture 
 
 Give every image in the README, other documentation and pull request descriptions its own visible caption. Directly below the image, leave one blank line and write the entire caption in bold as `**Figure: What the figure shows.**`. Keep descriptive alt text on the image itself. The opening README screenshot should show the expanded Archived group with at least one invented chat.
 
+## Versioning
+
+Follow semantic versioning in `package.json`. Before opening a PR, compare its effect on users with the last stable release and choose the level:
+
+| Level | When |
+| --- | --- |
+| Major | A breaking change: users must act, or lose something they rely on. Examples are a removed or renamed setting or command, saved data that is dropped or that users must migrate by hand, and ending support for a VS Code, Codex or Claude Code version. |
+| Minor | A new feature, or a changed default or existing behavior that needs no action from users. |
+| Patch | Fixes, wording, documentation and tooling. |
+
+- If a change could break something and you are unsure, choose the higher level.
+- While the version is 0.x, a breaking change raises the minor. Ask the owner whether to move to 1.0.0 instead.
+- One bump covers every PR until the next stable release, unless a later PR needs a higher level. Reset the lower numbers to 0 when you raise a higher one.
+- State the level and the reason in the PR under **What changes**. For a breaking change, also start its changelog entry with **Breaking:** and say what users need to do, and describe the upgrade path under **Risk**.
+- The release workflow replaces the patch number when it publishes. See the [release guide](docs/releases.md).
+
 ## GitHub issue and pull request titles
 
 Start every new or proposed issue and PR title with exactly one emoji from this list, then one space and the title. Apply the same convention when asked to change a title.
