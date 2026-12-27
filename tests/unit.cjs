@@ -3438,9 +3438,11 @@ test('Claude restores retain their destination while the session is still in the
     if (restoredInClaude) {
       view.nativeArchive.add(ids[0]);
       followClaudeArchive(m.preferences.claude, view.claudeRows, view.nativeArchive);
+      assert.equal(view.claudeRow(id).archived, true);
       assert.deepEqual(view.unsyncedArchive(), []);
       view.nativeArchive.clear();
       followClaudeArchive(m.preferences.claude, view.claudeRows, view.nativeArchive);
+      assert.equal(view.claudeRow(id).archived, false);
     } else {
       f.on = false;
       await view.claudeSyncChanged();
