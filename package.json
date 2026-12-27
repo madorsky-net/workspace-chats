@@ -126,7 +126,7 @@
             "type": "boolean",
             "default": false,
             "scope": "machine",
-            "deprecationMessage": "Renamed to Codex: Auto Use Reset (workspaceChats.codex.autoUseReset). This entry has no effect."
+            "deprecationMessage": "Renamed to Codex: Auto Use Reset (workspaceChats.codex.autoUseReset). A User value here moves to the new name at the next start. Workspace values are ignored."
           }
         }
       },
