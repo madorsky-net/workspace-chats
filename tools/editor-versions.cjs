@@ -34,7 +34,7 @@ function selectVersions(releases, now) {
     cutoff: cutoff.toISOString().slice(0, 10), asOf: now.toISOString().slice(0, 10),
     minimum: all[0], latest,
     preview: { windows, macos: [latest], linux: [latest] },
-    stable: { windows: all, macos: all, linux: all },
+    stable: { windows: all, macos: [latest], linux: all },
   };
 }
 
