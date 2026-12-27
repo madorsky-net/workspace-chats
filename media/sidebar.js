@@ -16,7 +16,7 @@ function showActionTip(event) {
   if (!anchor || anchor === tipAnchor(event.relatedTarget)) return;
   hideActionTip();
   tipTimer = setTimeout(() => {
-    if (!anchor.isConnected || !anchor.matches(':hover,:focus-visible')) return;
+    if (!anchor.isConnected || !anchor.matches(':hover,:focus-visible') || anchor.closest('#more-tools[open]')) return;
     const parent = anchor.closest('dialog[open]') || document.body;
     if (parent !== actionTip.parentElement) parent.append(actionTip);
     const rect = anchor.getBoundingClientRect();
@@ -50,12 +50,15 @@ const query = document.getElementById('query');
 const filterPanel = document.getElementById('filter-panel');
 const filterButton = document.getElementById('filters-button');
 const moreTools = document.getElementById('more-tools');
+moreTools.addEventListener('toggle', hideActionTip);
 const setup = document.getElementById('first-use');
 const setupEmoji = document.getElementById('setup-emoji');
 const setupSections = document.getElementById('setup-sections');
 const setupClaudeGroups = document.getElementById('setup-claude-groups');
 const setupCodex = document.getElementById('setup-codex');
 const setupClaude = document.getElementById('setup-claude');
+const setupOrchestrator = document.getElementById('setup-orchestrator');
+let lastSetup;
 const help = document.getElementById('provider-help');
 let availability;
 function updateProviders() {
@@ -79,7 +82,8 @@ help.onclick = event => {
 setup.onchange = updateProviders;
 setup.onsubmit = event => {
   event.preventDefault();
-  api.postMessage({ type: 'saveFirstUse', codex: setupCodex.checked, claude: setupClaude.checked, emoji: setupEmoji.checked, sections: setupSections.checked, claudeGroups: setupClaudeGroups.checked });
+  api.postMessage({ type: 'saveFirstUse', codex: setupCodex.checked, claude: setupClaude.checked, emoji: setupEmoji.checked, sections: setupSections.checked, claudeGroups: setupClaudeGroups.checked,
+    orchestrator: setupOrchestrator.disabled ? undefined : setupOrchestrator.checked });
 };
 const sectionDialog = document.getElementById('section-dialog');
 const sectionName = document.getElementById('section-workspace');
@@ -713,6 +717,7 @@ window.addEventListener('message', ({ data }) => {
   if (data.type === 'openClaudeDetails' && !claudeDialog.open) claudeDialog.showModal();
   if (data.type === 'providers') {
     availability = data;
+    moreTools.querySelector('[data-command=openOrchestrator]').hidden = !data.orchestrator;
     updateProviders();
     usage.hidden = !data.codex;
     if (!data.codex) {
@@ -766,12 +771,16 @@ window.addEventListener('message', ({ data }) => {
   }
   if (data.type === 'firstUse') {
     setup.hidden = !data.show;
-    setupCodex.checked = data.codex;
-    setupClaude.checked = data.claude;
+    // A setting can change in another window while this form has unsaved edits.
+    const fields = { codex: setupCodex, claude: setupClaude, emoji: setupEmoji,
+      sections: setupSections, claudeGroups: setupClaudeGroups, orchestrator: setupOrchestrator };
+    for (const [key, input] of Object.entries(fields)) {
+      if (!lastSetup || data[key] !== lastSetup[key]) input.checked = data[key] === true;
+    }
+    lastSetup = data;
     updateProviders();
-    setupEmoji.checked = data.emoji;
-    setupSections.checked = data.sections;
-    setupClaudeGroups.checked = data.claudeGroups;
+    setupOrchestrator.disabled = typeof data.orchestrator !== 'boolean';
+    document.getElementById('setup-orchestrator-option').hidden = setupOrchestrator.disabled;
   }
   if (data.type === 'startup') {
     document.body.dataset.startup = data.phase;

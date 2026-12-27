@@ -32,6 +32,162 @@ for (const [platform, arch, binary] of [
   });
 }
 
+test('orchestrator opens only when enabled and starts the bundled dashboard only when needed', async () => {
+  const { launch } = require('../src/orchestrator');
+  const events = [];
+  let enabled = false;
+  const states = ['offline', 'offline', 'ready', 'ready'];
+  const options = { enabled: () => enabled, check: () => states.shift(), wait: () => {},
+    run: () => events.push('start'), open: url => events.push(url) };
+  await launch(options);
+  assert.equal(states.length, 4);
+  enabled = true;
+  await launch(options);
+  await launch(options);
+  assert.deepEqual(events, ['start', 'http://127.0.0.1:47631', 'http://127.0.0.1:47631']);
+  await assert.rejects(launch({ ...options, check: () => 'occupied' }), /port 47631/);
+  await launch({ ...options, check: () => { enabled = false; return 'ready'; } });
+  assert.equal(events.length, 3);
+  enabled = true;
+  states.push('stale', 'ready');
+  await launch({ ...options, shutdown: () => events.push('stop') });
+  assert.deepEqual(events.slice(-3), ['stop', 'start', 'http://127.0.0.1:47631']);
+});
+
+test('orchestrator reports launch failure and startup timeout without opening a browser', async () => {
+  const { launch } = require('../src/orchestrator');
+  const options = { enabled: () => true, check: () => 'offline', wait: () => {}, open: () => assert.fail() };
+  await assert.rejects(launch({ ...options, run: () => { throw new Error('launch failed'); } }), /launch failed/);
+  await assert.rejects(launch({ ...options, run: () => {} }), /did not start/);
+});
+
+test('bridge reveals the current view before selecting the editor and respects a visible view', async () => {
+  const { openAndConfirm } = require('../src/bridge');
+  for (const provider of ['Claude', 'Codex']) {
+    const req = { provider, id: randomUUID(), expires: Date.now() + 10000 };
+    const calls = [];
+    const api = { extensions: { getExtension: () => ({}) }, window: { state: { focused: true } },
+      commands: { executeCommand: async (name, options) => {
+        if (name === 'claude-vscode.editor.open') return calls.push('editor');
+        calls.push([name, options]);
+      } }, ViewColumn: { Active: -1 } };
+    const sidebar = { sessions: { visible: false }, preferences: {},
+      activeLastChat: () => provider === 'Claude' ? 'claude:' + req.id : req.id };
+    const open = () => openAndConfirm(api, sidebar, req, async () => calls.push('editor'), () => true);
+    assert.equal(await open(), 'ok');
+    assert.deepEqual(calls.splice(0), [['workspaceChats.sessions.focus', { preserveFocus: true }], 'editor']);
+    sidebar.sessions.visible = true;
+    assert.equal(await open(), 'ok');
+    assert.deepEqual(calls, ['editor']);
+    sidebar.sessions.visible = false;
+    const dispatch = api.commands.executeCommand;
+    api.commands.executeCommand = async (name, ...args) => {
+      if (name === 'workspaceChats.sessions.focus') throw new Error('View unavailable');
+      return dispatch(name, ...args);
+    };
+    assert.equal(await open(), 'ok');
+    assert.deepEqual(calls, ['editor', 'editor']);
+  }
+});
+
+test('a handoff needs a focused matching editor and clears Claude unread only on confirmation', async () => {
+  const { openAndConfirm } = require('../src/bridge');
+  const req = { provider: 'Claude', id: randomUUID(), expires: Date.now() + 10000 };
+  const key = 'claude:' + req.id, seen = [];
+  const api = { extensions: { getExtension: () => ({ activate: async () => {} }) }, window: { state: { focused: false } },
+    commands: { executeCommand: async () => {} }, ViewColumn: { Active: -1 } };
+  const sidebar = { sessions: { changeClaude: async id => seen.push(id) },
+    preferences: { claude: { [key]: { unread: true } } }, activeLastChat: () => key };
+  const open = () => openAndConfirm(api, sidebar, req, async () => {}, () => true, async () => {});
+  assert.equal(await open(), 'unfocused');
+  api.window.state.focused = true;
+  sidebar.activeLastChat = () => 'other';
+  assert.equal(await open(), 'unconfirmed');
+  assert.deepEqual(seen, []);
+  sidebar.activeLastChat = () => key;
+  assert.equal(await open(), 'ok');
+  assert.deepEqual(seen, [key]);
+  req.provider = 'Codex';
+  assert.equal(await open(), 'unconfirmed');
+  sidebar.activeLastChat = () => req.id;
+  assert.equal(await open(), 'ok');
+});
+
+test('launcher distinguishes early exit from an unresponsive service', async () => {
+  const { launch } = require('../src/orchestrator');
+  const opts = { enabled: () => true, check: () => 'offline', wait: () => {}, run: () => ({ failed: true }), open: () => assert.fail() };
+  await assert.rejects(launch(opts), /exited during startup/);
+  await assert.rejects(launch({ ...opts, check: () => 'unresponsive' }), /not responding/);
+});
+
+test('local bridge requires user opt-in, targets one trusted window and stops on disable', async t => {
+  const { localBridge } = require('../src/bridge');
+  const spec = require('../src/settings').properties['workspaceChats.enableLocalBridge'];
+  assert.equal(spec.default, false);
+  assert.equal(spec.scope, 'machine');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bridge-'));
+  const calls = [], id = randomUUID(), folder = 'C:\\Project';
+  let enabled, onChange, trust, tick, selected;
+  const configuration = { inspect: () => ({ workspaceValue: true, globalValue: enabled }) };
+  const workspace = { isTrusted: true, getConfiguration: () => configuration,
+    workspaceFolders: [{ uri: { scheme: 'file', fsPath: folder } }],
+    onDidChangeConfiguration: fn => { onChange = () => fn({ affectsConfiguration: () => true }); return { dispose() {} }; },
+    onDidGrantWorkspaceTrust: fn => { trust = fn; return { dispose() {} }; },
+    onDidChangeWorkspaceFolders: () => ({ dispose() {} }) };
+  const api = { workspace, env: {}, window: { state: { focused: true } }, ViewColumn: { Active: -1 },
+    extensions: { getExtension: () => true }, commands: { executeCommand: (...args) => { selected = 'claude:' + args[1]; calls.push(args); } } };
+  const sidebar = { activeLastChat: () => selected, bridgeObserved: Date.now(), preferences: {}, refreshHistory: async () => {}, rows: new Map([[id, { id, display: 'approval', title: 'private' }]]),
+    openIds: new Set([id]), sessions: { visible: true, claudeTabs: () => new Map() } };
+  const run = t.mock.method(global, 'setInterval', fn => { tick = fn; return undefined; });
+  fs.writeFileSync(path.join(dir, 'online'), '');
+  const bridge = localBridge(api, sidebar, value => { selected = value; calls.push(value); }, dir, 'win32');
+  t.after(() => { bridge.dispose(); fs.rmSync(dir, { recursive: true, force: true }); });
+  assert.equal(run.mock.callCount(), 0);
+  enabled = true;
+  workspace.isTrusted = false;
+  onChange();
+  workspace.isTrusted = true;
+  api.env.remoteName = 'ssh';
+  onChange();
+  assert.equal(run.mock.callCount(), 0);
+  delete api.env.remoteName;
+  trust();
+  const files = () => fs.readdirSync(dir).filter(p => p.endsWith('.window'));
+  const until = async fn => {
+    for (let i = 0; i < 100; i++) { if (fn()) return; await new Promise(r => setTimeout(r, 10)); }
+    assert.fail('Bridge state did not change');
+  };
+  await until(() => files().length === 1);
+  const file = path.join(dir, files()[0]);
+  const data = fs.readFileSync(file, 'utf8');
+  assert.ok(!data.includes('private'));
+  assert.equal(JSON.parse(data).states[id], 'approval');
+  const request = file.replace(/\.window$/, '.request');
+  async function send(extra) {
+    const nonce = randomUUID();
+    fs.writeFileSync(request, JSON.stringify({ target: folder, provider: 'Codex', id, nonce,
+      expires: Date.now() + 10000, ...extra }));
+    for (let i = 0; i < 20 && fs.existsSync(request); i++) {
+      await new Promise(r => setTimeout(r, 10));
+      await tick();
+    }
+    assert.ok(!fs.existsSync(request));
+    if (!extra.target && extra.expires !== 0 && !extra.nonce && !extra.id && extra.provider !== 'shell')
+      await until(() => fs.existsSync(path.join(dir, nonce + '.reply')));
+  }
+  for (const invalid of [{ target: 'other' }, { expires: 0 }, { provider: 'shell' }, { id: '../bad' }, { nonce: '../bad' }])
+    await send(invalid);
+  assert.deepEqual(calls, []);
+  await send({});
+  await send({ provider: 'Claude' });
+  assert.deepEqual(calls, [id, ['claude-vscode.editor.open', id, undefined, -1]]);
+  enabled = false;
+  onChange();
+  await until(() => !files().length);
+  await tick();
+  assert.equal(files().length, 0);
+});
+
 // Serves settings.json values by scope, like VS Code's own configuration.
 function settingsFixture(t, scopes) {
   const old = { workspace: vs.workspace, ConfigurationTarget: vs.ConfigurationTarget, window: vs.window };
@@ -2739,6 +2895,8 @@ test('Codex uses cumulative deltas once and separates models without adding reas
   fs.writeFileSync(file, events.map(event => JSON.stringify(event)).join('\n'));
   const summary = await readCodex(file, id);
   assert.equal(summary.tokens, 300000);
+  fs.writeFileSync(file + '.zst', require('node:zlib').zstdCompressSync(fs.readFileSync(file)));
+  assert.deepEqual(await readCodex(file + '.zst', id), summary);
   assert.equal(require('../src/chatUsage').costUsd(summary).toFixed(2), '1.50');
   assert.equal(summary.groups[1].input, 80000);
   const mixed = chatHover({ usage: summary }, 'USD');
@@ -3434,6 +3592,49 @@ test('Moves already queued when Claude sync is turned off finish locally', async
   assert.deepEqual([m.preferences.assignments[chats[0]], m.preferences.assignments[chats[1]]], ['b', 'b']);
 });
 
+test('First-use Orchestrator opt-in respects the User setting and trusted local scope', async t => {
+  const { workspace, ConfigurationTarget, env } = vs;
+  t.after(() => Object.assign(vs, { workspace, ConfigurationTarget, env }));
+  const { properties } = require('../src/settings');
+  const { SidebarView } = require('../src/sidebar');
+  vs.ConfigurationTarget = { Global: 1 };
+  for (const [existing, choice, remote, expected, isTrusted = true] of [
+    [undefined, false, false, []],
+    [undefined, true, false, [true]],
+    [true, true, false, []],
+    [true, false, false, [false]],
+    [true, undefined, false, []],
+    [undefined, 'true', false, []],
+    [undefined, true, true, []],
+    [undefined, true, false, [], false],
+  ]) {
+    let done = false, setup;
+    const writes = [];
+    vs.env = { remoteName: remote ? 'ssh-remote' : undefined };
+    vs.workspace = { isTrusted, workspaceFolders: [{ uri: { scheme: 'file', fsPath: project } }],
+      getConfiguration: () => ({
+        inspect: key => ({ defaultValue: properties['workspaceChats.' + key].default, globalValue: key === 'enableLocalBridge' ? existing : undefined }),
+        update: async (key, value, target) => {
+          assert.equal(key, 'enableLocalBridge');
+          assert.equal(target, vs.ConfigurationTarget.Global);
+          writes.push(value);
+        },
+      }) };
+    const model = Object.assign(Object.create(Sidebar.prototype), {
+      scope: { folders: [project] }, providers: { codexInstalled: true },
+      context: { globalState: { get: () => done, update: async () => { done = true; } } },
+      sessions: { renderFirstUse() {} }, refresh: async () => {},
+    });
+    SidebarView.prototype.renderFirstUse.call({ model, publish: (_, html, data) => { setup = data; } });
+    assert.equal(setup.orchestrator, remote || !isTrusted ? undefined : existing ?? false);
+    const message = { type: 'saveFirstUse', codex: true, claude: false, sections: false, emoji: false };
+    await SidebarView.prototype.handleAction.call({ model }, { ...message, orchestrator: choice });
+    assert.ok(done);
+    await SidebarView.prototype.handleAction.call({ model }, { ...message, orchestrator: !choice });
+    assert.deepEqual(writes, expected);
+  }
+});
+
 test('First-use setup saves the Claude sync choice before enabling Claude', async t => {
   const { workspace, ConfigurationTarget } = vs;
   t.after(() => Object.assign(vs, { workspace, ConfigurationTarget }));
@@ -3581,4 +3782,56 @@ test('Claude chats archived by earlier versions move once from the sync menu, wi
     await view.syncClaudeNow();
     assert.deepEqual(f.moves.slice(1).sort(), [[chats[0], 'Alpha'], [chats[2], ARCHIVED]].sort());
   }
+});
+
+test('Orchestrator requires trusted local opt-in on all desktop hosts', () => {
+  const { bridgeTarget } = require('../src/bridge');
+  const root = { scheme: 'file', fsPath: '/Project' };
+  const api = { workspace: { isTrusted: true, workspaceFolders: [{ uri: root }],
+    getConfiguration: () => ({ inspect: () => ({ globalValue: true }) }) }, env: {} };
+  for (const host of ['win32','linux','darwin']) {
+    assert.equal(bridgeTarget(api, host), root.fsPath);
+    assert.equal(bridgeTarget({ ...api, env: { remoteName: 'ssh-remote' } }, host), undefined);
+    assert.equal(bridgeTarget({ ...api, workspace: { ...api.workspace, isTrusted: false } }, host), undefined);
+  }
+  assert.equal(bridgeTarget(api, 'web'), undefined);
+});
+
+test('Orchestrator routes only matching roots and prefers a matching tab over a focused neighbor', () => {
+  const { choose } = require('../src/dashboard/routing');
+  const folder = path.join(os.tmpdir(), 'Work');
+  const row = { provider: 'Claude', cwd: folder, id: randomUUID() };
+  const unrelated = { target: folder + '-old', roots: [], claudeTabs: [row.id] };
+  const multi = { target: folder + '.code-workspace', roots: [folder], claudeTabs: [row.id] };
+  assert.equal(choose(row, [unrelated, { target: folder, roots: [folder] }, multi]), multi);
+  assert.equal(choose(row, [unrelated]), undefined);
+  if (process.platform !== 'win32') assert.equal(choose({ ...row, cwd: folder.toLowerCase() }, [multi]), undefined);
+});
+
+test('Orchestrator workspace group exclusions apply to new folders and permit individual restores', t => {
+  const { visibility } = require('../src/dashboard/profile');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'visibility-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const rows = [{ provider: 'Codex', cwd: path.join(dir, 'Documents/Codex/2026-12-01/project') }];
+  assert.equal(visibility(dir, rows, { group: 'codex', action: 'hide' }).rows.length, 0);
+  rows.push({ ...rows[0], cwd: rows[0].cwd + '-new', status: 'Archived' });
+  assert.deepEqual(visibility(dir, rows, { path: rows[0].cwd, action: 'show' }).rows, [rows[0]]);
+  assert.equal(visibility(dir, rows, { group: 'codex', action: 'show' }).rows.length, 2);
+  assert.throws(() => visibility(dir, rows, { path: dir, action: 'hide' }), /listed/);
+});
+
+test('Dashboard history excludes injected context, tool results and files outside Codex storage', t => {
+  const { excerpt, rollout } = require('../src/dashboard/sessions');
+  assert.equal(excerpt('user', '# AGENTS.md instructions for /project'), undefined);
+  assert.equal(excerpt('assistant', [{ type: 'tool_result', content: 'private' }]), undefined);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rollout-')), id = randomUUID();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, id + '.jsonl');
+  fs.writeFileSync(file, '');
+  assert.equal(rollout(dir, file, id), undefined);
+  fs.mkdirSync(path.join(dir, 'sessions'));
+  const safe = path.join(dir, 'sessions', id + '.jsonl');
+  fs.writeFileSync(safe + '.zst', '');
+  assert.equal(rollout(dir, safe, id), fs.realpathSync.native(safe + '.zst'));
+  assert.equal(rollout(dir, safe, randomUUID()), undefined);
 });

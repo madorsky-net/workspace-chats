@@ -15,6 +15,8 @@ const { UNGROUPED, ARCHIVED, awaitingArchive, syncOn, localClaude, localGroup, n
 const { loadClaude, saveTitle, followClaudeTitles } = require('./claude');
 const { treeNodes } = require('./views');
 const { topicEmoji } = require('./titleEmoji');
+const { bridgeWorkspace, bridgeTarget } = require('./bridge');
+const { openOrchestrator } = require('./orchestrator');
 const { userSetting } = require('./settings');
 
 const toolbarActions = [
@@ -206,7 +208,9 @@ class SidebarView {
         <div class="browse-tools">
           ${toolsHtml}
           <details id="more-tools"><summary data-tooltip aria-label="More actions"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h1m4.5 0h1M13 8h1"/></svg></summary>
-            <div class="tools-menu">${[...compactActions, ...moreActions].map(([id, label, path]) =>
+            <div class="tools-menu">
+              <button data-command="openOrchestrator" hidden>${actionIcon('M1.5 2.5h13v9h-13zM1.5 5.5h13M8 11.5v2M5 13.5h6')}<span>Open Orchestrator</span></button>
+              ${[...compactActions, ...moreActions].map(([id, label, path]) =>
               `<button data-command="${id}"${id === 'showArchive' ? ' role="checkbox" aria-checked="false"' : id === 'syncClaudeGroups' ? ' hidden' : ''}>${actionIcon(path)}<span>${label}</span>${id === 'showArchive' ? '<span class="sidebar-checkbox" aria-hidden="true"></span>' : ''}</button>`).join('')}</div></details>
           <div id="search-box"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="m10 10 4 4"/></svg>
             <input id="query" type="text" autocomplete="off" spellcheck="false" aria-label="Search chats" placeholder="Search chats">
@@ -224,6 +228,10 @@ class SidebarView {
         <label><input id="setup-emoji" class="sidebar-checkbox" type="checkbox">Show topic emojis in the sidebar</label>
         <label><input id="setup-sections" class="sidebar-checkbox" type="checkbox">Sync groups to sections in the Codex app</label>
         <label><input id="setup-claude-groups" class="sidebar-checkbox" type="checkbox">Sync groups with Claude Code</label>
+        <div id="setup-orchestrator-option" hidden>
+          <label><input id="setup-orchestrator" class="sidebar-checkbox" type="checkbox" aria-describedby="setup-orchestrator-hint">Enable Workspace Chat Orchestrator</label>
+          <div id="setup-orchestrator-hint">View and open chats across all your workspaces from a local browser dashboard.</div>
+        </div>
         <button type="submit">Save choices</button>
       </form>
       <div id="provider-help" hidden>
@@ -818,6 +826,10 @@ class SidebarView {
   }
 
   async handleAction(message) {
+    if (message.type === 'toolbar' && message.command === 'openOrchestrator') {
+      if (bridgeTarget(vscode)) return openOrchestrator(vscode, this.model.context);
+      return;
+    }
     if (this.model.archivePreviews?.has(message.id)) return;
     if (message.type === 'findProvider') {
       const id = message.provider === 'claude' ? 'anthropic.claude-code' : message.provider === 'codex' ? 'openai.chatgpt' : undefined;
@@ -827,7 +839,7 @@ class SidebarView {
     if (this.model.providers?.codex === false && ['saveSections', 'saveModel', 'loadModels', 'redeemReset'].includes(message.type)) return;
     if (message.type === 'refreshClaudeUsage') return this.checkClaudeUsage(true, true);
     if (message.type === 'toolbar' && message.command === 'refresh') void this.checkClaudeUsage(true);
-    if (message.type === 'saveFirstUse') return this.model.saveFirstUse(message.emoji, message.sections, message.codex, message.claude, message.claudeGroups);
+    if (message.type === 'saveFirstUse') return this.model.saveFirstUse(message.emoji, message.sections, message.codex, message.claude, message.claudeGroups, message.orchestrator);
     if (message.type === 'usagePeriod' && ['recent', 'month', 'cycle'].includes(message.period)) {
       this.usagePeriod = message.period;
       return this.renderDetails();
@@ -1041,6 +1053,7 @@ class SidebarView {
       settings.inspect('claude.enabled').globalValue === undefined && settings.inspect('codex.enabled').globalValue === undefined;
     this.publish('firstUse', '', { show: !this.model.context.globalState.get('workspaceChats.setupComplete'),
       codex: !suggestClaude && userSetting('codex.enabled'), claude: (suggestClaude && claudeInstalled) || userSetting('claude.enabled'),
+      orchestrator: bridgeWorkspace(vscode) ? !!bridgeTarget(vscode) : undefined,
       emoji: userSetting('autoTitleEmoji'), sections: userSetting('codex.syncGroups'), claudeGroups: userSetting('claude.syncGroups') });
   }
 
@@ -1268,6 +1281,7 @@ class SidebarView {
       checkedTime(this.checkedClaude) :
       'Plan limits unavailable';
     this.publish('providers', claudeUsage.meters(windows), { ...this.model.providers, claudeSync: claude && (this.claudeLocal() || this.unsyncedArchive().length > 0), total, status, account: this.claudeAccount?.label || 'Claude',
+      orchestrator: !!bridgeTarget(vscode),
       claudeFirst: this.claudeFirst(), noFolder: !!this.model.scope.noFolder, checking: !!this.usageCheck, codexMark: claude && this.model.providers.codex && this.codexProviderMark(), claudeMark: claude && this.model.providers.codex && this.claudeProviderMark() });
   }
 

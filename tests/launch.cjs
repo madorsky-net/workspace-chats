@@ -18,6 +18,15 @@ async function run() {
     else throw new Error('Unknown test phase');
     return runHost();
   }
+  // Changing HOME under a logged-in macOS desktop can block VS Code activation.
+  // Only the disposable GitHub Mac can use its real home. Refuse an existing bridge.
+  const hostedMac = process.platform === 'darwin' && env.GITHUB_ACTIONS === 'true' &&
+    env.RUNNER_ENVIRONMENT === 'github-hosted';
+  const bridgeHome = hostedMac ? require('node:os').homedir() : fixture.dir;
+  if (hostedMac) fs.mkdirSync(path.join(bridgeHome, '.session-deck'), { mode: 0o700 });
+  else env.HOME = env.USERPROFILE = fixture.dir;
+  env.WORKSPACE_CHATS_TEST_HOME = bridgeHome;
+  env.CLAUDE_CONFIG_DIR = path.join(fixture.dir, 'claude-home');
   let release, watcher;
   try {
     if (process.platform === 'win32') {
@@ -33,6 +42,7 @@ async function run() {
       }, 100);
     }
     await runHost();
+    if (!process.exitCode) await require('./orchestrator.cjs').run(fixture, bridgeHome);
   } finally {
     clearInterval(watcher);
     if (release) await release();
@@ -52,7 +62,12 @@ async function runHost() {
   ], { env, cwd: fixture.dir, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
   let diagnostic = '';
   child.stderr.on('data', chunk => { diagnostic = (diagnostic + chunk).slice(-4096); });
-  const timer = setTimeout(() => { child.kill(); console.error('Isolated test host timed out.'); process.exitCode = 1; }, 300000);
+  const timer = setTimeout(() => {
+    console.error('Isolated test host timed out.');
+    process.exitCode = 1;
+    child.kill('SIGKILL');
+    child.stderr.destroy();
+  }, 300000);
   try {
     const [code, signal] = await once(child, 'exit');
     const result = path.join(fixture.dir, (phase || 'host') + '-result.json');

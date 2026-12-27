@@ -62,7 +62,9 @@ icon = package["icon"]
 runtime = ["package.json", "README.md", "CHANGELOG.md", "LICENSE.txt", "media/chats.svg", "src/activity.js", "src/chatUsage.js", "src/dailyRates.js", "src/chatHover.js", "src/catalog.js", "src/lockOwners.js", "src/lockOwners.ps1",
            "src/extension.js", "src/markers.js", "src/rpc.js", "src/views.js", "src/usage.js", "src/usageDetails.js", "src/autoReset.js",
            "src/sidebar.js", "src/titleEmoji.js", "src/modelCatalog.js", "media/sidebar.css", "media/sidebar.js"]
-runtime.extend([icon, "src/claude.js", "src/claudeGroups.js", "src/claudePicker.js", "src/claudeUsage.js", "src/sections.js", "src/settings.js", "src/startupRecovery.js"])
+runtime.extend([icon, "src/bridge.js", "src/orchestrator.js", "src/claude.js", "src/claudeGroups.js", "src/claudePicker.js", "src/claudeUsage.js", "src/sections.js", "src/settings.js", "src/startupRecovery.js"])
+runtime.extend(["src/dashboard/" + name + ".js" for name in ("identity", "server", "routing", "sessions", "profile", "meters")])
+runtime.extend(["media/orchestrator/" + name for name in ("deck.js", "deck.css", "index.html")])
 readme = (root / "README.md").read_text(encoding="utf-8")
 # Pin screenshots to the source revision. Declaring each PNG as a separate
 # Marketplace asset exceeds the gallery limit, even before required metadata.
@@ -129,13 +131,14 @@ manifest = f"""<?xml version="1.0" encoding="utf-8"?>
 </PackageManifest>
 """
 types = {"vsixmanifest": "text/xml", "js": "application/javascript", "json": "application/json",
-         "css": "text/css", "svg": "image/svg+xml", "md": "text/markdown", "png": "image/png", "txt": "text/plain", "ps1": "text/plain"}
+         "html": "text/html", "css": "text/css", "svg": "image/svg+xml", "md": "text/markdown", "png": "image/png", "txt": "text/plain", "ps1": "text/plain"}
 content_types = ('<?xml version="1.0" encoding="utf-8"?>\n'
                  '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">\n'
                  + "".join(f'  <Default Extension="{key}" ContentType="{mime}" />\n' for key, mime in types.items())
                  + "</Types>\n")
 entries = {"[Content_Types].xml": content_types.encode(), "extension.vsixmanifest": manifest.encode()}
 entries.update({"extension/" + p: (root / p).read_bytes() for p in runtime})
+entries["extension/media/orchestrator/shared.js"] = subprocess.check_output(["node", str(root / "tools/browser-shared.cjs")], cwd=root)
 if args.channel:
     changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
     heading = f"## {version} — {args.channel.title()}"
