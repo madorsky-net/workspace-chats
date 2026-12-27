@@ -64,17 +64,20 @@ async function shareSnapshot(dir, checked, rows) {
 const { stripVTControlCharacters } = require('node:util');
 const { escapeHtml: esc, resetHtml, progressHtml } = require('./usage');
 
+// Claude adds the year only when a reset falls in a different one, as in
+// "Jan 4, 2027, 2am".
 function resetTime(text, now) {
-  const match = text.match(/^Resets(?:([A-Z][a-z]{2})(\d{1,2}),)?(\d{1,2})(?::(\d{2}))?(am|pm)\(([\w/+-]+)\)/i);
-  if (!match || match[6] !== Intl.DateTimeFormat().resolvedOptions().timeZone) return;
+  const match = text.match(/^Resets(?:([A-Z][a-z]{2})(\d{1,2}),(?:(\d{4}),)?)?(\d{1,2})(?::(\d{2}))?(am|pm)\(([\w/+-]+)\)/i);
+  if (!match || match[7] !== Intl.DateTimeFormat().resolvedOptions().timeZone) return;
   const date = new Date(now);
   if (match[1]) {
     const month = 'JanFebMarAprMayJunJulAugSepOctNovDec'.indexOf(match[1]);
     if (month < 0 || month % 3) return;
-    date.setMonth(month / 3, Number(match[2]));
+    date.setFullYear(Number(match[3] || date.getFullYear()), month / 3, Number(match[2]));
   }
-  date.setHours(Number(match[3]) % 12 + (match[5] === 'pm' ? 12 : 0), Number(match[4] || 0), 0, 0);
+  date.setHours(Number(match[4]) % 12 + (match[6] === 'pm' ? 12 : 0), Number(match[5] || 0), 0, 0);
   if (date <= now) {
+    if (match[3]) return;
     if (match[1]) date.setFullYear(date.getFullYear() + 1);
     else date.setDate(date.getDate() + 1);
   }
