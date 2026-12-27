@@ -520,8 +520,13 @@ exports.run = async function () {
     await command('refresh');
     // Use the existing completed fixture to exercise the same native reopen as a newly titled chat.
     sidebar.newTitleTabs.add(sampleId);
-    const target = sidebar.titleRefreshTarget();
-    assert.equal(target?.title, caption);
+    // The refresh command can join a history read started before the rename.
+    let target;
+    await wait(async () => {
+      await sidebar.refreshHistory();
+      target = sidebar.titleRefreshTarget();
+      return target?.id === sampleId && target.title === caption;
+    }, 'The completed sample should offer its new saved caption for tab refresh');
     await sidebar.refreshTabTitle(target);
     await wait(() => tabs().some(t => t.input.uri.path === route(sampleId) && t.label === caption),
       'The native editor should display the new saved title after reopening');
