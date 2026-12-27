@@ -5,6 +5,10 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 ## Unreleased
 
 - Show the Claude weekly reset countdown again when the reset falls in the next calendar year. Claude Code then adds the year to the date. Local build 0.22.13, issue #178, PR #179.
+- New builds support a rolling two months of stable VS Code releases. Check Windows, macOS and Linux before publishing, and skip draft PR builds. Issue #176, PR #177.
+
+## 0.22.232 — Preview — 2026-12-28
+
 - Give native Codex tabs priority on Windows startup. Remove automatic reopening of restored tabs so background timeouts no longer scramble their titles or order. Use **Reopen Chat Editor** for individual tabs. Local build 0.22.12, issues #171 and #175, PR #174.
 - Find settings by provider. Settings now has **General**, **Codex** and **Claude** sections, and provider settings start with that name, such as `workspaceChats.codex.enabled`. Your choices move to the new names on upgrade. **Auto Use Codex Reset** is now **Codex: Auto Use Reset**. Local build 0.22.11, issue #164, PR #173.
 - Choose whether groups sync with Claude Code. Turn off **Claude: Sync Groups** in Settings or during setup to move Claude chats at once, without opening each one. Run **… → Sync Claude groups now** when you want Claude Code to match. On by default, as before. Local build 0.22.8, issue #163, PR #165.

@@ -49,12 +49,14 @@ async function runHost() {
       ['--extensionTestsPath', path.join(__dirname, 'host.cjs')]),
     '--folder-uri', pathToFileURL(fixture.folders[0]).href, '--skip-welcome', '--skip-release-notes',
     '--disable-workspace-trust', '--hidden-window', '--disable-gpu', '--in-process-gpu',
-  ], { env, cwd: fixture.dir, windowsHide: true, stdio: 'ignore' });
+  ], { env, cwd: fixture.dir, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+  let diagnostic = '';
+  child.stderr.on('data', chunk => { diagnostic = (diagnostic + chunk).slice(-4096); });
   const timer = setTimeout(() => { child.kill(); console.error('Isolated test host timed out.'); process.exitCode = 1; }, 300000);
   try {
-    const [code] = await once(child, 'exit');
+    const [code, signal] = await once(child, 'exit');
     const result = path.join(fixture.dir, (phase || 'host') + '-result.json');
-    if (!fs.existsSync(result)) throw new Error('VS Code exited without the test receipt.');
+    if (!fs.existsSync(result)) throw new Error('VS Code exited without the test receipt (' + (signal || code) + '). ' + diagnostic);
     const report = JSON.parse(fs.readFileSync(result, 'utf8'));
     console.log(JSON.stringify(report, null, 2));
     if (code !== 0 || !report.passed) process.exitCode = 1;

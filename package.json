@@ -10,7 +10,7 @@
   "homepage": "https://github.com/madorsky-net/workspace-chats#readme",
   "bugs": { "url": "https://github.com/madorsky-net/workspace-chats/issues" },
   "private": true,
-  "engines": { "vscode": "^1.140.0" },
+  "engines": { "vscode": "^1.144.0" },
   "categories": ["Other"],
   "keywords": ["codex", "claude", "claude code", "chat"],
   "main": "./src/extension.js",

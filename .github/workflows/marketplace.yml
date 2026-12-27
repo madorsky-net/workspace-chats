@@ -3,6 +3,7 @@ run-name: "${{ inputs.operation || 'preview' }} · ${{ inputs.commit || github.s
 on:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   workflow_dispatch:
@@ -23,12 +24,12 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: workspace-chats-marketplace
+  group: ${{ github.event_name == 'pull_request' && format('workspace-chats-pr-{0}', github.event.pull_request.number) || 'workspace-chats-marketplace' }}
   queue: max
 
 jobs:
   build:
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    if: (github.event_name == 'pull_request' && !github.event.pull_request.draft) || (github.event_name != 'pull_request' && github.ref == 'refs/heads/main')
     runs-on: windows-latest
     outputs:
       version: ${{ steps.build.outputs.version }}
@@ -43,10 +44,26 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Select stable VS Code releases for this build
+        id: versions
+        shell: pwsh
+        env:
+          STAGE: ${{ inputs.operation == 'stable' && 'stable' || 'preview' }}
+        run: |
+          node --test tests/editor-versions.cjs
+          if ($LASTEXITCODE) { throw 'Editor version selection tests failed.' }
+          $plan = node tools/editor-versions.cjs "--$env:STAGE"
+          if ($LASTEXITCODE) { throw 'Cannot determine the editor matrix.' }
+          Write-Host $plan
+          $plan = $plan | ConvertFrom-Json
+          "editors=$(ConvertTo-Json -InputObject $plan.jobs -Compress)" >> $env:GITHUB_OUTPUT
+          "minimum=$($plan.minimum)" >> $env:GITHUB_OUTPUT
+          "latest=$($plan.latest)" >> $env:GITHUB_OUTPUT
       - name: Build the selected revision
         id: build
         shell: pwsh
         env:
+          MINIMUM: ${{ steps.versions.outputs.minimum }}
           SELECTED: ${{ inputs.commit || github.sha }}
           OPERATION: ${{ inputs.operation || 'preview' }}
           NOTES: ${{ inputs.notes }}
@@ -67,39 +84,28 @@ jobs:
           }
           $channel = if ($env:OPERATION -eq 'stable') { 'stable' } else { 'preview' }
           $date = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTimeOffset]::UtcNow, 'AUS Eastern Standard Time').ToString('yyyy-MM-dd')
+          # Override the source snapshot only in the disposable packaging checkout.
+          npm pkg set "engines.vscode=^$env:MINIMUM"
+          if ($LASTEXITCODE -or (Get-Content package.json -Raw | ConvertFrom-Json).engines.vscode -cne "^$env:MINIMUM") {
+            throw 'Cannot set the package minimum.'
+          }
           python tools/package.py candidate.vsix --version $version --channel $channel --release-date $date
           if ($LASTEXITCODE) { throw 'Packaging failed.' }
           "version=$version" >> $env:GITHUB_OUTPUT
           "commit=$env:SELECTED" >> $env:GITHUB_OUTPUT
-          "engine=$($manifest.engines.vscode)" >> $env:GITHUB_OUTPUT
-      - name: Select stable editor patches for the package
-        id: versions
-        shell: pwsh
-        env:
-          ENGINE: ${{ steps.build.outputs.engine }}
-        run: |
-          git checkout --detach $env:GITHUB_SHA
-          if ($LASTEXITCODE) { throw 'Cannot load the compatibility workflow revision.' }
-          node --test tests/editor-versions.cjs
-          if ($LASTEXITCODE) { throw 'Editor version selection tests failed.' }
-          $editors = node tools/editor-versions.cjs $env:ENGINE
-          if ($LASTEXITCODE) { throw 'Cannot determine the stable editor test matrix.' }
-          Write-Host "Testing $editors"
-          "editors=$editors" >> $env:GITHUB_OUTPUT
-          "latest=$(@($editors | ConvertFrom-Json)[-1])" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v4
         with:
           name: marketplace-vsix
           path: candidate.vsix
           if-no-files-found: error
   compatibility:
-    name: Test VS Code ${{ matrix.editor }} (Windows x64)
+    name: Test VS Code ${{ matrix.editor }} (${{ matrix.os }})
     needs: build
-    runs-on: windows-latest
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        editor: ${{ fromJSON(needs.build.outputs.editors) }}
+        include: ${{ fromJSON(needs.build.outputs.editors) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -108,6 +114,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Use the cross-platform launchers for earlier release commits
+        if: needs.build.outputs.commit != github.sha
+        shell: pwsh
+        run: |
+          git fetch --no-tags --depth=1 origin $env:GITHUB_SHA
+          if ($LASTEXITCODE) { throw 'Cannot load the workflow revision.' }
+          git checkout $env:GITHUB_SHA -- tests/run-workspace.ps1 tests/migration-driver/index.cjs tests/fixture.cjs
       - uses: actions/download-artifact@v4
         with:
           name: marketplace-vsix
@@ -117,22 +130,40 @@ jobs:
           EDITOR_VERSION: ${{ matrix.editor }}
         run: |
           $editor = Join-Path $env:RUNNER_TEMP 'workspace-chats-editor'
-          $zip = "$editor.zip"
-          Invoke-WebRequest "https://update.code.visualstudio.com/$env:EDITOR_VERSION/win32-x64-archive/stable" -OutFile $zip
-          Expand-Archive -LiteralPath $zip -DestinationPath $editor
-          $cli = @(Get-ChildItem -LiteralPath $editor -Filter code.cmd -File -Recurse |
-            Where-Object { Test-Path (Join-Path $_.Directory.Parent.FullName 'Code.exe') })
-          if ($cli.Count -ne 1) { throw "Expected one desktop VS Code CLI, found $($cli.Count)." }
-          $cli = $cli[0]
-          $cli.DirectoryName >> $env:GITHUB_PATH
-          $actual = (& $cli.FullName --version | Select-Object -First 1).Trim()
+          $base = "https://update.code.visualstudio.com/$env:EDITOR_VERSION"
+          if ($IsWindows) {
+            Invoke-WebRequest "$base/win32-x64-archive/stable" -OutFile "$editor.zip"
+            Expand-Archive -LiteralPath "$editor.zip" -DestinationPath $editor
+            $exe = Join-Path $editor 'Code.exe'
+            $cli = Join-Path $editor 'bin/code.cmd'
+          } elseif ($IsMacOS) {
+            Invoke-WebRequest "$base/darwin-arm64/stable" -OutFile "$editor.zip"
+            ditto -x -k "$editor.zip" $editor
+            $app = Join-Path $editor 'Visual Studio Code.app/Contents'
+            $binary = plutil -extract CFBundleExecutable raw "$app/Info.plist"
+            $exe = Join-Path $app "MacOS/$binary"
+            $cli = Join-Path $app 'Resources/app/bin/code'
+          } else {
+            # Use Microsoft's desktop package so Ubuntu sets up Electron's sandbox.
+            Invoke-WebRequest "$base/linux-deb-x64/stable" -OutFile "$editor.deb"
+            sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades "$editor.deb"
+            if ($LASTEXITCODE) { throw 'Cannot install the selected VS Code package.' }
+            $exe = '/usr/share/code/code'
+            $cli = '/usr/share/code/bin/code'
+          }
+          if (!(Test-Path -LiteralPath $exe) -or !(Test-Path -LiteralPath $cli)) {
+            throw 'Cannot locate the selected desktop VS Code executable or CLI.'
+          }
+          "WORKSPACE_CHATS_CODE_EXE=$exe" >> $env:GITHUB_ENV
+          "WORKSPACE_CHATS_CODE_CLI=$cli" >> $env:GITHUB_ENV
+          $actual = (& $cli --version | Select-Object -First 1).Trim()
           if ($LASTEXITCODE -or $actual -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid VS Code version: $actual" }
           if ($actual -ne $env:EDITOR_VERSION) {
             throw "Expected VS Code $env:EDITOR_VERSION, downloaded $actual."
           }
           "WORKSPACE_CHATS_EXPECTED_VSCODE=$actual" >> $env:GITHUB_ENV
           for ($attempt = 1; $attempt -le 3; $attempt++) {
-            $installLog = & $cli.FullName --install-extension openai.chatgpt 2>&1
+            $installLog = & $cli --install-extension openai.chatgpt 2>&1
             $installExit = $LASTEXITCODE
             $installLog | ForEach-Object { Write-Host $_ }
             if ($installExit -eq 0) { break }
@@ -142,7 +173,7 @@ jobs:
             Start-Sleep -Seconds (5 * $attempt)
           }
       - name: Repeat Windows writer check on previously failing runners
-        if: matrix.editor == '1.144.1' || matrix.editor == '1.150.0'
+        if: matrix.os == 'windows' && (matrix.editor == '1.144.1' || matrix.editor == '1.150.0')
         shell: pwsh
         run: |
           1..2 | ForEach-Object {
@@ -151,14 +182,18 @@ jobs:
           }
       - name: Test the exact VSIX in a disposable workspace
         shell: pwsh
-        run: ./tests/run-workspace.ps1 -PackagePath ./candidate.vsix
+        run: |
+          if ($IsLinux) { xvfb-run -a pwsh -File ./tests/run-workspace.ps1 -PackagePath ./candidate.vsix }
+          else { ./tests/run-workspace.ps1 -PackagePath ./candidate.vsix }
       - name: Verify restored Codex tabs after 65 seconds
-        if: matrix.editor == needs.build.outputs.latest
+        if: matrix.os == 'windows' && matrix.editor == needs.build.outputs.latest
         shell: pwsh
         run: ./tests/run-workspace.ps1 -PackagePath ./candidate.vsix -StartupOnly
       - name: Verify publisher migration in a disposable profile
         shell: pwsh
-        run: ./tests/run-workspace.ps1 -PackagePath ./candidate.vsix -MigrationOnly
+        run: |
+          if ($IsLinux) { xvfb-run -a pwsh -File ./tests/run-workspace.ps1 -PackagePath ./candidate.vsix -MigrationOnly }
+          else { ./tests/run-workspace.ps1 -PackagePath ./candidate.vsix -MigrationOnly }
   publish:
     needs: [build, compatibility]
     if: vars.MARKETPLACE_PUBLISHING == 'enabled' && ((github.event_name == 'workflow_dispatch' && (inputs.operation == 'preview' || inputs.operation == 'stable')) || (github.event_name == 'push' && vars.MARKETPLACE_AUTO_PREVIEW == 'enabled'))
