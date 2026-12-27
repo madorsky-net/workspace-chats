@@ -145,7 +145,6 @@
       { "command": "workspaceChats.cancelArchive", "category": "Workspace Chats", "title": "Cancel Pending Archive", "icon": "$(close)" },
       { "command": "workspaceChats.restore", "category": "Workspace Chats", "title": "Restore Chat", "icon": "$(discard)" },
       { "command": "workspaceChats.renameGroup", "category": "Workspace Chats", "title": "Rename Group…" },
-      { "command": "workspaceChats.archiveInClaude", "category": "Workspace Chats", "title": "Archive Claude Chats in Claude Code" },
       { "command": "workspaceChats.archiveGroup", "category": "Workspace Chats", "title": "Archive All Chats" },
       { "command": "workspaceChats.removeGroup", "category": "Workspace Chats", "title": "Remove Group" }
     ],

@@ -11,7 +11,7 @@ const { sortChats, sortOptions, compactTokens, plain, pathKey } = require('./cat
 const { Codex } = require('./rpc');
 const claudeUsage = require('./claudeUsage');
 const { pickerPlan, landedGroup, landedOnTarget, driveGroupPicker, driveRenameBox } = require('./claudePicker');
-const { UNGROUPED, ARCHIVED, awaitingArchive, readGroups, importGroups, readPanels, matchPanels, readArchived, includeOpenPanels } = require('./claudeGroups');
+const { UNGROUPED, readGroups, importGroups, readPanels, matchPanels, readArchived, includeOpenPanels } = require('./claudeGroups');
 const { loadClaude, saveTitle, followClaudeTitles } = require('./claude');
 const { treeNodes } = require('./views');
 const { topicEmoji } = require('./titleEmoji');
@@ -55,12 +55,10 @@ const renameAction = ['rename', 'Rename session', renameIcon];
 const lockedActions = actionButtons([renameAction]);
 const cancelPath = 'M3 3l10 10M13 3L3 13';
 const pendingActions = actionButtons([renameAction, ['cancelArchive', 'Cancel pending archive', `<path d="${cancelPath}"/>`]]);
-const rowActionsWith = archiveLabel => actionButtons([
+const rowActions = actionButtons([
   renameAction,
-  ['archive', archiveLabel, `<path d="${archivePath}"/>`],
+  ['archive', 'Archive session', `<path d="${archivePath}"/>`],
 ]);
-const rowActions = rowActionsWith('Archive session');
-const claudeRowActions = rowActionsWith('Archive in Workspace Chats only');
 
 const restorePath = 'M2 6h12v8H2zM1 6h14M8 10V1M5 4l3-3 3 3';
 const archiveActions = label => actionButtons([renameAction, ['restore', label, `<path d="${restorePath}"/>`]]);
@@ -69,7 +67,7 @@ const nativeArchivedActions = archiveActions('Restore in Workspace Chats');
 
 const chatCommands = ['rename', 'move', 'markUnread', 'markRead', 'copyId', 'reopen'];
 const menuIcons = {
-  archiveInClaude: archivePath, archiveGroup: archivePath, archive: archivePath, cancelArchive: cancelPath, restore: restorePath,
+  archiveGroup: archivePath, archive: archivePath, cancelArchive: cancelPath, restore: restorePath,
   rename: renamePath, renameGroup: renamePath,
   move: folderPath, pin: 'm6 2 6 3-2 1-1 4 1 2-7-3 2-1 2-4zM6 10l-3 4',
   unpin: 'M2 2l12 12M8 2l4 2-2 2M6 7l-2 2 6 3M6 10l-3 4',
@@ -79,7 +77,6 @@ const menuIcons = {
 };
 
 function rowCommands(model, id, chat = model.rows.get(id)) {
-  if (id === ':archived') return model.sessions?.claudeArchiveStep() ? ['archiveInClaude'] : [];
   if (!chat) return id === ':ungrouped' ? ['archiveGroup'] :
     model.preferences.groups.some(g => g.id === id) ? ['renameGroup', 'archiveGroup', 'removeGroup'] : [];
   if (chat.panelOnly) return [];
@@ -119,19 +116,6 @@ function historyState(model, claudeScope, claudeFailed, hasRows) {
   if (!hasRows && !preferences.groups.length && !preferences.archived) {
     return { kind: 'empty', text: scope.noFolder ? 'No chats without a folder yet' : 'No chats in this workspace yet' };
   }
-}
-
-// Once Claude Code archives a chat, its archive decides. Unarchiving there then
-// brings the chat back here. A local restore lasts until Claude Code agrees.
-function followClaudeArchive(saved, rows, archive) {
-  let changed = false;
-  for (const [id, row] of rows) {
-    const local = saved?.[id];
-    const native = archive.has(row.sessionId);
-    if (local?.restoredHere && !native) { delete local.restoredHere; changed = true; }
-    if (local?.archived && native && !local.restoredHere) { delete local.archived; changed = true; }
-  }
-  return changed;
 }
 
 class SidebarView {
@@ -300,66 +284,6 @@ class SidebarView {
       [...this.claudeRows.values()].some(row => this.archivedByClaude(row));
   }
 
-  // Chats archived here that Claude Code still lists: first those to move into
-  // its archive group, then those waiting there for its Archive sessions command.
-  claudeArchiveStep() {
-    const steps = { here: [], waiting: [] };
-    for (const id of this.claudeRows?.keys() ?? []) {
-      const step = this.claudeRow(id)?.archiveStep;
-      if (step && !this.pendingClaudeMoves?.has(id)) steps[step].push(id);
-    }
-    const count = steps.here.length || steps.waiting.length;
-    if (!count) return;
-    const chats = count + (count === 1 ? ' chat' : ' chats');
-    return { ...steps, count, label: steps.here.length ? 'Move ' + chats + ' to “' + ARCHIVED + '” in Claude Code' :
-      'Finish archiving ' + chats + ' in Claude Code' };
-  }
-
-  // Earlier versions archived Claude chats only here. Offer once per workspace to
-  // move them. Moves open tabs and need focus, so they never start on their own.
-  async offerClaudeArchive() {
-    const { scope, preferences } = this.model;
-    if (preferences.claudeArchiveOffered || this.offeringArchive === scope || !this.nativeArchive || !this.claudeAwaiting) return;
-    this.offeringArchive = scope;
-    const count = this.claudeArchiveStep()?.here.length;
-    let choice;
-    const action = 'Move Chats';
-    if (count) choice = await vscode.window.showInformationMessage((count === 1 ? '1 Claude chat' : count + ' Claude chats') +
-      ' archived in Workspace Chats ' + (count === 1 ? 'is' : 'are') + ' still listed in Claude Code. Move ' + (count === 1 ? 'it' : 'them') + ' to “' + ARCHIVED +
-      '” there? Each chat opens briefly. Keep this window focused.', action, 'Not Now');
-    if (scope !== this.model.scope) return;
-    this.model.preferences.claudeArchiveOffered = true;
-    await this.model.save();
-    if (choice === action) await this.archiveInClaude(true);
-  }
-
-  async archiveInClaude(confirmed = false) {
-    const step = this.claudeArchiveStep();
-    if (!step) return void vscode.window.showInformationMessage('No Claude chats here are waiting to be archived in Claude Code.');
-    if (!step.here.length) return this.explainClaudeArchive(step.count + (step.count === 1 ? ' chat is' : ' chats are') + ' waiting. ');
-    // Moving opens a chat, which must not interrupt a turn.
-    const ids = step.here.filter(id => !['running', 'waiting'].includes(this.claudeRows.get(id)?.display));
-    const busy = step.here.length - ids.length;
-    if (!ids.length) return void vscode.window.showInformationMessage('Finish the running Claude turns first, then try again.');
-    const action = 'Move';
-    const choice = confirmed ? action : await vscode.window.showInformationMessage('Move ' + ids.length + (ids.length === 1 ? ' chat' : ' chats') + ' to “' + ARCHIVED + '” in Claude Code?',
-      { modal: true, detail: 'Each chat opens briefly while Claude Code moves it. Keep this window focused. You then archive that group in Claude Code.' +
-        (busy ? ' Chats with a running turn are skipped: ' + busy + '.' : '') }, action);
-    if (choice !== action) return;
-    const moved = await this.moveClaudeChats(ids, ':archived');
-    if (moved) await this.explainClaudeArchive('Moved ' + moved + ' of ' + ids.length + (ids.length === 1 ? ' chat. ' : ' chats. '));
-  }
-
-  async explainClaudeArchive(lead) {
-    const action = 'Open Claude Sessions';
-    // Only Claude Code's new look can archive a whole group from its heading.
-    const step = vscode.workspace.getConfiguration('claudeCode').get('newLook') ? 'right-click “' + ARCHIVED + '” and choose Archive sessions.' :
-      'select the chats in “' + ARCHIVED + '” with ' + (process.platform === 'darwin' ? 'Cmd' : 'Ctrl') + '+click or Shift+click, then right-click and choose Archive.';
-    const choice = await vscode.window.showInformationMessage(lead + 'In Claude Code’s sessions list, ' + step, action);
-    if (choice === action) await vscode.commands.executeCommand('claudeVSCodeSessionsList.focus').then(undefined, () =>
-      vscode.window.showWarningMessage('Could not open Claude Code’s sessions list. Open it from the Activity Bar.'));
-  }
-
   archiveShown() { return !!this.model.preferences.archived || this.autoArchive(); }
 
   claudeRow(id) {
@@ -369,9 +293,7 @@ class SidebarView {
     const local = this.model.preferences.claude?.[id];
     const nativeArchived = this.archivedByClaude(row);
     const archived = nativeArchived || !!local?.archived;
-    const archiveStep = !local?.archived || nativeArchived || row.panelOnly || !this.nativeArchive || !this.claudeAwaiting ? undefined :
-      this.claudeAwaiting.has(row.sessionId) ? 'waiting' : 'here';
-    return { ...row, title: local?.title || row.title, archiveStep,
+    return { ...row, title: local?.title || row.title,
       completed: row.display === 'finished' && !archived, archived, nativeArchived,
       display: archived ? 'archived' :
         ['waiting', 'running'].includes(row.display) ? row.display : local?.unread ? 'unread' : row.display };
@@ -458,11 +380,6 @@ class SidebarView {
     const local = this.model.preferences.claude ??= {};
     local[id] = { ...local[id], ...changes };
     await this.model.save();
-    // Claude Code would otherwise archive this restored chat with its group.
-    if (changes.archived === false && !row.nativeArchived && this.claudeAwaiting?.has(row.sessionId)) {
-      const group = this.model.preferences.assignments?.[id];
-      await this.moveClaudeChats([id], this.model.preferences.groups.some(g => g.id === group) ? group : ':ungrouped');
-    }
   }
 
   // Only attach a new session when the tab we opened and its saved title
@@ -499,12 +416,10 @@ class SidebarView {
   // the sidebar lists under Ungrouped. Claude Code has no other way to ungroup.
   moveClaudeChats(ids, destination) {
     const target = destination === ':ungrouped' ? this.ungroupTarget ??= { label: UNGROUPED, shown: 'Ungrouped' } :
-      destination === ':archived' ? this.archiveTarget ??= { label: ARCHIVED } :
       this.model.preferences.groups.find(g => g.id === destination);
     if (!target) return Promise.resolve();
     this.pendingClaudeMoves ??= new Map();
-    const archived = target === this.archiveTarget;
-    const queued = [...new Set(ids)].filter(id => this.claudeRow(id)?.archived === archived && !this.pendingClaudeMoves.has(id));
+    const queued = [...new Set(ids)].filter(id => this.claudeRow(id)?.archived === false && !this.pendingClaudeMoves.has(id));
     if (!queued.length) return Promise.resolve();
     for (const id of queued) this.pendingClaudeMoves.set(id, { label: target.shown ?? target.label, waiting: true });
     this.renderChats();
@@ -516,26 +431,18 @@ class SidebarView {
     return this.claudeMoveQueue;
   }
 
-  // Returns how many chats reached the group.
   async runClaudeMoves(ids, target) {
-    const archived = !!target && target === this.archiveTarget;
-    let moved = 0;
     const scope = this.model.scope;
     const live = () => scope === this.model.scope && this.claudeEnabled() &&
-      (target === this.ungroupTarget || archived || this.model.preferences.groups.includes(target));
+      (target === this.ungroupTarget || this.model.preferences.groups.includes(target));
     const shown = target.shown ?? target.label;
-    const progress = { location: vscode.ProgressLocation.Notification, title: 'Moving to “' + shown + '”', cancellable: archived };
+    const progress = { location: vscode.ProgressLocation.Notification, title: 'Moving to “' + shown + '”' };
     const failures = [];
     await vscode.window.withProgress({ location: { viewId: 'workspaceChats.sessions' } }, () =>
-      vscode.window.withProgress(progress, async (report, token) => {
+      vscode.window.withProgress(progress, async report => {
         for (const [n, id] of ids.entries()) {
           const row = this.claudeRow(id);
-          if (token?.isCancellationRequested) break;
-          if (!live() || !row || row.archived !== archived) continue;
-          if (archived && !vscode.window.state.focused) {
-            failures.push('VS Code lost focus after ' + moved + ' of ' + ids.length + '. Return to this window and try again for the rest.');
-            break;
-          }
+          if (!live() || !row || row.archived) continue;
           this.pendingClaudeMoves.set(id, { label: shown });
           this.renderChats();
           const count = ids.length > 1 ? ' (' + (n + 1) + ' of ' + ids.length + ')' : '';
@@ -543,7 +450,6 @@ class SidebarView {
           try {
             const outcome = await this.moveClaudeChat(row, target, live, message => report.report({ message }));
             if (outcome) failures.push(outcome);
-            else if (live()) moved++;
           } catch (error) {
             failures.push('“' + row.title + '”: ' + error.message);
           }
@@ -552,7 +458,6 @@ class SidebarView {
     // The move started from the sidebar. Return there once the editor work is done.
     if (live() && vscode.window.state.focused) await vscode.commands.executeCommand('workspaceChats.sessions.focus').then(undefined, () => {});
     if (failures.length) void vscode.window.showWarningMessage(failures.length === 1 ? failures[0] : 'Some Claude group moves did not finish. ' + failures.join(' '));
-    return moved;
   }
 
   // Returns a short failure description, or nothing when Claude confirmed the move.
@@ -562,7 +467,6 @@ class SidebarView {
     const read = () => readGroups(storage, folder);
     const confirm = async () => {
       const native = read();
-      if (native) this.claudeAwaiting = awaitingArchive(native);
       if (native && importGroups(this.model.preferences, this.claudeRows, native)) await this.model.save();
     };
     // No saved list means Claude has no groups yet, unless the target is already linked to one.
@@ -579,7 +483,7 @@ class SidebarView {
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     let opened;
     try {
-      if (!active()) await this.openClaude(id, row.archived);
+      if (!active()) await this.handleAction({ type: 'openClaude', id });
       for (let n = 0; n < 40 && live() && !active(); n++) await wait(150);
       if (!live()) return;
       if (!active()) return '“' + row.title + '”: its Claude tab did not open.';
@@ -709,8 +613,23 @@ class SidebarView {
       }
       return;
     }
-    if (message.type === 'openClaude' && this.claudeEnabled()) return this.openClaude(message.id);
-    if (message.type === 'archiveInClaude') return this.archiveInClaude();
+    if (message.type === 'openClaude' && this.claudeEnabled()) {
+      const row = this.claudeRow(message.id);
+      if (!row || row.archived) return;
+      if (row.panelOnly && ![...this.claudeTabs(true).values()].includes(row.id)) return;
+      const extension = vscode.extensions.getExtension('anthropic.claude-code');
+      if (!extension) return vscode.commands.executeCommand('workbench.extensions.search', '@id:anthropic.claude-code');
+      try {
+        await extension.activate();
+        const current = this.claudeRow(message.id);
+        if (current?.sessionId !== row.sessionId || current.archived) return;
+        await vscode.commands.executeCommand('claude-vscode.editor.open', row.sessionId, undefined, vscode.ViewColumn.Active);
+      } catch {
+        throw new Error('Could not open this conversation in Claude Code. Update Claude Code or select the chat from its Session History.');
+      }
+      if (this.model.preferences.claude?.[message.id]?.unread) await this.changeClaude(message.id, { unread: false });
+      return;
+    }
     if (message.type === 'retryStartup') return this.model.refresh(true);
     if (message.type === 'refreshTabTitle') return this.model.refreshTabTitle(message);
     if (message.type === 'reorderGroup') return this.model.reorderGroup(message.id, message.target, message.after);
@@ -771,24 +690,6 @@ class SidebarView {
     } else if (message.type === 'move' && Array.isArray(message.ids) && typeof message.group === 'string') {
       await this.model.assignChats(message.ids, message.group);
     }
-  }
-
-  // Only a move into the archive group opens an archived chat.
-  async openClaude(id, archived = false) {
-    const row = this.claudeRow(id);
-    if (!row || row.archived !== archived) return;
-    if (row.panelOnly && ![...this.claudeTabs(true).values()].includes(row.id)) return;
-    const extension = vscode.extensions.getExtension('anthropic.claude-code');
-    if (!extension) return vscode.commands.executeCommand('workbench.extensions.search', '@id:anthropic.claude-code');
-    try {
-      await extension.activate();
-      const current = this.claudeRow(id);
-      if (current?.sessionId !== row.sessionId || current.archived !== archived) return;
-      await vscode.commands.executeCommand('claude-vscode.editor.open', row.sessionId, undefined, vscode.ViewColumn.Active);
-    } catch {
-      throw new Error('Could not open this conversation in Claude Code. Update Claude Code or select the chat from its Session History.');
-    }
-    if (!archived && this.model.preferences.claude?.[id]?.unread) await this.changeClaude(id, { unread: false });
   }
 
   openModelDefaults() {
@@ -932,7 +833,6 @@ class SidebarView {
       this.claudeCache = new Map();
       this.claudeRows.clear();
       this.nativeArchive = undefined;
-      this.claudeAwaiting = undefined;
       this.claudeScope = undefined;
       this.claudeFailed = false;
       this.groupDrafts.clear();
@@ -958,10 +858,7 @@ class SidebarView {
       try { result = await loadClaude(scope.folders, cache); }
       catch {
         if (scope !== this.model.scope || cache !== this.claudeCache || !this.claudeEnabled()) return;
-        if (this.claudeScope !== scope) {
-          this.claudeRows.clear();
-          this.claudeAwaiting = undefined;
-        }
+        if (this.claudeScope !== scope) this.claudeRows.clear();
         this.claudeScope = scope;
         this.archiveUnavailable = true;
         this.claudeFailed = true;
@@ -984,17 +881,21 @@ class SidebarView {
         savedArchive = readArchived(storage);
       }
       this.claudeRows = rows;
-      const native = readGroups(storage, scope.folders[0]);
-      // A readable profile without a saved list has no groups. A busy one keeps the last answer.
-      if (this.claudeScope !== scope) this.claudeAwaiting = undefined;
-      if (native) this.claudeAwaiting = awaitingArchive(native);
-      else if (savedArchive) this.claudeAwaiting ??= new Set();
       this.archiveUnavailable = !savedArchive;
       this.nativeArchive = savedArchive ?? (this.claudeScope === scope ? this.nativeArchive : undefined);
       this.claudeScope = scope;
       this.claudeFailed = failed;
+      const native = readGroups(this.model.context?.globalStorageUri?.fsPath, scope.folders[0]);
       let changed = importGroups(this.model.preferences, rows, native);
-      if (savedArchive && followClaudeArchive(this.model.preferences.claude, rows, savedArchive)) changed = true;
+      if (savedArchive) {
+        for (const [id, row] of rows) {
+          const saved = this.model.preferences.claude?.[id];
+          if (saved?.restoredHere && !savedArchive.has(row.sessionId)) {
+            delete saved.restoredHere;
+            changed = true;
+          }
+        }
+      }
       if (followClaudeTitles(this.model.preferences.claude, rows)) changed = true;
       if (changed) await this.model.save();
       if (scope !== this.model.scope || !this.claudeEnabled()) return;
@@ -1010,7 +911,6 @@ class SidebarView {
       else this.renderProviders();
       this.renderChats();
       void this.model.listArchive?.();
-      void this.offerClaudeArchive().catch(error => vscode.window.showWarningMessage(error.message));
     } finally {
       if (cache === this.claudeCache && scope === this.claudeFlight) this.claudeFlight = undefined;
     }
@@ -1175,9 +1075,6 @@ class SidebarView {
         }
       }
     }
-    const claudeStep = archived && this.claudeArchiveStep();
-    const claudeStepButton = claudeStep ? '<button type="button" class="claude-archive" data-action="archiveInClaude" aria-label="' +
-      esc(claudeStep.label) + '">' + (claudeStep.here.length ? 'Move ' + claudeStep.count + ' to Claude' : 'Finish in Claude') + '</button>' : '';
     const groupButtons = providerMark ? providerGroupActions(providerMark, this.claudeProviderMark(), this.claudeFirst()) :
       codex ? groupActions : showClaude ? claudeGroupActions : actionButtons([['rename', 'Rename group', renameIcon]]);
     const children = parent => treeNodes({ rows, scope: this.model.scope, preferences: { ...this.model.preferences, archived } }, parent);
@@ -1212,9 +1109,6 @@ class SidebarView {
         '<img width="16" height="16" alt="" src="' + esc(item.iconPath.toString(true)) + '">';
       const moving = !isGroup && this.pendingClaudeMoves?.get(node.id);
       const movingText = moving && (moving.waiting ? 'Waiting to move to ' : 'Moving to ') + moving.label + '…';
-      const claudeOnly = chat?.archiveStep && !moving ? '<svg class="not-archived" data-tooltip="' + (chat.archiveStep === 'waiting' ?
-        'Waiting in “' + ARCHIVED + '” in Claude Code' : 'Not archived in Claude Code') +
-        '" aria-hidden="true" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5" stroke-dasharray="3 2.2"/></svg>' : '';
       const lockText = writer?.name ?'Locked by another process (' + writer.name + ', PID ' + writer.pid + ').' : writer ? 'Locked by another process.' : '';
       // Rename and search read the label text. Keep decoration out of it.
       const emoji = this.sidebarEmoji(chat, emojiRules);
@@ -1233,9 +1127,9 @@ class SidebarView {
         (isGroup ? ' aria-expanded="true"' + (item.contextValue === 'customGroup' ? ' data-reorder' : '') : chat?.archived ? '' : chat?.panelOnly ? ' data-claude="true"' : moving ? ' data-claude="true" data-claude-moving aria-busy="true"' :
           claude ? ' data-claude="true" data-movable="true"' : ' data-movable="true"') +
         '>' + (moving ? '' : tip) + icon + title + '<span class="meta">' + (moving ? '<span class="move-spinner" aria-hidden="true"></span>' + esc(movingText) :
-        pin + claudeOnly + (claude && providerMark ? this.claudeProviderMark() : chat ? providerMark : '') + esc(item.description)) + '</span>' +
-        (moving ? '' : node.id === ':archived' ? claudeStepButton : item.contextValue === 'customGroup' ? groupButtons : chat && !chat.panelOnly ?
-          (chat.archived ? (chat.nativeArchived ? nativeArchivedActions : archivedActions) : pending ? pendingActions : writer ? lockedActions : claude ? claudeRowActions : rowActions) : '') + '</div>';
+        pin + (claude && providerMark ? this.claudeProviderMark() : chat ? providerMark : '') + esc(item.description)) + '</span>' +
+        (moving ? '' : item.contextValue === 'customGroup' ? groupButtons : chat && !chat.panelOnly ?
+          (chat.archived ? (chat.nativeArchived ? nativeArchivedActions : archivedActions) : pending ? pendingActions : writer ? lockedActions : rowActions) : '') + '</div>';
       return isGroup ? '<div class="chat-group" role="presentation">' + row + '<div role="group">' +
         children(node).map((child) => render(child, node.id)).join('') + '</div></div>' : row;
     };
@@ -1256,4 +1150,4 @@ class SidebarView {
   }
 }
 
-module.exports = { SidebarView, historyState, followClaudeArchive };
+module.exports = { SidebarView, historyState };

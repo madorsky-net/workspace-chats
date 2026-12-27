@@ -1163,7 +1163,7 @@ class Sidebar {
       const action = 'Archive All Chats';
       const choice = await vscode.window.showWarningMessage(
         'Archive ' + ids.length + (ids.length === 1 ? ' chat' : ' chats') + ' in ?' + (group?.label || 'Ungrouped') + '??',
-        { modal: true, detail: 'Includes filtered chats from enabled providers. Open, busy or locked chats are skipped. Claude chats are archived only in Workspace Chats until you move them to Claude Code from the Archived heading. The group stays in place.' }, action);
+        { modal: true, detail: 'Includes filtered chats from enabled providers. Open, busy or locked chats are skipped. Claude chats are archived only in Workspace Chats. The group stays in place.' }, action);
       if (choice !== action || epoch !== this.epoch) return;
       let count = 0, failed = 0;
       await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Archiving chats', cancellable: true },
@@ -1423,7 +1423,6 @@ async function activate(context) {
     new: () => sidebar.newChat(), open: (n) => sidebar.open(n), find: () => sidebar.find(), refresh: () => sidebar.refresh(true),
     usageDetails: () => sidebar.usageDetails(), statusKey: () => showStatusKey(sidebar.icons),
     archiveGroup: (n) => sidebar.archiveGroup(n?.id),
-    archiveInClaude: () => sidebar.sessions.archiveInClaude(),
     newGroup: () => sidebar.sessions.createGroup(), renameGroup: (n) => sidebar.sessions.beginRename(n?.id), removeGroup: (n) => sidebar.removeGroup(n),
     markRead: (n) => sidebar.mark(n, 'read'), markUnread: (n) => sidebar.mark(n, 'unread'),
     copyId: (n) => sidebar.rows.has(n?.id) && vscode.env.clipboard.writeText(n.id),

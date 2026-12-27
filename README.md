@@ -49,7 +49,7 @@ With **Sync workspace groups** enabled, a group gets a Codex section when you ad
 
 **Figure: The line above Support shows where Planning and its chat will move.**
 
-Right-click a group and choose **Archive All Chats** to archive its conversations and keep the group. The confirmation includes chats hidden by filters. Open, busy and locked chats are skipped. Claude chats are archived only in Workspace Chats until you [archive them in Claude Code](#archive-claude-chats-in-claude-code) too.
+Right-click a group and choose **Archive All Chats** to archive its conversations and keep the group. The confirmation includes chats hidden by filters. Open, busy and locked chats are skipped. Claude archives apply only in Workspace Chats.
 
 ![Group menu with Archive All Chats selected](docs/screenshots/v0.20.22/archive-menu.png)
 
@@ -69,7 +69,7 @@ Click the folder button and type the group name at the top of the list. Press En
 
 **Figure: The dashed outline shows where the chat will land when you release it.**
 
-To bring a chat back, choose **… → Show archived chats**, point to the conversation and select the restore button, or right-click it. The pencil renames a chat and leaves it archived. Codex uses its own archive. Claude chats archived here are hidden only in this workspace’s sidebar until you archive them in Claude Code too. Renaming a Claude chat also renames it in Claude Code. An open chat uses Claude Code’s rename box, and a closed chat gets a title record in its saved history. Workspace Chats also reads Claude Code’s own archive. When it finds archived sessions in this workspace, **Archived** appears automatically unless you have chosen to hide it. Restoring one of those chats here does not change its archive in Claude Code.
+To bring a chat back, choose **… → Show archived chats**, point to the conversation and select the restore button, or right-click it. The pencil renames a chat and leaves it archived. Codex uses its own archive. Chats archived here for Claude apply to this workspace’s sidebar. Renaming a Claude chat also renames it in Claude Code. An open chat uses Claude Code’s rename box, and a closed chat gets a title record in its saved history. Workspace Chats also reads Claude Code’s own archive. When it finds archived sessions in this workspace, **Archived** appears automatically unless you have chosen to hide it. Restoring one of those chats here does not change its archive in Claude Code.
 
 ![Archived group with rename and restore buttons on a sample chat](docs/screenshots/v0.20.29/archived-buttons.png)
 
@@ -78,23 +78,6 @@ To bring a chat back, choose **… → Show archived chats**, point to the conve
 ![Right-click menu on an archived sample chat with Rename Chat and Unarchive chat](docs/screenshots/v0.20.29/archived-menu.png)
 
 **Figure: Right-click an archived chat to rename or restore it.**
-
-### Archive Claude chats in Claude Code
-
-Archiving a Claude chat hides it here at once. Claude Code still lists it, because it gives other extensions no way to archive a session. A dashed circle marks these chats under **Archived** (choose **… → Show archived chats** if it is hidden). To archive them in both places:
-
-1. Select **Move to Claude** on the **Archived** heading. Each chat opens briefly while Claude Code moves it to a group named **Archived (Claude)**. Keep the window focused until it finishes.
-2. In Claude Code’s sessions list, right-click **Archived (Claude)** and choose **Archive sessions**. In Claude Code’s classic look, select the chats in that group with Ctrl+click or Shift+click instead, then right-click and choose **Archive**.
-
-![Archived heading with Move 3 to Claude and three marked sample chats](docs/screenshots/v0.22.9/move-to-claude.png)
-
-**Figure: Dashed circles mark the chats that Claude Code has not archived. Move 3 to Claude starts the move.**
-
-![Archived heading with Finish in Claude and three marked sample chats](docs/screenshots/v0.22.9/waiting.png)
-
-**Figure: Finish in Claude shows the last step while chats wait in Archived (Claude).**
-
-The marker disappears once Claude Code has archived the chat. Unarchiving it there then also brings it back here. If you restore a chat here before step 2, it returns to its previous group in Claude Code. After an upgrade, Workspace Chats offers step 1 once per workspace for Claude chats you archived earlier.
 
 If chats are missing, run **Workspace Chats: Check Claude Archive** from the Command Palette. It refreshes Claude and compares the number of local archived sessions in this VS Code profile with the number matched in the open workspace. Expand the notification for details.
 
