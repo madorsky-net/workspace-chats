@@ -2,7 +2,7 @@
   "name": "workspace-chats",
   "displayName": "Workspace Chats for Codex and Claude",
   "description": "Organize Codex and Claude Code chats by project in VS Code. Use either provider or both, track usage and reopen conversations in native editor tabs.",
-  "version": "0.22.11",
+  "version": "0.22.12",
   "icon": "media/ink-cyan.png",
   "license": "MIT",
   "publisher": "madorsky-net",
@@ -106,17 +106,8 @@
             "scope": "machine",
             "description": "Automatically use one banked reset without confirmation 10 minutes before expiry, or on the next check before it expires. Requires an open local VS Code window with Codex enabled. Windows in this profile share one attempt and skip overlapping expiries."
           },
-          "workspaceChats.codex.reopenRestoredChatsOnStartup": {
-            "order": 4,
-            "type": "string",
-            "enum": ["off", "onTimeout", "always"],
-            "default": "off",
-            "scope": "window",
-            "enumDescriptions": ["Use manual editor recovery.", "Recover when the native Codex log reports a panel startup timeout in this window.", "Recover once after workspace history loads on every startup."],
-            "description": "Recreate restored, idle Codex chat editors once. Includes healthy editors. Reopening can discard unsent attachments."
-          },
           "workspaceChats.codex.autoRefreshTabTitle": {
-            "order": 5,
+            "order": 4,
             "type": "boolean",
             "default": false,
             "scope": "window",

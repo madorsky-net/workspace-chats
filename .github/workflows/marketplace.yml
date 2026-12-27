@@ -34,6 +34,7 @@ jobs:
       version: ${{ steps.build.outputs.version }}
       commit: ${{ steps.build.outputs.commit }}
       editors: ${{ steps.versions.outputs.editors }}
+      latest: ${{ steps.versions.outputs.latest }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -85,6 +86,7 @@ jobs:
           if ($LASTEXITCODE) { throw 'Cannot determine the stable editor test matrix.' }
           Write-Host "Testing $editors"
           "editors=$editors" >> $env:GITHUB_OUTPUT
+          "latest=$(@($editors | ConvertFrom-Json)[-1])" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v4
         with:
           name: marketplace-vsix
@@ -150,6 +152,10 @@ jobs:
       - name: Test the exact VSIX in a disposable workspace
         shell: pwsh
         run: ./tests/run-workspace.ps1 -PackagePath ./candidate.vsix
+      - name: Verify restored Codex tabs after 65 seconds
+        if: matrix.editor == needs.build.outputs.latest
+        shell: pwsh
+        run: ./tests/run-workspace.ps1 -PackagePath ./candidate.vsix -StartupOnly
       - name: Verify publisher migration in a disposable profile
         shell: pwsh
         run: ./tests/run-workspace.ps1 -PackagePath ./candidate.vsix -MigrationOnly

@@ -109,6 +109,8 @@ While the sidebar is visible, Codex and Claude check account limits about every 
 
 **Missing a chat?** Open the folder where you started it and clear the search and filters. A separate Git worktree has its own history. If a Codex tab fails to load, copy any draft and save attachments before choosing **Reopen Chat Editor**.
 
+On Windows, when restoring Codex chats, Workspace Chats checks the current window’s local Codex log for an initialization reply before starting its own history and usage process. Activation and the log check share a five-second limit. Slow startup alone still allows restoration. If activation fails or Codex logs a fatal error without a new initialization, Workspace Chats skips opening the last saved Codex chat. Restored tabs stay in place even if a background panel times out. Workspace Chats cannot restart a failed native server.
+
 ### What do the dots mean?
 
 An orange animation means work is in progress. A blue ring means the chat needs your input. A solid orange dot marks an unread result. Hover over a chat for details or open **… → Chat status key**.
@@ -220,7 +222,6 @@ Settings for one provider sit under **Codex** or **Claude**, and their names sta
 | `workspaceChats.enableCodex` | `workspaceChats.codex.enabled` |
 | `workspaceChats.syncWorkspaceGroups` | `workspaceChats.codex.syncGroups` |
 | `workspaceChats.autoUseCodexReset` | `workspaceChats.codex.autoUseReset` |
-| `workspaceChats.reopenRestoredChatsOnStartup` | `workspaceChats.codex.reopenRestoredChatsOnStartup` |
 | `workspaceChats.autoRefreshTabTitle` | `workspaceChats.codex.autoRefreshTabTitle` |
 | `workspaceChats.enableClaude` | `workspaceChats.claude.enabled` |
 
