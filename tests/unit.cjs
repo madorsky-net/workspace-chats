@@ -2413,8 +2413,33 @@ test('reset redemption requires confirmation and rechecks the same account and c
   } finally { vs.window.showWarningMessage = old; }
 });
 
+test('a pending native startup holds the observer and disposal cancels its launch', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-startup-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const platform = { win32: 'windows', darwin: 'macos', linux: 'linux' }[process.platform];
+  const folder = path.join(root, 'bin', platform + '-' + (process.arch === 'arm64' ? 'aarch64' : 'x86_64'));
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, process.platform === 'win32' ? 'codex.exe' : 'codex'), '');
+  let ready;
+  const extensions = vs.extensions;
+  t.after(() => { vs.extensions = extensions; });
+  vs.extensions = { getExtension: () => ({ extensionPath: root }) };
+  const sidebar = Object.assign(Object.create(Sidebar.prototype), {
+    nativeStartup: new Promise(resolve => { ready = resolve; }),
+    context: { extension: { packageJSON: { version: 'test' } } },
+  });
+  const client = sidebar.backend();
+  assert.equal(sidebar.backend(), client);
+  const usage = client.usage(), history = client.list([root]);
+  assert.equal(client.child, undefined);
+  client.close();
+  ready();
+  await Promise.all([usage, history].map(job => assert.rejects(job, /Workspace Chats closed/)));
+  assert.equal(client.child, undefined);
+});
+
 test('startup recovery matches native panel timeouts only within the current startup window', async t => {
-  const { startupPanelTimeout } = require('../src/startupRecovery');
+  const { startupRecoveryNeeded } = require('../src/startupRecovery');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'editor-recovery-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, 'Codex.log');
@@ -2425,10 +2450,45 @@ test('startup recovery matches native panel timeouts only within the current sta
     return local + ' [error] [CodexWebviewProvider] Webview renderer did not become ready reason=renderer_ready_timeout role=' + role + '\n';
   };
   fs.writeFileSync(file, event(start - 1, 'panel') + event(start + 1, 'sidebar') + event(end + 1, 'panel'));
-  assert.equal(await startupPanelTimeout(file, start, () => true, end), false);
+  assert.equal(await startupRecoveryNeeded(file, start, () => true, end), false);
   fs.appendFileSync(file, event(start + 1, 'panel'));
-  assert.equal(await startupPanelTimeout(file, start, () => true, end), true);
-  assert.equal(await startupPanelTimeout(file, start, () => false, end), false);
+  assert.equal(await startupRecoveryNeeded(file, start, () => true, end), true);
+  assert.equal(await startupRecoveryNeeded(file, start, () => false, end), false);
+});
+
+test('only a new native initialize reply after a fatal startup error permits recovery', async t => {
+  const { waitForNativeStartup, startupRecoveryNeeded } = require('../src/startupRecovery');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'native-startup-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'Codex.log');
+  const end = Date.now(), start = end - 10000;
+  const stamp = ms => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 23).replace('T', ' ');
+  const append = (message, time = start + 1) => fs.appendFileSync(file, stamp(time) + ' ' + message + '\r\n');
+  const spawn = '[info] [CodexMcpConnection] Spawning codex app-server';
+  const init = '[info] [CodexMcpConnection] Initialize received id=1';
+  const fatal = '[error] [CodexMcpConnection] Codex process fatal error errorMessage="Codex app-server process exited unexpectedly (code=2 (0x2), signal=null)" exitCode=2';
+  const ready = () => waitForNativeStartup(file, start, () => true, end);
+  const recover = () => startupRecoveryNeeded(file, start, () => true, end);
+  assert.equal(await ready(), true, 'missing log falls back after the deadline');
+  append(fatal, start - 1);
+  append('[warning] Shared app-server unavailable: IOException');
+  append(spawn);
+  append(init.replace('id=1', 'id=10'));
+  assert.equal(await ready(), false);
+  append(init);
+  assert.equal(await ready(), true);
+  assert.equal(await recover(), false, 'healthy startup leaves tabs alone');
+  append(fatal);
+  assert.equal(await ready(), false);
+  assert.equal(await recover(), false);
+  append(spawn);
+  append(init, end + 1);
+  assert.equal(await recover(), false);
+  append(init);
+  assert.equal(await recover(), true);
+  append(fatal);
+  append('[error] [CodexWebviewProvider] Webview renderer did not become ready reason=renderer_ready_timeout role=panel');
+  assert.equal(await recover(), false, 'a second failure supersedes both ready and timeout signals');
 });
 
 test('Claude advisor and main costs stay separate across efforts and cache writes', () => {
