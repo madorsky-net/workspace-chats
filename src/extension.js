@@ -19,7 +19,7 @@ const { loadMarkers, showStatusKey } = require('./markers');
 
 const stateKey = 'workspaceChats.organizer.v1';
 const lastChatKey = 'workspaceChats.lastViewedChat';
-const { startupPanelTimeout } = require('./startupRecovery');
+const { waitForNativeStartup } = require('./startupRecovery');
 const archiveReleaseWaitMs = 20000;
 const defaults = () => ({ groups: [], assignments: {}, pins: [], sort: 'updated', archived: false, seen: {} });
 
@@ -63,6 +63,7 @@ class Sidebar {
     this.editorChatId = activeChat(false);
     this.rows = new Map();
     this.epoch = 0;
+    this.startedAt = Date.now() - process.uptime() * 1000;
     this.activity = new Activity();
     this.fallback = new Map();
     this.usageRows = [];
@@ -151,9 +152,7 @@ class Sidebar {
     ];
     this.poll = setInterval(refreshVisible, 7000);
     this.changeScope();
-    const restored = vscode.window.tabGroups.all.flatMap(group => group.tabs.filter(tabChatId));
-    if (this.providers.codex) void this.startEditors(restored);
-    else if (this.providers.claude) void this.restoreLastChat();
+    if (this.providers.codex || this.providers.claude) void this.restoreLastChat();
   }
 
   // The active editor's chat: a Codex editor, or a Claude tab matched by its saved session ID.
@@ -188,70 +187,36 @@ class Sidebar {
     }
   }
 
-  async startEditors(restored) {
-    const epoch = this.epoch;
-    await this.restoreLastChat();
-    const mode = () => readSetting('codex.reopenRestoredChatsOnStartup');
-    const enabled = () => !this.closed && this.epoch === epoch && this.scope.folders.length &&
-      ['always', 'onTimeout'].includes(mode());
-    if (!restored.length || !enabled()) return;
-    if (this.startupPhase === 'loading') await this.refreshHistory();
-    if (this.startupPhase !== 'ready' || !enabled()) return;
-    if (mode() === 'onTimeout') {
-      const log = vscode.Uri.joinPath(this.context.logUri, '..', 'openai.chatgpt', 'Codex.log');
-      const since = Date.now() - process.uptime() * 1000;
-      if (log.scheme !== 'file' || !await startupPanelTimeout(log.fsPath, since, enabled)) return;
+  nativeLog() {
+    return vscode.Uri.joinPath(this.context.logUri, '..', 'openai.chatgpt', 'Codex.log');
+  }
+
+  configureNativeStartup() {
+    // A folder or settings change replaces the client, not the native host.
+    if (!this.providers.codex || !this.scope.folders.length) {
+      this.nativeStartup = undefined;
+      return;
     }
-    if (!enabled()) return;
-    this.restoringChat = true;
-    try {
-      // VS Code can replace a Tab object while restoring its editor group.
-      // Resolve the startup conversations against the current layout once.
-      const ids = new Set(restored.map(tabChatId));
-      const tabs = vscode.window.tabGroups.all.flatMap(group => group.tabs.filter(tab => ids.has(tabChatId(tab))));
-      for (const tab of tabs) {
-        if (!enabled()) break;
-        try { await this.recreateRestoredTab(tab); }
-        catch (error) { console.warn('Workspace Chats could not reopen a restored editor.', error); }
-      }
-    } finally {
-      this.restoringChat = false;
-      if (enabled()) {
-        await this.rememberChat(activeChat(false));
-        void this.recordActive();
-      }
+    if (this.epoch !== 1 || process.platform !== 'win32') return;
+    if (this.openIds.size || (validId(this.context.workspaceState.get(lastChatKey)) &&
+        vscode.workspace.getConfiguration('workspaceChats').get('restoreLastChatOnStartup'))) {
+      this.nativeStartup = this.waitForNative();
     }
   }
 
-  async recreateRestoredTab(tab) {
-    const groups = vscode.window.tabGroups;
-    const group = groups.all.find(g => g.tabs.includes(tab));
-    const eligible = () => {
-      const row = this.rows.get(tabChatId(tab));
-      return group?.tabs.includes(tab) && row && !row.archived && !tab.isDirty && !tab.isPinned &&
-        !['running', 'approval', 'question', 'waiting', 'recorded'].includes(row.display);
-    };
-    if (!eligible()) return;
-    const uri = tab.input.uri;
-    let guard;
+  async waitForNative(timeout = 5000) {
+    const official = vscode.extensions.getExtension('openai.chatgpt');
+    const deadline = Date.now() + timeout;
+    let timer;
     try {
-      // Closing the sole tab of a split can remove its editor group. Keep it alive during the swap.
-      if (groups.all.length > 1 && group.tabs.length === 1) {
-        const license = vscode.Uri.joinPath(this.context.extensionUri, 'LICENSE.txt');
-        await vscode.commands.executeCommand('vscode.open', license, { viewColumn: group.viewColumn,
-          background: true, preserveFocus: true, preview: false });
-        guard = group.tabs.find(t => t.input?.uri?.toString() === license.toString());
-        if (!guard || !eligible()) return;
-      }
-      const background = group.activeTab !== tab;
-      const preview = tab.isPreview;
-      const column = group.viewColumn;
-      if (!await groups.close(tab, true)) return;
-      await vscode.commands.executeCommand('vscode.openWith', uri, editorType, {
-        viewColumn: column, background, preserveFocus: true, preview });
-    } finally {
-      if (guard && !guard.isDirty && group.tabs.includes(guard)) await groups.close(guard, true);
-    }
+      // Activation and the log check share one budget, even if activation stalls.
+      await Promise.race([official.activate(), new Promise(resolve => { timer = setTimeout(resolve, timeout); })]);
+    } catch {
+      return false; // Still allow the independent history reader to start.
+    } finally { clearTimeout(timer); }
+    const log = this.nativeLog();
+    if (log.scheme !== 'file') return true;
+    return waitForNativeStartup(log.fsPath, this.startedAt, () => !this.closed && !!this.nativeStartup, deadline);
   }
 
   async restoreLastChat() {
@@ -278,6 +243,7 @@ class Sidebar {
         return;
       }
       if (this.startupPhase === 'loading') await this.refreshHistory();
+      if (this.nativeStartup && !await this.nativeStartup) return;
       if (!shouldRestore()) return;
       const row = await this.member(id, false);
       if (!shouldRestore()) return;
@@ -324,6 +290,7 @@ class Sidebar {
     this.scope = workspaceScope(codex);
     this.openIds = codex ? openChatIds(vscode.window.tabGroups.all) : new Set();
     this.editorChatId = codex ? activeChat(false) : undefined;
+    this.configureNativeStartup();
     this.hasChatSnapshot = !codex && !!this.scope.folders.length;
     this.startupPhase = !this.scope.folders.length ? 'unavailable' : codex ? 'loading' : 'ready';
     if (!claude) void this.sessions.refreshClaude();
@@ -345,7 +312,7 @@ class Sidebar {
     if (this.client && !this.client.closed) return this.client;
     const official = vscode.extensions.getExtension('openai.chatgpt');
     if (!official) throw new Error('The official OpenAI Codex extension is required.');
-    const client = new Codex(official.extensionPath, this.context.extension.packageJSON.version);
+    const client = new Codex(official.extensionPath, this.context.extension.packageJSON.version, this.nativeStartup);
     client.noFolder = this.scope?.noFolder;
     const epoch = this.epoch;
     client.on('status', (id, status) => {
@@ -580,7 +547,7 @@ class Sidebar {
   async load(epoch) {
     const { folders } = this.scope;
     const pendingArchives = Object.entries(this.preferences.pendingArchives || {});
-    if (this.startupPhase === 'loading') {
+    if (this.startupPhase === 'loading' && !this.nativeStartup) {
       const official = vscode.extensions.getExtension('openai.chatgpt');
       if (!official) throw new Error('The official OpenAI Codex extension is required.');
       await official.activate();

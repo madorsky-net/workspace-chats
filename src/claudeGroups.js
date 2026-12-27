@@ -144,7 +144,7 @@ function importGroups(prefs, rows, all) {
 
 // With group sync off, groups change only here. They stay local after sync is
 // turned back on until the differences are resolved, so nothing is overwritten.
-const syncOn = settings => settings.get('claude.syncGroups') !== false;
+const syncOn = settings => settings.get('claude.syncGroups') === true;
 const localClaude = (prefs, settings) => !!prefs.claudeLocalGroups || !syncOn(settings);
 const localGroup = (prefs, id) => prefs.groups.find(g => g.id === prefs.assignments[id]);
 

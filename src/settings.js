@@ -7,7 +7,6 @@ const renamed = {
   'codex.enabled': 'enableCodex',
   'codex.syncGroups': 'syncWorkspaceGroups',
   'codex.autoUseReset': 'autoUseCodexReset',
-  'codex.reopenRestoredChatsOnStartup': 'reopenRestoredChatsOnStartup',
   'codex.autoRefreshTabTitle': 'autoRefreshTabTitle',
   'claude.enabled': 'enableClaude',
 };
