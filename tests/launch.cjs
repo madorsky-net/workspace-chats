@@ -33,6 +33,7 @@ async function run() {
       }, 100);
     }
     await runHost();
+    if (!process.exitCode) await require('./orchestrator.cjs').run(fixture);
   } finally {
     clearInterval(watcher);
     if (release) await release();

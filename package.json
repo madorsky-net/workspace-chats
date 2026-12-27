@@ -2,7 +2,7 @@
   "name": "workspace-chats",
   "displayName": "Workspace Chats for Codex and Claude",
   "description": "Organize Codex and Claude Code chats by project in VS Code. Use either provider or both, track usage and reopen conversations in native editor tabs.",
-  "version": "0.22.13",
+  "version": "0.22.14",
   "icon": "media/ink-cyan.png",
   "license": "MIT",
   "publisher": "madorsky-net",
@@ -85,7 +85,7 @@
             "type": "boolean",
             "default": false,
             "scope": "machine",
-            "description": "Allow a local dashboard to find trusted VS Code windows and open Codex and Claude chats on Windows. Shares workspace paths, session IDs and activity with programs running as this user. Turn off to disconnect immediately."
+            "description": "Enable Workspace Chat Orchestrator for trusted local windows. Open it from the Workspace Chats menu to read local chat history, previews, usage and workspace paths and open chats in VS Code. Turn off to disconnect windows. Run Stop Orchestrator to shut down the local service."
           }
         }
       },
@@ -159,6 +159,7 @@
       ]
     },
     "commands": [
+      { "command": "workspaceChats.stopOrchestrator", "category": "Workspace Chats", "title": "Stop Orchestrator" },
       { "command": "workspaceChats.modelDefaults", "category": "Workspace Chats", "title": "Model Configuration", "icon": "$(settings-gear)" },
       { "command": "workspaceChats.new", "category": "Workspace Chats", "title": "New Chat in Editor", "icon": "$(add)" },
       { "command": "workspaceChats.find", "category": "Workspace Chats", "title": "Find Chat in This Workspace", "icon": "$(search)" },

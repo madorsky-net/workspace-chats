@@ -9,7 +9,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { validId } = require('./catalog');
 
 function bridgeTarget({ workspace, env }, platform = process.platform) {
-  if (platform !== 'win32' || !workspace.isTrusted || env.remoteName ||
+  if (!['win32', 'darwin', 'linux'].includes(platform) || !workspace.isTrusted || env.remoteName ||
       workspace.getConfiguration('workspaceChats').inspect('enableLocalBridge')?.globalValue !== true) return;
   const roots = workspace.workspaceFolders;
   if (!roots?.length || roots.some(f => f.uri.scheme !== 'file')) return;

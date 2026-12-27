@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workspace Chat Orchestrator</title>
+<link rel="icon" type="image/png" href="/ink-cyan.png">
+<link rel="stylesheet" href="/deck.css"><script defer src="/shared.js"></script><script defer src="/deck.js"></script>
+</head>
+<body>
+<aside>
+<div class="brand"><img src="/ink-cyan.png" width="32" height="32" alt=""><span>Workspace Chat <strong>Orchestrator</strong></span></div>
+<div id="filters">
+<nav id="views" aria-label="Session status"></nav>
+<div id="workspacePicker">
+<button id="workspaceFilter" class="dropdown" aria-expanded="false" aria-controls="workspacePanel"><span class="filterCopy"><span class="filterLabel">Workspace</span><span class="clip" id="workspaceLabel">All workspaces</span></span></button>
+<div id="workspacePanel">
+<div class="eyebrow">Workspaces<button id="manage">Manage</button></div>
+<input id="find" placeholder="Find a workspace" aria-label="Find a workspace">
+<button id="allWorkspaces">All workspaces</button>
+<div id="workspaces"></div>
+</div>
+</div>
+</div>
+<div id="connection"></div>
+</aside>
+<main>
+<header><h1 id="heading">All sessions</h1><span id="sync">Connecting…</span><select id="theme" aria-label="Theme" title="Theme"><option value="system">System</option><option value="dark">Dark</option><option value="light">Light</option></select><button id="refresh" title="Refresh sessions and subscription usage" aria-label="Refresh"></button></header>
+<section id="meters" aria-label="Subscription usage"></section>
+<div id="offline" role="alert" hidden>Disconnected · Showing the last update. Retrying…</div>
+<div id="notice" hidden></div>
+<div class="bar"><label id="searchBox"><span id="glass"></span><input id="search" type="search" placeholder="Search chats" title="Search chats, previews or groups" aria-label="Search sessions"><kbd>/</kbd></label>
+<div id="triage" aria-label="Chat shortcuts">
+<button id="nextChat" title="Open the next waiting chat in this view (N)">Next waiting <kbd>N</kbd></button>
+<button id="limits" hidden></button>
+<button id="cleared" hidden></button>
+</div>
+<div class="filtersRow">
+<select id="provider" data-caption="Provider" aria-label="Filter provider"><option value="">Both providers</option><option>Codex</option><option>Claude</option></select>
+<select id="grouping" data-caption="Group by" aria-label="Group sessions" title="Group sessions"><option value="">None</option><option value="status">Status</option><option value="workspace">Workspace</option><option value="group">Chat group</option></select>
+<select id="sort" data-caption="Sort by" aria-label="Sort sessions"><option value="priority">Needs you first</option><option value="recent">Most recent</option><option value="name">Title</option></select></div>
+</div>
+<div id="scope"></div>
+<section class="list" aria-label="Sessions"><div class="line labels"><span>Session</span><span class="workspaceCell">Workspace</span><span class="groupCell">Group</span><button id="legend" title="Status key">Status ⓘ</button><span class="usageCell">Usage</span><span class="updatedCell">Updated</span></div>
+<div id="rows"></div></section>
+<footer id="summary"></footer>
+</main>
+<dialog id="manager">
+<form method="dialog"><button class="close" aria-label="Close">×</button></form>
+<h2>Manage workspaces</h2>
+<label class="windowSetting"><input id="maximizeNew" type="checkbox" checked disabled>
+<span>Maximize new VS Code windows<small>Turn off to use VS Code’s saved window size. Existing windows keep their size.</small></span></label>
+<div class="manageTabs" role="group" aria-label="Workspace view">
+<button id="orderedView" aria-pressed="true">Workspaces</button><button id="sourceView" aria-pressed="false">By source</button>
+</div>
+<div class="manageBar">
+<input type="search" id="lookup" placeholder="Filter by name, path or source" aria-label="Filter workspaces">
+<select id="visibilityFilter" aria-label="Workspace visibility"><option value="visible">Visible only</option><option value="all">All workspaces</option><option value="hidden">Hidden only</option></select>
+<select id="workspaceSort" aria-label="Workspace order"></select>
+</div>
+<p id="manageHint"></p>
+<div id="manageList"></div><p id="manageError" role="alert"></p>
+</dialog>
+<dialog id="info"><form method="dialog"><button class="close" aria-label="Close">×</button></form><h2 id="infoTitle"></h2><div id="details"></div></dialog>
+<div id="toast" hidden role="status"></div>
+</body></html>

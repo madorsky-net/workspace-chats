@@ -748,7 +748,7 @@ class SidebarView {
 
   async handleAction(message) {
     if (message.type === 'toolbar' && message.command === 'openOrchestrator') {
-      if (bridgeTarget(vscode)) return openOrchestrator(vscode);
+      if (bridgeTarget(vscode)) return openOrchestrator(vscode, this.model.context);
       return;
     }
     if (message.type === 'findProvider') {

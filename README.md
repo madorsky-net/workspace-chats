@@ -205,7 +205,9 @@ With both providers enabled, open **… → Model configuration (Codex)**. With 
 
 **Figure: Refresh available models puts new choices at the top and keeps your existing selections.**
 
-## Open Workspace Chat Orchestrator on Windows
+## Open Workspace Chat Orchestrator on Windows, macOS and Linux
+
+The dashboard ships inside Workspace Chats. Desktop VS Code provides its runtime. No separate companion, Python or system Node.js installation is required. Install and sign in to the official Codex or Claude Code extension for each provider you use.
 
 In VS Code **User** settings, search for `workspaceChats.enableLocalBridge` and select **Enable Local Bridge**. It is off by default. Only trusted local folders and saved local workspaces participate. Turn it off to disconnect without reloading VS Code.
 
@@ -213,7 +215,7 @@ In VS Code **User** settings, search for `workspaceChats.enableLocalBridge` and 
 
 **Figure: Enable Local Bridge is off until you opt in on this machine.**
 
-Choose **… → Open Orchestrator** in Workspace Chats. The first menu item opens the dashboard in your default browser. If the companion is stopped, Workspace Chats starts it and waits for it to respond. Enabling the setting alone leaves it stopped.
+Choose **… → Open Orchestrator** in Workspace Chats. The first menu item opens the dashboard in your default browser. Workspace Chats starts the local service if needed. Enabling the setting alone leaves it stopped.
 
 ![Open Orchestrator at the top of the compact three-dot menu](docs/screenshots/v0.22.5/orchestrator-compact.png)
 
@@ -223,7 +225,7 @@ Choose **… → Open Orchestrator** in Workspace Chats. The first menu item ope
 
 **Figure: In a wide sidebar, Create group stays on the toolbar and Open Orchestrator is still first.**
 
-When a connected companion reports pending approvals, questions or failures, click the waiting count in the VS Code status bar to open the next chat in its original workspace. Questions and approvals come first. Resolve requests in the native editor. Hidden workspaces are excluded. The indicator disappears when the queue is empty or the companion disconnects.
+When the Orchestrator reports pending approvals, questions or failures, click the waiting count in the VS Code status bar to open the next chat in its original workspace. Questions and approvals come first. Resolve requests in the native editor. Hidden workspaces are excluded. The indicator disappears when the queue is empty or the service stops.
 
 Opening a chat through the bridge also reveals Workspace Chats in its current location, whether you docked it in the primary sidebar, secondary sidebar or panel. The selected chat keeps keyboard focus.
 
@@ -231,11 +233,13 @@ Opening a chat through the bridge also reveals Workspace Chats in its current lo
 
 **Figure: The status bar opens the next waiting chat.**
 
-The bridge is bundled with this extension. The dashboard is a separate private preview. If you received the companion, run its **Install Orchestrator.ps1** script from the supplied folder. Leave the setting off if you do not have the companion. Starting it requires the companion files in `%USERPROFILE%\.session-deck\orchestrator` and either the Codex Python runtime or a standard per-user Python 3.12–3.14 installation. The extension checks the local service on port 47631 before opening it. It never downloads a companion or runs a launcher from your workspace.
+Once started, the dashboard can list local chats after VS Code exits. Selecting a chat starts the same VS Code installation if necessary and waits for the bridge in the target workspace. Keep the bridge enabled there. Desktop focus and maximization depend on your window manager.
 
-While connected, Workspace Chats shares workspace paths, editor details, open chat IDs and activity states in `%USERPROFILE%\.session-deck`. Programs running as your user can read these details and request a native Codex or Claude editor by session ID. The bridge does not share messages. The dashboard reads local provider history independently. Turning off the bridge hides the menu item and disconnects the window. Use the companion’s stop launcher to stop the dashboard itself.
+The service listens on `127.0.0.1:47631` only. Use **Open Orchestrator** to connect a browser tab. The extension passes a temporary access key to the tab. Reopen from the menu after restarting the service. If you previously used the separate Windows preview, stop it first to free this port.
 
-The companion listens only on `127.0.0.1:47631`. You can start it directly with **Workspace Chat Orchestrator.cmd**. Once running, it can list local chats with VS Code closed. Selecting a chat starts VS Code if needed and waits for the bridge in the target workspace.
+The dashboard reads both providers’ local history, message excerpts, project paths, groups and cached pricing. It uses installed provider extensions to check usage with your existing sign-ins. Bridge files in `~/.session-deck` contain the access key, workspace paths, open chat IDs and activity. Other programs running as your user can read these files and request a chat. Only enable this on a trusted machine. Opening a chat never approves a request or sends a prompt.
+
+Turning off **Enable Local Bridge** disconnects the window. Closing a browser tab leaves the service running. Run **Workspace Chats: Stop Orchestrator** from the Command Palette to stop it and invalidate its key.
 
 ### Workspace Chat Orchestrator preview
 
@@ -324,7 +328,7 @@ Compatibility checks cover Windows x64, macOS on Apple silicon and Linux x64. Re
 
 ## Running the tests
 
-From the repository root on Windows, run `node --test tests/unit.cjs tests/writer.cjs` for fast checks. Run `.\tests\run-workspace.ps1` in PowerShell to test the packaged extension in a disposable VS Code profile.
+Building the VSIX requires Node.js and Python. From the repository root on Windows, run `node --test tests/unit.cjs tests/writer.cjs` for fast checks. Run `.\tests\run-workspace.ps1` in PowerShell to test the packaged extension in a disposable VS Code profile. The packaged test starts the local service, checks access controls and both providers’ sample histories, and asks the service to open a closed workspace. A separate VS Code host verifies the requested Codex tab. CI uses Chrome for the latest editor on each OS. To include the browser click locally, run `npm ci --prefix tests/browser --ignore-scripts` and set `WORKSPACE_CHATS_BROWSER_TEST=1` before running the packaged test.
 
 ## License
 

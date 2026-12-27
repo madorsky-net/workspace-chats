@@ -137,7 +137,7 @@ exports.run = async function () {
     // A recent Codex runtime imports our synthetic JSONL files into paginated history
     // asynchronously. Its import writes the seed name, so finish it before testing title edits.
     await command('open', { id: fixture.ids[0] });
-    if (process.platform === 'win32') {
+    {
       const { localBridge } = require(path.join(candidate.extensionPath, 'src/bridge.js'));
       const { sessionUri, openEditor } = require(path.join(candidate.extensionPath, 'src/views.js'));
       const dir = path.join(fixture.dir, 'bridge');
@@ -628,6 +628,8 @@ exports.run = async function () {
         modelServer.close();
       }
     }
+    await require('./orchestrator.cjs').begin(vscode, candidate, sidebar.context, fixture);
+    pass('The packaged extension started the bundled dashboard using this VS Code runtime');
     report.passed = true;
     save();
   } catch (e) {

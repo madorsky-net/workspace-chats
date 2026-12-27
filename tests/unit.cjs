@@ -32,7 +32,7 @@ for (const [platform, arch, binary] of [
   });
 }
 
-test('orchestrator opens only when enabled and starts the local companion only when needed', async () => {
+test('orchestrator opens only when enabled and starts the bundled dashboard only when needed', async () => {
   const { launch } = require('../src/orchestrator');
   const events = [];
   let enabled = false;
@@ -50,10 +50,10 @@ test('orchestrator opens only when enabled and starts the local companion only w
   assert.equal(events.length, 3);
 });
 
-test('orchestrator reports missing companion and startup timeout without opening a browser', async () => {
+test('orchestrator reports launch failure and startup timeout without opening a browser', async () => {
   const { launch } = require('../src/orchestrator');
   const options = { enabled: () => true, check: () => 'offline', wait: () => {}, open: () => assert.fail() };
-  await assert.rejects(launch({ ...options, run: () => { throw new Error('missing companion'); } }), /missing companion/);
+  await assert.rejects(launch({ ...options, run: () => { throw new Error('launch failed'); } }), /launch failed/);
   await assert.rejects(launch({ ...options, run: () => {} }), /did not start/);
 });
 

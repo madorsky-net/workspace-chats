@@ -1364,6 +1364,7 @@ async function activate(context) {
   const bridge = localBridge(vscode, sidebar, id => openEditor(sessionUri(id)));
   context.subscriptions.push(bridge);
   const handlers = {
+    stopOrchestrator: () => require('./orchestrator').stop(),
     nextWaiting: () => bridge.next(),
     modelDefaults: () => sidebar.chooseModelDefaults(),
     new: () => sidebar.newChat(), open: (n) => sidebar.open(n), find: () => sidebar.find(), refresh: () => sidebar.refresh(true),
