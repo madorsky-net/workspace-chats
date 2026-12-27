@@ -120,7 +120,7 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 origin $env:GITHUB_SHA
           if ($LASTEXITCODE) { throw 'Cannot load the workflow revision.' }
-          git checkout $env:GITHUB_SHA -- tests/run-workspace.ps1 tests/migration-driver/index.cjs
+          git checkout $env:GITHUB_SHA -- tests/run-workspace.ps1 tests/migration-driver/index.cjs tests/fixture.cjs
       - uses: actions/download-artifact@v4
         with:
           name: marketplace-vsix
@@ -144,11 +144,12 @@ jobs:
             $exe = Join-Path $app "MacOS/$binary"
             $cli = Join-Path $app 'Resources/app/bin/code'
           } else {
-            Invoke-WebRequest "$base/linux-x64/stable" -OutFile "$editor.tar.gz"
-            New-Item -ItemType Directory -Path $editor | Out-Null
-            tar -xzf "$editor.tar.gz" --strip-components=1 -C $editor
-            $exe = Join-Path $editor 'code'
-            $cli = Join-Path $editor 'bin/code'
+            # Use Microsoft's desktop package so Ubuntu sets up Electron's sandbox.
+            Invoke-WebRequest "$base/linux-deb-x64/stable" -OutFile "$editor.deb"
+            sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades "$editor.deb"
+            if ($LASTEXITCODE) { throw 'Cannot install the selected VS Code package.' }
+            $exe = '/usr/share/code/code'
+            $cli = '/usr/share/code/bin/code'
           }
           if (!(Test-Path -LiteralPath $exe) -or !(Test-Path -LiteralPath $cli)) {
             throw 'Cannot locate the selected desktop VS Code executable or CLI.'
