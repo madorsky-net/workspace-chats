@@ -106,17 +106,8 @@
             "scope": "machine",
             "description": "Automatically use one banked reset without confirmation 10 minutes before expiry, or on the next check before it expires. Requires an open local VS Code window with Codex enabled. Windows in this profile share one attempt and skip overlapping expiries."
           },
-          "workspaceChats.codex.reopenRestoredChatsOnStartup": {
-            "order": 4,
-            "type": "string",
-            "enum": ["off", "onTimeout", "always"],
-            "default": "off",
-            "scope": "window",
-            "enumDescriptions": ["Use manual editor recovery.", "During the first two minutes, recover after a panel timeout or when Codex initializes again after a fatal error.", "Recover once after workspace history loads on every startup."],
-            "description": "Recreate restored, idle Codex chat editors once. Includes healthy editors. Reopening can discard unsent attachments."
-          },
           "workspaceChats.codex.autoRefreshTabTitle": {
-            "order": 5,
+            "order": 4,
             "type": "boolean",
             "default": false,
             "scope": "window",

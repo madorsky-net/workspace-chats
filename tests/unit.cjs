@@ -97,7 +97,7 @@ test('provider settings keep every saved choice when they move to their new name
   const { migrateSettings, providerSelection } = require('../src/extension');
   const { renamed, readSetting } = require('../src/settings');
   // Every value differs from its default, or repeats it on purpose to override User settings.
-  const saved = { enableCodex: false, syncWorkspaceGroups: true, reopenRestoredChatsOnStartup: 'always', autoRefreshTabTitle: true, enableClaude: true };
+  const saved = { enableCodex: false, syncWorkspaceGroups: true, autoRefreshTabTitle: true, enableClaude: true };
   const globalValue = Object.fromEntries(Object.entries(saved).map(([k, v]) => ['workspaceChats.' + k, v]));
   const workspaceValue = { 'workspaceChats.enableCodex': true, 'workspaceChats.enableClaude': false };
   const before = structuredClone({ globalValue, workspaceValue });
@@ -122,6 +122,19 @@ test('provider settings keep every saved choice when they move to their new name
   f.writes.length = 0;
   await migrateSettings(f.context);
   assert.deepEqual(f.writes, []);
+});
+
+test('retired startup settings stay undeclared and are never migrated', async t => {
+  const { migrateSettings, properties } = require('../src/settings');
+  const name = 'reopenRestoredChatsOnStartup';
+  const globalValue = { ['codexChats.' + name]: 'always' };
+  const workspaceValue = { ['workspaceChats.' + name]: 'onTimeout' };
+  const f = settingsFixture(t, { globalValue, workspaceValue });
+  assert.equal(properties['workspaceChats.codex.' + name], undefined);
+  assert.equal(properties['workspaceChats.' + name], undefined);
+  await migrateSettings(f.context);
+  assert.deepEqual(f.writes, []);
+  assert.deepEqual(f.warnings, []);
 });
 
 test('a failed settings copy keeps the earlier choices in force and tries again', async t => {
@@ -1034,6 +1047,32 @@ test('startup skips a missing chat and yields to a newly selected editor during 
   await missing;
   assert.equal(saved, undefined);
   assert.equal(warnings.mock.callCount(), 0);
+});
+
+test('last-chat restore respects the setting and waits for native startup before opening the saved chat', async t => {
+  const saved = { workspace: vs.workspace, window: vs.window, commands: vs.commands, Uri: vs.Uri };
+  t.after(() => Object.assign(vs, saved));
+  const group = { tabs: [] };
+  vs.window = { tabGroups: { all: [group], activeTabGroup: group } };
+  vs.Uri = { from: uri => uri };
+  for (const enabled of [true, false]) for (const ready of [true, false]) {
+    const opened = [];
+    vs.commands = { executeCommand: (command, uri) => opened.push([command, uri.path]) };
+    vs.workspace = { getConfiguration: () => ({ get: key => key === 'restoreLastChatOnStartup' && enabled }) };
+    let release;
+    const sidebar = Object.assign(Object.create(Sidebar.prototype), {
+      scope: { folders: [project] }, preferences: {}, epoch: 1, startupPhase: 'ready',
+      nativeStartup: new Promise(resolve => { release = resolve; }),
+      context: { workspaceState: { get: () => ids[0] } },
+      member: async () => ({ id: ids[0] }), recordActive() {},
+    });
+    const task = sidebar.restoreLastChat();
+    await Promise.resolve();
+    assert.deepEqual(opened, []);
+    release(ready);
+    await task;
+    assert.deepEqual(opened, enabled && ready ? [['vscode.openWith', '/local/' + ids[0]]] : []);
+  }
 });
 
 test('startup restoration waits for history and yields when VS Code restores an editor into an empty group', async t => {
@@ -2429,13 +2468,23 @@ test('a stalled Codex activation cannot block the reader or make history wait a 
   assert.equal(calls, 1);
 });
 
-test('Claude-only startup skips the Codex wait even with a restored Codex tab', () => {
-  const sidebar = Object.assign(Object.create(Sidebar.prototype), {
-    providers: { claude: true, codex: false }, scope: { folders: [project] }, epoch: 1,
-    openIds: new Set([ids[0]]), waitForNative: () => assert.fail('Codex startup must be skipped'),
-  });
-  sidebar.configureNativeStartup();
-  assert.equal(sidebar.nativeStartup, undefined);
+test('Windows startup prioritizes only enabled Codex restores, independently of Claude', t => {
+  const workspace = vs.workspace;
+  t.after(() => { vs.workspace = workspace; });
+  for (const codex of [false, true]) for (const claude of [false, true]) {
+    for (const restore of [false, true]) for (const open of [false, true]) {
+      vs.workspace = { getConfiguration: () => ({ get: key => key === 'restoreLastChatOnStartup' && restore }) };
+      const pending = Promise.resolve(true);
+      const sidebar = Object.assign(Object.create(Sidebar.prototype), {
+        providers: { claude, codex }, scope: { folders: [project] }, epoch: 1,
+        context: { workspaceState: { get: () => ids[0] } },
+        openIds: new Set(open ? [ids[0]] : []), waitForNative: () => pending,
+      });
+      sidebar.configureNativeStartup();
+      const priority = process.platform === 'win32' && codex && (open || restore);
+      assert.equal(sidebar.nativeStartup, priority ? pending : undefined, JSON.stringify({ codex, claude, restore, open }));
+    }
+  }
 });
 
 test('changing folders preserves an in-progress native wait until Codex is disabled', () => {
@@ -2475,26 +2524,8 @@ test('a pending native startup holds the observer and disposal cancels its launc
   assert.equal(client.child, undefined);
 });
 
-test('startup recovery matches native panel timeouts only within the current startup window', async t => {
-  const { startupRecoveryNeeded } = require('../src/startupRecovery');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'editor-recovery-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const file = path.join(dir, 'Codex.log');
-  const end = Date.now(), start = end - 10000;
-  const event = (time, role) => {
-    const date = new Date(time);
-    const local = new Date(time - date.getTimezoneOffset() * 60000).toISOString().slice(0, 23).replace('T', ' ');
-    return local + ' [error] [CodexWebviewProvider] Webview renderer did not become ready reason=renderer_ready_timeout role=' + role + '\n';
-  };
-  fs.writeFileSync(file, event(start - 1, 'panel') + event(start + 1, 'sidebar') + event(end + 1, 'panel'));
-  assert.equal(await startupRecoveryNeeded(file, start, () => true, end), false);
-  fs.appendFileSync(file, event(start + 1, 'panel'));
-  assert.equal(await startupRecoveryNeeded(file, start, () => true, end), true);
-  assert.equal(await startupRecoveryNeeded(file, start, () => false, end), false);
-});
-
-test('only a new native initialize reply after a fatal startup error permits recovery', async t => {
-  const { waitForNativeStartup, startupRecoveryNeeded } = require('../src/startupRecovery');
+test('only a new native initialize reply after a fatal error permits last-chat restore', async t => {
+  const { waitForNativeStartup } = require('../src/startupRecovery');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'native-startup-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, 'Codex.log');
@@ -2505,29 +2536,25 @@ test('only a new native initialize reply after a fatal startup error permits rec
   const init = '[info] [CodexMcpConnection] Initialize received id=1';
   const fatal = '[error] [CodexMcpConnection] Codex process fatal error errorMessage="Codex app-server process exited unexpectedly (code=2 (0x2), signal=null)" exitCode=2';
   const ready = () => waitForNativeStartup(file, start, () => true, end);
-  const recover = () => startupRecoveryNeeded(file, start, () => true, end);
   assert.equal(await ready(), true, 'missing log falls back after the deadline');
   append(fatal, start - 1);
   append('[warning] Shared app-server unavailable: IOException');
   append(spawn);
   append(init.replace('id=1', 'id=10'));
-  assert.equal(await ready(), true, 'slow startup still permits last-chat and always restore after the deadline');
+  assert.equal(await ready(), true, 'slow startup still permits last-chat restore after the deadline');
   append(init);
   assert.equal(await ready(), true);
-  assert.equal(await recover(), false, 'healthy startup leaves tabs alone');
   append(fatal);
   assert.equal(await ready(), false);
-  assert.equal(await recover(), false);
   append(spawn);
   append(init.replace('id=1', 'id=10'));
   assert.equal(await ready(), false, 'a spawn after a fatal error still needs a fresh initialize reply');
   append(init, end + 1);
-  assert.equal(await recover(), false);
+  assert.equal(await ready(), false);
   append(init);
-  assert.equal(await recover(), true);
+  assert.equal(await ready(), true);
   append(fatal);
-  append('[error] [CodexWebviewProvider] Webview renderer did not become ready reason=renderer_ready_timeout role=panel');
-  assert.equal(await recover(), false, 'a second failure supersedes both ready and timeout signals');
+  assert.equal(await ready(), false, 'a second failure supersedes the initialize reply');
 });
 
 test('Claude advisor and main costs stay separate across efforts and cache writes', () => {

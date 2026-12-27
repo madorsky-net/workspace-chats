@@ -221,25 +221,6 @@ exports.run = async function () {
     await wait(() => vscode.window.tabGroups.activeTabGroup.activeTab?.input?.uri?.path === route(fixture.ids[0]), 'Existing chat should regain focus');
     assert.equal(tabs().filter((t) => t.input.uri.path === route(fixture.ids[0])).length, 1);
     assert.ok(tabs().some((t) => t.input.uri.path === route(fixture.ids[1]) && !t.isPreview));
-    const restoredTabs = tabs().filter(t => [route(fixture.ids[0]), route(fixture.ids[1])].includes(t.input.uri.path));
-    assert.equal(restoredTabs.length, 2);
-    const reopened = new Set();
-    const replaced = vscode.window.tabGroups.onDidChangeTabs(e => {
-      for (const t of e.closed) if (restoredTabs.includes(t)) reopened.add(t.input.uri.path);
-    });
-    const startupSettings = vscode.workspace.getConfiguration('workspaceChats');
-    try {
-      await startupSettings.update('codex.reopenRestoredChatsOnStartup', 'always', vscode.ConfigurationTarget.Workspace);
-      await sidebar.startEditors(restoredTabs);
-      await wait(() => reopened.size === 2 && restoredTabs.every(t => !tabs().includes(t)) &&
-        [0, 1].every(i => tabs().some(t => t.input.uri.path === route(fixture.ids[i]))),
-        'Both the active and background saved tabs should have new editor instances');
-      assert.equal(vscode.window.tabGroups.activeTabGroup.activeTab?.input.uri.path, route(fixture.ids[0]));
-      pass('Startup recovery recreated two saved native editors and kept the selected chat active');
-    } finally {
-      replaced.dispose();
-      await startupSettings.update('codex.reopenRestoredChatsOnStartup', undefined, vscode.ConfigurationTarget.Workspace);
-    }
     const before = tabs().length;
     await command('open', { id: fixture.ids[2] });
     await command('archive', { id: fixture.ids[2] });

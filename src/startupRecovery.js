@@ -6,20 +6,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 // Activation starts the native process but can finish before its initialize reply.
 // A missing or unrecognized log must not prevent loading the sidebar.
 async function waitForNativeStartup(file, since, enabled, deadline = Date.now() + 5000) {
-  const state = await watchStartup(file, since, enabled, deadline, 100, s => s.server === 'ready');
-  // A slow spawn alone is not a failure. Only suppress restore for an
-  // observed fatal error without a subsequent initialization reply.
-  return !state.failed || state.server === 'ready';
-}
-
-async function startupRecoveryNeeded(file, since, enabled, deadline = since + 120000) {
-  const recover = s => (s.timeout || s.failed) && (s.server === 'ready' || s.server === 'unknown');
-  const state = await watchStartup(file, since, enabled, deadline, 1500, recover);
-  return recover(state);
-}
-
-async function watchStartup(file, since, enabled, deadline, interval, done) {
-  const state = { server: 'unknown', failed: false, timeout: false };
+  let ready = false, failed = false;
   let offset, partial = '';
   while (enabled()) {
     let handle;
@@ -42,25 +29,25 @@ async function watchStartup(file, since, enabled, deadline, interval, done) {
           if (!(time >= since && time <= deadline)) continue;
           const event = line.slice(24).trimEnd();
           if (event === '[info] [CodexMcpConnection] Spawning codex app-server') {
-            state.server = 'starting';
+            ready = false;
           } else if (event === '[info] [CodexMcpConnection] Initialize received id=1') {
-            state.server = 'ready';
+            ready = true;
+            failed = false;
           } else if (event.startsWith('[error] [CodexMcpConnection] Codex process fatal error')) {
-            state.server = 'failed';
-            state.failed = true;
-          } else if (event.startsWith('[error] [CodexWebviewProvider] ') &&
-              /\breason=renderer_ready_timeout\b/.test(event) && /\brole=panel\b/.test(event)) {
-            state.timeout = true;
+            ready = false;
+            failed = true;
           }
         }
       }
     } catch { /* The official extension may not have opened its log yet. */ }
     finally { await handle?.close(); }
     // A failure later in the same batch invalidates an earlier initialize reply.
-    if (done(state) || Date.now() >= deadline) break;
-    await delay(Math.min(interval, deadline - Date.now()));
+    if (ready || Date.now() >= deadline) break;
+    await delay(Math.min(100, deadline - Date.now()));
   }
-  return state;
+  // A slow spawn alone is fine. Only a fatal error without a subsequent
+  // initialize reply suppresses last-chat restoration.
+  return !failed;
 }
 
-module.exports = { waitForNativeStartup, startupRecoveryNeeded };
+module.exports = { waitForNativeStartup };
