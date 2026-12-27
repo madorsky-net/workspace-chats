@@ -17,12 +17,13 @@ async function wait(read, message, ms = 15000) {
   throw new Error(message);
 }
 
-function prepare({ editor, user, editorArgs, scheme }, fixture) {
+function prepare({ editor, user, editorArgs, scheme, bus }, fixture) {
   const { dir, home, folders, official } = fixture;
   assert.equal(home, path.join(dir, 'codex-home'));
-  const bus = path.join(dir, '.session-deck');
+  assert.equal(bus, path.join(process.env.WORKSPACE_CHATS_TEST_HOME, '.session-deck'));
   const claude = path.join(dir, 'claude-home');
-  const isolated = { HOME: dir, USERPROFILE: dir, CODEX_HOME: home, CLAUDE_CONFIG_DIR: claude };
+  assert.equal(process.env.CODEX_HOME, home);
+  assert.equal(process.env.CLAUDE_CONFIG_DIR, claude);
   const synthetic = randomUUID(), bucket = path.join(claude, 'projects', 'sample');
   fs.mkdirSync(bucket, { recursive: true });
   fs.writeFileSync(path.join(bucket, synthetic + '.jsonl'), [
@@ -30,7 +31,7 @@ function prepare({ editor, user, editorArgs, scheme }, fixture) {
     { type: 'assistant', message: { id: 'sample', content: 'Ready for review', model: 'claude-opus-5-5',
       usage: { input_tokens: 25, output_tokens: 5 } } },
   ].map(e => JSON.stringify({ ...e, cwd: folders[0], sessionId: synthetic })).join('\n') + '\n');
-  const config = { editor, bus, user, home: dir, scheme, port: 0, editorArgs: [
+  return { editor, bus, user, home: dir, scheme, port: 0, editorArgs: [
     // Reopen the opted-in profile using the same launch arguments as the dashboard.
     ...editorArgs,
     '--extensionDevelopmentPath', official, '--extensionTestsPath', path.join(__dirname, 'orchestrator-host.cjs'),
@@ -38,7 +39,6 @@ function prepare({ editor, user, editorArgs, scheme }, fixture) {
     ...(process.platform === 'darwin' ? [] : ['--hidden-window']),
     '--disable-workspace-trust', '--disable-gpu', '--in-process-gpu', '--skip-welcome', '--skip-release-notes',
   ] };
-  return { config, isolated };
 }
 
 // Start inside a real VS Code extension host. Redirect provider storage, the
@@ -52,9 +52,9 @@ async function begin(vscode, candidate, context, fixture) {
   assert.equal(actual.editorArgs[1], fs.realpathSync.native(path.join(fixture.dir, 'vscode')));
   assert.equal(actual.editorArgs[3], fs.realpathSync.native(path.join(fixture.dir, 'extensions')));
   assert.equal(vscode.workspace.getConfiguration('workspaceChats').inspect('enableLocalBridge').globalValue, true);
-  const { config, isolated } = prepare(actual, fixture);
+  const config = prepare(actual, fixture);
   const check = addressCheck(probe, config.bus);
-  await launch({ enabled: () => true, check, run: () => start(config, { ...process.env, ...isolated }), open: () => true });
+  await launch({ enabled: () => true, check, run: () => start(config), open: () => true });
   assert.equal(await probe(config.bus, address(config.bus), config), 'ready');
   assert.equal(await probe(config.bus, address(config.bus), { ...config, claude: 'updated' }), 'stale');
 }
@@ -70,9 +70,9 @@ function address(bus) {
   return 'http://127.0.0.1:' + fs.readFileSync(path.join(bus, 'server.port'), 'utf8');
 }
 
-async function run(fixture) {
+async function run(fixture, bridgeHome) {
   const { dir, ids } = fixture;
-  const bus = path.join(dir, '.session-deck');
+  const bus = path.join(bridgeHome, '.session-deck');
   const extensions = path.join(dir, 'extensions');
   const installed = fs.readdirSync(extensions).find(name => name.startsWith('madorsky-net.workspace-chats-'));
   const { probe, launch } = require(path.join(extensions, installed, 'src/orchestrator.js'));

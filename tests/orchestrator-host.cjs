@@ -18,7 +18,7 @@ exports.run = async () => {
     const { pathKey } = require(path.join(extension.extensionPath, 'src/catalog.js'));
     assert.ok(vscode.workspace.workspaceFolders?.length, 'No workspace folder opened');
     assert.equal(pathKey(vscode.workspace.workspaceFolders[0].uri.fsPath), pathKey(fixture.folders[1]));
-    assert.equal(pathKey(require('node:os').homedir()), pathKey(dir));
+    assert.equal(pathKey(require('node:os').homedir()), pathKey(process.env.WORKSPACE_CHATS_TEST_HOME));
     assert.equal(vscode.workspace.getConfiguration('workspaceChats').inspect('enableLocalBridge').globalValue, true);
     assert.equal(pathKey(extension.extensionPath), pathKey(path.join(dir, 'extensions', path.basename(extension.extensionPath))));
     const { bridgeTarget } = require(path.join(extension.extensionPath, 'src/bridge.js'));
