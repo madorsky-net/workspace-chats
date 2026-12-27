@@ -163,11 +163,11 @@ Select the countdown or **View details** to see the deadline in local time. To u
 
 #### Automatically use an expiring reset
 
-In VS Code **User** settings, search for `workspaceChats.autoUseCodexReset`. This setting is off by default. Turning it on allows Workspace Chats to use a banked reset **without asking for confirmation**. It applies across projects in this local profile. A workspace cannot turn it on.
+In VS Code **User** settings, search for `workspaceChats.codex.autoUseReset`. This setting is off by default. Turning it on allows Workspace Chats to use a banked reset **without asking for confirmation**. It applies across projects in this local profile. A workspace cannot turn it on.
 
-![Auto Use Codex Reset checked in VS Code User settings](docs/screenshots/v0.22.2/auto-reset-setting.png)
+![Codex: Auto Use Reset checked in VS Code User settings](docs/screenshots/v0.22.11/auto-reset-setting.png)
 
-**Figure: Enable Auto Use Codex Reset to use one expiring credit automatically.**
+**Figure: Turn on Codex: Auto Use Reset to use one expiring credit automatically.**
 
 When automatic use is on, the countdown ends with **(auto)**. Hover over it or focus it with the keyboard to see the local deadline and the ten-minute rule.
 
@@ -200,6 +200,23 @@ With both providers enabled, open **… → Model configuration (Codex)**. With 
 ## Customize your workspace
 
 Open **… → Settings**. Choose **User** for all projects or **Workspace** for just this one. You can switch providers, choose whether Codex or Claude comes first, add topic emojis, move usage below the list or adjust when chat rows wrap.
+
+Settings for one provider sit under **Codex** or **Claude**, and their names start with it. **General** holds the rest.
+
+![Codex selected in the list of General, Codex and Claude settings, with five Codex settings beside it](docs/screenshots/v0.22.11/settings-by-provider.png)
+
+**Figure: Pick Codex or Claude to see only the settings for that provider.**
+
+**Upgrading from an older version?** Your choices are copied to the new names when you next open VS Code, and a workspace’s own choices when you open that workspace. The earlier names stay in `settings.json` for older versions, and you can delete them once every computer is up to date. Only `autoUseCodexReset` is removed. If you list a setting by name elsewhere, such as in `settingsSync.ignoredSettings`, add its new name there.
+
+| Earlier name | New name |
+| --- | --- |
+| `workspaceChats.enableCodex` | `workspaceChats.codex.enabled` |
+| `workspaceChats.syncWorkspaceGroups` | `workspaceChats.codex.syncGroups` |
+| `workspaceChats.autoUseCodexReset` | `workspaceChats.codex.autoUseReset` |
+| `workspaceChats.reopenRestoredChatsOnStartup` | `workspaceChats.codex.reopenRestoredChatsOnStartup` |
+| `workspaceChats.autoRefreshTabTitle` | `workspaceChats.codex.autoRefreshTabTitle` |
+| `workspaceChats.enableClaude` | `workspaceChats.claude.enabled` |
 
 ![Auto Title Emoji and the editable Title Emoji Rules in VS Code settings](docs/screenshots/v0.22.0/settings.png)
 
