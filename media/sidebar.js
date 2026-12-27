@@ -53,6 +53,7 @@ const moreTools = document.getElementById('more-tools');
 const setup = document.getElementById('first-use');
 const setupEmoji = document.getElementById('setup-emoji');
 const setupSections = document.getElementById('setup-sections');
+const setupClaudeGroups = document.getElementById('setup-claude-groups');
 const setupCodex = document.getElementById('setup-codex');
 const setupClaude = document.getElementById('setup-claude');
 const help = document.getElementById('provider-help');
@@ -63,6 +64,7 @@ function updateProviders() {
   const missingCodex = setup.hidden ? availability.missingCodex : setupCodex.checked && !availability.codexInstalled;
   const missingClaude = setup.hidden ? availability.missingClaude : setupClaude.checked && !availability.claudeInstalled;
   setupSections.closest('label').hidden = !setupCodex.checked;
+  setupClaudeGroups.closest('label').hidden = !setupClaude.checked;
   setup.querySelector('button').disabled = !setupCodex.checked && !setupClaude.checked;
   help.hidden = !(missingCodex || missingClaude || (setup.hidden && noProvider));
   document.getElementById('provider-hint').textContent = missingCodex || missingClaude
@@ -77,7 +79,7 @@ help.onclick = event => {
 setup.onchange = updateProviders;
 setup.onsubmit = event => {
   event.preventDefault();
-  api.postMessage({ type: 'saveFirstUse', codex: setupCodex.checked, claude: setupClaude.checked, emoji: setupEmoji.checked, sections: setupSections.checked });
+  api.postMessage({ type: 'saveFirstUse', codex: setupCodex.checked, claude: setupClaude.checked, emoji: setupEmoji.checked, sections: setupSections.checked, claudeGroups: setupClaudeGroups.checked });
 };
 const sectionDialog = document.getElementById('section-dialog');
 const sectionName = document.getElementById('section-workspace');
@@ -720,6 +722,7 @@ window.addEventListener('message', ({ data }) => {
     }
     moreTools.querySelector('[data-command=modelDefaults]').hidden = !data.codex;
     moreTools.querySelector('[data-command=sectionSettings]').hidden = !data.codex;
+    moreTools.querySelector('[data-command=syncClaudeGroups]').hidden = !data.claudeSync;
     document.getElementById('claude-usage').hidden = !data.claude;
     if (!data.claude && claudeDialog.open) claudeDialog.close();
     document.getElementById('claude-total').textContent = data.total;
@@ -768,6 +771,7 @@ window.addEventListener('message', ({ data }) => {
     updateProviders();
     setupEmoji.checked = data.emoji;
     setupSections.checked = data.sections;
+    setupClaudeGroups.checked = data.claudeGroups;
   }
   if (data.type === 'startup') {
     document.body.dataset.startup = data.phase;

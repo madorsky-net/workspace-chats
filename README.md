@@ -1,6 +1,12 @@
 # Workspace Chats for Codex and Claude
 
-Find the conversation you started in this project and pick up where you left off. Workspace Chats brings Codex and Claude Code into one VS Code sidebar. Select a chat to open it in its original editor.
+Workspace Chats started as a way to make Codex easier to use in VS Code while preserving the **official Codex agent harness and native editor**.
+
+Back then, finding a chat for the open workspace meant sifting through conversations from every other project. It was hard to group related chats or keep several sessions open at once. You couldn’t tell at a glance which sessions were still running, which needed a reply or how close you were to your usage limits.
+
+Claude Code support came later and follows the same approach. Select a chat and it opens in the official Codex or Claude Code extension, where you send prompts, review changes and approve actions as usual.
+
+Today, one sidebar shows just the chats for your open workspace, with usage meters for both providers. You can group chats by task, keep several open in separate tabs and see which ones need your attention.
 
 ![Codex and Claude usage above grouped conversations with topic emojis, a pinned chat and an expanded archive](docs/screenshots/v0.20.19/overview.png)
 
@@ -12,9 +18,9 @@ Find the conversation you started in this project and pick up where you left off
 2. Install [Workspace Chats](https://marketplace.visualstudio.com/items?itemName=madorsky-net.workspace-chats) and use a trusted local window in desktop VS Code 1.140.0 or later.
 3. Open **Workspace Chats** in the Activity Bar, select your providers and choose **Save choices**. Click **+** to start a chat. With both providers enabled, use the badge on each plus button to choose one.
 
-![Workspace Chats setup with an optional sidebar emoji checkbox](docs/screenshots/v0.22.0/setup.png)
+![Workspace Chats setup with Codex and Claude Code selected and checkboxes for emojis and group sync](docs/screenshots/v0.22.8/setup.png)
 
-**Figure: Choose providers and turn on sidebar emojis during setup.**
+**Figure: Choose providers, sidebar emojis and group sync during setup.**
 
 ![Codex and Claude new chat buttons beside Create Group](docs/screenshots/v0.20.27/create-actions.png)
 
@@ -49,13 +55,13 @@ With **Sync workspace groups** enabled, a group gets a Codex section when you ad
 
 **Figure: The line above Support shows where Planning and its chat will move.**
 
-Right-click a group and choose **Archive All Chats** to archive its conversations and keep the group. The confirmation includes chats hidden by filters. Open, busy and locked chats are skipped. Claude archives apply only in Workspace Chats.
+Right-click a group and choose **Archive All Chats** to archive its conversations and keep the group. The confirmation includes chats hidden by filters. Open, busy and locked chats are skipped. Claude archives work [a little differently](#known-limitations).
 
 ![Group menu with Archive All Chats selected](docs/screenshots/v0.20.22/archive-menu.png)
 
 **Figure: Archive All Chats keeps the group available for new conversations.**
 
-Click the folder button and type the group name at the top of the list. Press Enter to save or Escape to cancel. Click **+** on the group to start a conversation there, or drag an existing chat onto it. For Claude, Workspace Chats briefly focuses the chat and makes the move in Claude Code’s own group picker. The row shows **Moving to …** with a spinner, and a notification shows progress until Claude confirms. Keep the window focused during the move. Drag a Claude chat onto **Ungrouped** to take it out of its group.
+Click the folder button and type the group name at the top of the list. Press Enter to save or Escape to cancel. Click **+** on the group to start a conversation there, or drag an existing chat onto it. For Claude, Workspace Chats briefly focuses the chat and makes the move in Claude Code’s own group picker. The row shows **Moving to …** with a spinner, and a notification shows progress until Claude confirms. Keep the window focused during the move. Drag a Claude chat onto **Ungrouped** to take it out of its group. If you don’t need these groups in Claude Code, turn off [Claude: Sync Groups](#sync-groups-with-claude-code) for faster moves.
 
 ![New group name field above the chat list](docs/screenshots/v0.20.21/create-group.png)
 
@@ -69,7 +75,7 @@ Click the folder button and type the group name at the top of the list. Press En
 
 **Figure: The dashed outline shows where the chat will land when you release it.**
 
-To bring a chat back, choose **… → Show archived chats**, point to the conversation and select the restore button, or right-click it. The pencil renames a chat and leaves it archived. Codex uses its own archive. Chats archived here for Claude apply to this workspace’s sidebar. Renaming a Claude chat also renames it in Claude Code. An open chat uses Claude Code’s rename box, and a closed chat gets a title record in its saved history. Workspace Chats also reads Claude Code’s own archive. When it finds archived sessions in this workspace, **Archived** appears automatically unless you have chosen to hide it. Restoring one of those chats here does not change its archive in Claude Code.
+To bring a chat back, choose **… → Show archived chats**, point to the conversation and select the restore button, or right-click it. The pencil renames a chat and leaves it archived. Codex uses its own archive. Claude chats archived here are hidden in this workspace’s sidebar, and Claude Code [needs one more step](#known-limitations). Renaming a Claude chat also renames it in Claude Code. An open chat uses Claude Code’s rename box, and a closed chat gets a title record in its saved history. Workspace Chats also reads Claude Code’s own archive. When it finds archived sessions in this workspace, **Archived** appears automatically unless you have chosen to hide it. Restoring one of those chats here does not change its archive in Claude Code.
 
 When you archive or restore a Codex chat, it moves immediately. A spinner shows where it’s going while Codex responds. If the move fails, the chat returns to its previous group and VS Code shows a warning.
 
@@ -171,11 +177,11 @@ Select the countdown or **View details** to see the deadline in local time. To u
 
 #### Automatically use an expiring reset
 
-In VS Code **User** settings, search for `workspaceChats.autoUseCodexReset`. This setting is off by default. Turning it on allows Workspace Chats to use a banked reset **without asking for confirmation**. It applies across projects in this local profile. A workspace cannot turn it on.
+In VS Code **User** settings, search for `workspaceChats.codex.autoUseReset`. This setting is off by default. Turning it on allows Workspace Chats to use a banked reset **without asking for confirmation**. It applies across projects in this local profile. A workspace cannot turn it on.
 
-![Auto Use Codex Reset checked in VS Code User settings](docs/screenshots/v0.22.2/auto-reset-setting.png)
+![Codex: Auto Use Reset checked in VS Code User settings](docs/screenshots/v0.22.11/auto-reset-setting.png)
 
-**Figure: Enable Auto Use Codex Reset to use one expiring credit automatically.**
+**Figure: Turn on Codex: Auto Use Reset to use one expiring credit automatically.**
 
 When automatic use is on, the countdown ends with **(auto)**. Hover over it or focus it with the keyboard to see the local deadline and the ten-minute rule.
 
@@ -209,6 +215,23 @@ With both providers enabled, open **… → Model configuration (Codex)**. With 
 
 Open **… → Settings**. Choose **User** for all projects or **Workspace** for just this one. You can switch providers, choose whether Codex or Claude comes first, add topic emojis, move usage below the list or adjust when chat rows wrap.
 
+Settings for one provider sit under **Codex** or **Claude**, and their names start with it. **General** holds the rest.
+
+![Codex selected in the list of General, Codex and Claude settings, with five Codex settings beside it](docs/screenshots/v0.22.11/settings-by-provider.png)
+
+**Figure: Pick Codex or Claude to see only the settings for that provider.**
+
+**Upgrading from an older version?** Your choices are copied to the new names when you next open VS Code, and a workspace’s own choices when you open that workspace. The earlier names stay in `settings.json` for older versions, and you can delete them once every computer is up to date. Only `autoUseCodexReset` is removed. If you list a setting by name elsewhere, such as in `settingsSync.ignoredSettings`, add its new name there.
+
+| Earlier name | New name |
+| --- | --- |
+| `workspaceChats.enableCodex` | `workspaceChats.codex.enabled` |
+| `workspaceChats.syncWorkspaceGroups` | `workspaceChats.codex.syncGroups` |
+| `workspaceChats.autoUseCodexReset` | `workspaceChats.codex.autoUseReset` |
+| `workspaceChats.reopenRestoredChatsOnStartup` | `workspaceChats.codex.reopenRestoredChatsOnStartup` |
+| `workspaceChats.autoRefreshTabTitle` | `workspaceChats.codex.autoRefreshTabTitle` |
+| `workspaceChats.enableClaude` | `workspaceChats.claude.enabled` |
+
 ![Auto Title Emoji and the editable Title Emoji Rules in VS Code settings](docs/screenshots/v0.22.0/settings.png)
 
 **Figure: Search for `@ext:madorsky-net.workspace-chats emoji` to change the sidebar icons and matching rules.**
@@ -220,13 +243,30 @@ If you mostly use Claude, set **Workspace Chats → First Provider** to **Claude
 **Figure: With First Provider set to Claude, its usage and plus buttons come first.**
 
 
+## Sync groups with Claude Code
+
+**Claude: Sync Groups** is on by default. Groups you change here change in Claude Code, and the other way around. Each Claude move, archive or restore opens the chat briefly and needs the window focused.
+
+Turn it off in Settings or during setup if you only organize chats here. Claude chats then move at once, and Workspace Chats leaves Claude Code’s groups alone. Changes made in Claude Code don’t appear here either.
+
+To update Claude Code once, choose **… → Sync Claude groups now**. It moves only the chats whose group you changed here. You can cancel it and continue later.
+
+![More menu open with Sync Claude groups now highlighted](docs/screenshots/v0.22.8/sync-menu.png)
+
+**Figure: Sync Claude groups now appears while group sync with Claude Code is off, or when archived chats have not moved yet.**
+
+If you turn sync back on after moving chats, Workspace Chats asks whether to update Claude Code or use Claude Code’s groups. Your groups stay as they are until you choose.
+
 ## Known limitations
 
 Claude Code lets other extensions move a chat only into a group. These Claude actions therefore work differently:
 
 - **Ungrouping a Claude chat** moves it into a Claude Code group named **Ungrouped (Claude)**, which Workspace Chats creates the first time. Workspace Chats lists those chats under **Ungrouped**. Claude Code’s own sessions list shows **Ungrouped (Claude)** as an ordinary group.
+- **Archiving a Claude chat** hides it here and, with **Claude: Sync Groups** on, moves it to a Claude Code group named **Archived (Claude)**. Workspace Chats doesn’t show that group. Claude Code still lists the chats until you archive them there. In its sessions list, right-click **Archived (Claude)** and choose **Archive sessions**. In Claude Code’s classic look, select the chats in that group with Ctrl+click or Shift+click, then right-click and choose **Archive**.
+- **Restoring a Claude chat** here moves it out of **Archived (Claude)** and back to its group. Once Claude Code has archived a chat, unarchive it in Claude Code. It then returns here too.
+- **Claude chats archived earlier**, while sync was off or while Claude was running, stay where they are in Claude Code. Choose **… → Sync Claude groups now** to move them all. The action disappears when nothing is left and sync is on.
 - **Remove Group** removes a linked group from Workspace Chats. Claude chats move to **Ungrouped (Claude)** first. The empty group remains in Claude Code and reappears here if you add chats to it there.
-- **Claude moves need the window focused.** Each move briefly opens the chat and uses Claude Code’s group picker, so switching windows during a move cancels it.
+- **Synced Claude moves need the window focused.** Each move briefly opens the chat and uses Claude Code’s group picker, so switching windows during a move cancels it.
 
 ## Privacy and compatibility
 

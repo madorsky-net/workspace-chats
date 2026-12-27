@@ -3,6 +3,8 @@
 const vscode = require('vscode');
 const { randomUUID } = require('node:crypto');
 const path = require('node:path');
+const { localClaude } = require('./claudeGroups');
+const { readSetting, userSetting, migrateSettings } = require('./settings');
 const { syncSections, queueSectionCleanup, initializeSectionUpgrade, upgradePending } = require('./sections');
 const { Codex } = require('./rpc');
 const { SidebarView } = require('./sidebar');
@@ -22,14 +24,14 @@ const archiveReleaseWaitMs = 20000;
 const defaults = () => ({ groups: [], assignments: {}, pins: [], sort: 'updated', archived: false, seen: {} });
 
 function providerSelection(settings, codexInstalled, claudeInstalled) {
-  const codex = settings.get('enableCodex', true);
-  const claude = settings.get('enableClaude', false);
+  const codex = settings.get('codex.enabled') ?? true;
+  const claude = settings.get('claude.enabled') ?? false;
   return { codex: codex && codexInstalled, claude: claude && claudeInstalled,
     codexInstalled, claudeInstalled, missingCodex: codex && !codexInstalled, missingClaude: claude && !claudeInstalled };
 }
 
 function providers() {
-  return providerSelection(vscode.workspace.getConfiguration('workspaceChats'),
+  return providerSelection({ get: readSetting },
     !!vscode.extensions.getExtension('openai.chatgpt'), !!vscode.extensions.getExtension('anthropic.claude-code'));
 }
 
@@ -110,19 +112,23 @@ class Sidebar {
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (e.affectsConfiguration('workspaceChats.apiCostCurrency')) void configureRates();
         if (e.affectsConfiguration('chatgpt.runCodexInWindowsSubsystemForLinux') ||
-            e.affectsConfiguration('workspaceChats.enableCodex') || e.affectsConfiguration('workspaceChats.enableClaude')) {
+            e.affectsConfiguration('workspaceChats.codex.enabled') || e.affectsConfiguration('workspaceChats.claude.enabled')) {
           this.changeScope();
           return;
         }
-        if (e.affectsConfiguration('workspaceChats.syncWorkspaceGroups') || e.affectsConfiguration('workspaceChats.autoTitleEmoji')) {
+        if (e.affectsConfiguration('workspaceChats.codex.syncGroups') || e.affectsConfiguration('workspaceChats.autoTitleEmoji')) {
           this.sessions.renderFirstUse();
           refreshVisible();
         }
 
+        if (e.affectsConfiguration('workspaceChats.claude.syncGroups')) {
+          this.sessions.renderFirstUse();
+          void this.sessions.claudeSyncChanged();
+        }
         if (e.affectsConfiguration('workspaceChats.autoTitleEmoji') || e.affectsConfiguration('workspaceChats.titleEmojiRules') ||
           e.affectsConfiguration('workspaceChats.apiCostCurrency')) this.sessions.renderChats();
         if (e.affectsConfiguration('workspaceChats.usagePosition')) this.renderUsage();
-        if (e.affectsConfiguration('workspaceChats.autoUseCodexReset')) {
+        if (e.affectsConfiguration('workspaceChats.codex.autoUseReset')) {
           this.scheduleReset(this.resetLimits);
           this.renderUsage();
           this.sessions.renderDetails();
@@ -185,7 +191,7 @@ class Sidebar {
   async startEditors(restored) {
     const epoch = this.epoch;
     await this.restoreLastChat();
-    const mode = () => vscode.workspace.getConfiguration('workspaceChats').get('reopenRestoredChatsOnStartup');
+    const mode = () => readSetting('codex.reopenRestoredChatsOnStartup');
     const enabled = () => !this.closed && this.epoch === epoch && this.scope.folders.length &&
       ['always', 'onTimeout'].includes(mode());
     if (!restored.length || !enabled()) return;
@@ -425,7 +431,7 @@ class Sidebar {
 
   autoResetEnabled() {
     return !this.closed && this.providers?.codex === true && !!this.scope?.folders.length &&
-      vscode.workspace.getConfiguration('workspaceChats').inspect('autoUseCodexReset')?.globalValue === true;
+      vscode.workspace.getConfiguration('workspaceChats').inspect('codex.autoUseReset')?.globalValue === true;
   }
 
   scheduleReset(limits) {
@@ -676,21 +682,24 @@ class Sidebar {
   }
 
   sectionsEnabled() {
-    return this.preferences.sectionSync ?? vscode.workspace.getConfiguration('workspaceChats').get('syncWorkspaceGroups');
+    return this.preferences.sectionSync ?? readSetting('codex.syncGroups');
   }
 
-  async saveFirstUse(emoji, sections, codex, claude) {
+  claudeLocal() {
+    return localClaude(this.preferences, vscode.workspace.getConfiguration('workspaceChats'));
+  }
+
+  async saveFirstUse(emoji, sections, codex, claude, claudeGroups) {
     if (!this.scope.folders.length || this.context.globalState.get('workspaceChats.setupComplete') ||
         typeof emoji !== 'boolean' || typeof sections !== 'boolean') return;
     const settings = vscode.workspace.getConfiguration('workspaceChats');
     if (typeof codex !== 'boolean' || typeof claude !== 'boolean' || !(codex || claude)) return;
-    const choices = [['enableCodex', codex], ['enableClaude', claude], ['autoTitleEmoji', emoji]];
-    if (codex) choices.push(['syncWorkspaceGroups', sections]);
+    const choices = [['codex.enabled', codex], ['claude.enabled', claude], ['autoTitleEmoji', emoji]];
+    // Save this first: enabling Claude starts reading its groups.
+    if (claude && typeof claudeGroups === 'boolean') choices.unshift(['claude.syncGroups', claudeGroups]);
+    if (codex) choices.push(['codex.syncGroups', sections]);
     for (const [key, value] of choices) {
-      const current = settings.inspect(key);
-      if (value !== (current.globalValue ?? current.defaultValue)) {
-        await settings.update(key, value, vscode.ConfigurationTarget.Global);
-      }
+      if (value !== userSetting(key)) await settings.update(key, value, vscode.ConfigurationTarget.Global);
     }
     await this.context.globalState.update('workspaceChats.setupComplete', true);
     this.sessions.renderFirstUse();
@@ -824,7 +833,7 @@ class Sidebar {
     const target = this.titleRefreshTarget();
     if (!target || this.offeredTitles.has(target.id)) return;
     const { id, title } = target;
-    if (this.newTitleTabs.has(id) && vscode.workspace.getConfiguration('workspaceChats').get('autoRefreshTabTitle')) {
+    if (this.newTitleTabs.has(id) && readSetting('codex.autoRefreshTabTitle')) {
       if (this.rows.get(id)?.savedName === title && vscode.window.state.focused) await this.refreshTabTitle(target, true);
       return;
     }
@@ -843,7 +852,7 @@ class Sidebar {
       if (epoch !== this.epoch || target?.id !== id || target?.turnId !== turnId || target?.column !== column) return false;
       return !automatic || (vscode.window.state.focused && this.newTitleTabs.has(id) &&
         vscode.window.tabGroups.activeTabGroup.activeTab === originalTab && this.rows.get(id)?.savedName === title &&
-        vscode.workspace.getConfiguration('workspaceChats').get('autoRefreshTabTitle'));
+        readSetting('codex.autoRefreshTabTitle'));
     };
     if (!id || this.refreshingTitle || !sameTab()) return;
     this.refreshingTitle = true;
@@ -996,7 +1005,10 @@ class Sidebar {
   async removeGroup(node) {
     const removed = this.preferences.groups.find(g => g.id === node?.id);
     if (!removed) return;
-    if (removed.nativeClaudeId) {
+    if (removed.nativeClaudeId && this.claudeLocal()) {
+      // Keep the saved membership so a later sync knows these chats left the group.
+      this.preferences.hiddenClaudeGroups = [...new Set([...(this.preferences.hiddenClaudeGroups || []), removed.nativeClaudeId])];
+    } else if (removed.nativeClaudeId) {
       // Claude's deleteGroup is bound to its own context menu, not a group ID.
       const { readGroups, holding } = require('./claudeGroups');
       const scope = this.scope;
@@ -1063,7 +1075,7 @@ class Sidebar {
         if (this.sessions?.claudeRow(id)?.archived !== false) continue;
         const native = this.preferences.claudeMembership?.[id];
         const target = this.preferences.groups.find(g => g.id === group);
-        if (target ? !native || target.nativeClaudeId !== native : native) {
+        if (!this.claudeLocal() && (target ? !native || target.nativeClaudeId !== native : native)) {
           claude.push(id);
           continue; // Only an observed native assignment may commit this move.
         }
@@ -1167,10 +1179,13 @@ class Sidebar {
     try {
       const action = 'Archive All Chats';
       const choice = await vscode.window.showWarningMessage(
-        'Archive ' + ids.length + (ids.length === 1 ? ' chat' : ' chats') + ' in ?' + (group?.label || 'Ungrouped') + '??',
-        { modal: true, detail: 'Includes filtered chats from enabled providers. Open, busy or locked chats are skipped. Claude chats are archived only in Workspace Chats. The group stays in place.' }, action);
+        'Archive ' + ids.length + (ids.length === 1 ? ' chat' : ' chats') + ' in “' + (group?.label || 'Ungrouped') + '”?',
+        { modal: true, detail: 'Includes filtered chats from enabled providers. Open, busy or locked chats are skipped. ' +
+          (this.claudeLocal() ? 'Claude chats are archived only in Workspace Chats.' :
+            'Each Claude chat opens briefly while it moves to “Archived (Claude)” in Claude Code. Keep this window focused.') + ' The group stays in place.' }, action);
       if (choice !== action || epoch !== this.epoch) return;
       let count = 0, failed = 0;
+      const claude = [];
       await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Archiving chats', cancellable: true },
         async (progress, token) => {
           for (const id of ids) {
@@ -1188,12 +1203,14 @@ class Sidebar {
               } else {
                 if ([...this.sessions.claudeTabs(true).values()].includes(id)) continue;
                 await this.sessions.changeClaude(id, { archived: true });
+                claude.push(id);
               }
               count++;
             } catch { failed++; }
           }
         });
       if (epoch !== this.epoch || this.closed) return;
+      if (claude.length) this.sessions.syncClaudeArchive(claude);
       if (count && this.providers.codex) await this.reloadAfterChange();
       const summary = 'Archived ' + count + ' of ' + ids.length + ' chats. Skipped ' + (ids.length - count - failed) + '.';
       if (failed) return vscode.window.showWarningMessage(summary + ' Could not archive ' + failed + '.');
@@ -1420,46 +1437,6 @@ class Sidebar {
   }
 }
 
-// VS Code derives the displayed setting category from the key prefix.
-// Copy each explicit value at its original scope before removing the old key.
-// 0.20.86 and earlier read codexChats.* settings. Copy each value once per scope
-// and keep the old key, so a rollback or a synced machine on an older version
-// still sees it. A marker per scope stops a later Reset from bringing it back.
-const migrationMarker = 'settingsMigratedFromCodexChats';
-
-async function migrateSettings(context) {
-  const { Global, Workspace, WorkspaceFolder } = vscode.ConfigurationTarget;
-  const scopes = [[Global, 'globalValue', undefined, context.globalState, migrationMarker],
-    [Workspace, 'workspaceValue', undefined, context.workspaceState, migrationMarker]];
-  if (vscode.workspace.workspaceFile) {
-    for (const folder of vscode.workspace.workspaceFolders || []) {
-      scopes.push([WorkspaceFolder, 'workspaceFolderValue', folder.uri, context.workspaceState, migrationMarker + ':' + folder.uri.toString()]);
-    }
-  }
-  // Settings Sync carries the User marker, so another machine cannot redo a finished copy.
-  context.globalState.setKeysForSync?.([migrationMarker]);
-  const properties = require('../package.json').contributes.configuration.properties;
-  let failed = false;
-  for (const [target, field, uri, state, marker] of scopes) {
-    if (state.get(marker)) continue;
-    const config = () => vscode.workspace.getConfiguration(undefined, uri);
-    let complete = true;
-    for (const [key, spec] of Object.entries(properties)) {
-      if (!key.startsWith('workspaceChats.') || spec.scope === 'machine' || uri && spec.scope !== 'resource') continue;
-      const old = key.replace(/^workspaceChats\./, 'codexChats.');
-      const value = config().inspect(old)?.[field];
-      if (value === undefined || config().inspect(key)?.[field] !== undefined) continue;
-      try {
-        await config().update(key, value, target);
-        if (config().inspect(key)?.[field] === undefined) complete = false;
-      } catch { complete = false; }
-    }
-    if (complete) await state.update(marker, true);
-    else failed = true;
-  }
-  if (failed) void vscode.window.showWarningMessage('Workspace Chats could not copy all settings from their earlier codexChats names. Check settings.json.');
-}
-
 async function activate(context) {
   await initializeSectionUpgrade(context.globalState, context.workspaceState.get(stateKey));
   await migrateSettings(context);
@@ -1473,6 +1450,7 @@ async function activate(context) {
     markRead: (n) => sidebar.mark(n, 'read'), markUnread: (n) => sidebar.mark(n, 'unread'),
     copyId: (n) => sidebar.rows.has(n?.id) && vscode.env.clipboard.writeText(n.id),
     reopen: (n) => sidebar.reopen(n), rename: (n) => sidebar.sessions.beginRename(n?.id), move: (n) => sidebar.move(n), pin: (n) => sidebar.pin(n, true), unpin: (n) => sidebar.pin(n, false), sort: () => sidebar.sort(),
+    syncClaudeGroups: () => sidebar.sessions.syncClaudeNow(),
     checkClaudeArchive: async () => {
       const scope = sidebar.scope;
       await sidebar.sessions.refreshClaude(true);

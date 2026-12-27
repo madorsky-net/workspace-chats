@@ -3,6 +3,7 @@ run-name: "${{ inputs.operation || 'preview' }} · ${{ inputs.commit || github.s
 on:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   workflow_dispatch:
@@ -28,7 +29,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    if: (github.event_name == 'pull_request' && !github.event.pull_request.draft) || github.ref == 'refs/heads/main'
     runs-on: windows-latest
     outputs:
       version: ${{ steps.build.outputs.version }}
