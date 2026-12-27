@@ -31,7 +31,7 @@ class Activity {
       const hasStart = db.prepare('PRAGMA table_info(thread_turns)').all().some(column => column.name === 'started_at');
       this.latest = db.prepare('SELECT turn_id, status' + (hasStart ? ', started_at' : '') +
         ' FROM thread_turns WHERE thread_id = ? ORDER BY rollout_ordinal DESC LIMIT 1');
-      // A structured async question can outlive the tool call that posted it.
+      // Protect drafts during tab title refresh. History cannot establish a live input request.
       // Selecting only ordinal numbers keeps question text and tool arguments out of JS.
       this.question = db.prepare(
         "SELECT max(CASE WHEN item_type='userMessage' THEN rollout_ordinal END) AS answer, " +

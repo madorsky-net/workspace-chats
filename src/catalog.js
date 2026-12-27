@@ -44,7 +44,6 @@ function displayState(chat, observation, seen) {
   if (chat.archived) return 'archived';
   if (active && chat.flags.includes('waitingOnApproval')) return 'approval';
   if (active && chat.flags.includes('waitingOnUserInput')) return 'waiting';
-  if (observation?.pendingQuestion && (active || storedActive || observation.status === 'completed')) return 'question';
   if (active || storedActive && observation.owner === 'present') return 'running';
   if (storedActive) return 'recorded';
   if (chat.status === 'systemError' || observation?.status === 'failed') return 'failed';
@@ -63,7 +62,6 @@ const states = {
   unread: { mark: 'unread', detail: '' },
   running: { mark: 'working', detail: 'Codex is working on the current turn.' },
   waiting: { mark: 'waiting', detail: 'Codex is waiting for your input to continue.' },
-  question: { mark: 'waiting', detail: 'Codex asked a question and has no recorded reply from you yet.' },
   approval: { mark: 'waiting', detail: 'Open the chat to review a permission request.' },
   finished: { detail: 'The latest turn finished.' },
   idle: { detail: 'Codex reports that the chat is idle.' },

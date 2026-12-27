@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Show **Needs input** for live Codex requests only. Finished replies follow the usual unread and read rules even if they contain a question. Local build 0.23.0, issue #185, PR #186.
+
 - Move Codex chats immediately on archive or restore and show a warning if the move fails. Right-click a pinned Codex or Claude chat in **Archived** to unpin it there. Local build 0.23.0, issue #170, PR #172.
 
 - With **Claude: Sync Groups** on, archiving a Claude chat moves it to a Claude Code group named **Archived (Claude)**, and restoring it moves it back. Archive that group in Claude Code to finish. For Claude chats archived earlier, run **… → Sync Claude groups now** once. Local build 0.23.0, issue #138, PR #161.
