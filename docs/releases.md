@@ -42,9 +42,11 @@ Each CI build uses the [stable release index](https://update.code.visualstudio.c
 | Draft PR, including new pushes | Skip | Skip | Skip | 0 |
 | Ready PR, including marking a draft ready | Latest eligible patch of every minor | Latest eligible release only | Same as macOS | 8 + 1 + 1 = 10 |
 | Preview or manual check | Same as ready PR | Same as ready PR | Same as ready PR | 10 |
-| Stable release | Every eligible release | Every eligible release | Every eligible release | 13 × 3 = 39 |
+| Stable release | Every eligible release | Latest eligible release only | Every eligible release | 13 + 1 + 13 = 27 |
 
-On 28 December 2026 UTC the window starts on 28 October. The minimum is 1.144.1. The eight Windows preview versions are 1.144.1, 1.145.3, 1.146.0, 1.147.0, 1.148.0, 1.149.1, 1.150.0 and 1.151.1. macOS and Linux each run 1.151.1. A stable release tests all eight versions plus 1.145.0, 1.145.1, 1.145.2, 1.149.0 and 1.151.0 on every platform. One day earlier 1.144.0 still qualified, giving 42 stable jobs. Counts change as the window moves.
+On 28 December 2026 UTC the window starts on 28 October. The minimum is 1.144.1. The eight Windows preview versions are 1.144.1, 1.145.3, 1.146.0, 1.147.0, 1.148.0, 1.149.1, 1.150.0 and 1.151.1. macOS and Linux each run 1.151.1. A stable release tests all eight versions plus 1.145.0, 1.145.1, 1.145.2, 1.149.0 and 1.151.0 on Windows and Linux. macOS runs 1.151.1. One day earlier 1.144.0 still qualified, giving 29 stable jobs. Counts change as the window moves.
+
+Hosted macOS arm64 runners have limited availability. Jobs can time out in the queue before any tests start, delaying the entire release. We require one macOS check on the latest eligible editor and test the full version range on Windows and Linux. Older macOS-specific regressions may go undetected.
 
 Run `node tools/editor-versions.cjs` to inspect both lists. Use `--preview` or `--stable` for expanded jobs. The [compatibility skill](../.agents/skills/update-workspace-chats-compatibility/SKILL.md) uses `--write-minimum` to refresh the source manifest snapshot for local builds. The selector starts archive lookups at the last reviewed minimum and drops it once it expires. CI computes the minimum and jobs once per build and packages that minimum into the VSIX. The exact minimum runs in the stable matrix even if a newer patch represents that minor in previews. Missing release data stops the build.
 
