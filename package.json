@@ -136,7 +136,7 @@
             "type": "boolean",
             "default": false,
             "scope": "window",
-            "description": "Keep groups in sync with Claude Code. Each synced move opens the chat briefly and requires window focus. With sync off, use the … menu to sync Claude groups once."
+            "description": "Keep groups in sync with Claude Code, including archived chats. Each synced move opens the chat briefly and requires window focus. With sync off, use the … menu to sync Claude groups once."
           }
         }
       }

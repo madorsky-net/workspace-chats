@@ -4,6 +4,7 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- With **Claude: Sync Groups** on, archiving a Claude chat moves it to a Claude Code group named **Archived (Claude)**, and restoring it moves it back. Archive that group in Claude Code to finish. For Claude chats archived earlier, run **… → Sync Claude groups now** once. Local build 0.23.0, issue #138, PR #161.
 - Claude group sync now defaults to off like Codex section sync. Saved settings still apply. If you used the previous default, enable **Claude: Sync Groups** to continue syncing automatically or choose **… → Sync Claude groups now** for a one-time update. Local build 0.23.0, issue #180, PR #181.
 - Show the Claude weekly reset countdown again when the reset falls in the next calendar year. Claude Code then adds the year to the date. Local build 0.22.13, issue #178, PR #179.
 - New builds support a rolling two months of stable VS Code releases. Check Windows, macOS and Linux before publishing, and skip draft PR builds. Issue #176, PR #177.

@@ -1141,10 +1141,13 @@ class Sidebar {
     try {
       const action = 'Archive All Chats';
       const choice = await vscode.window.showWarningMessage(
-        'Archive ' + ids.length + (ids.length === 1 ? ' chat' : ' chats') + ' in ?' + (group?.label || 'Ungrouped') + '??',
-        { modal: true, detail: 'Includes filtered chats from enabled providers. Open, busy or locked chats are skipped. Claude chats are archived only in Workspace Chats. The group stays in place.' }, action);
+        'Archive ' + ids.length + (ids.length === 1 ? ' chat' : ' chats') + ' in “' + (group?.label || 'Ungrouped') + '”?',
+        { modal: true, detail: 'Includes filtered chats from enabled providers. Open, busy or locked chats are skipped. ' +
+          (this.claudeLocal() ? 'Claude chats are archived only in Workspace Chats.' :
+            'Each Claude chat opens briefly while it moves to “Archived (Claude)” in Claude Code. Keep this window focused.') + ' The group stays in place.' }, action);
       if (choice !== action || epoch !== this.epoch) return;
       let count = 0, failed = 0;
+      const claude = [];
       await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Archiving chats', cancellable: true },
         async (progress, token) => {
           for (const id of ids) {
@@ -1162,12 +1165,14 @@ class Sidebar {
               } else {
                 if ([...this.sessions.claudeTabs(true).values()].includes(id)) continue;
                 await this.sessions.changeClaude(id, { archived: true });
+                claude.push(id);
               }
               count++;
             } catch { failed++; }
           }
         });
       if (epoch !== this.epoch || this.closed) return;
+      if (claude.length) this.sessions.syncClaudeArchive(claude);
       if (count && this.providers.codex) await this.reloadAfterChange();
       const summary = 'Archived ' + count + ' of ' + ids.length + ' chats. Skipped ' + (ids.length - count - failed) + '.';
       if (failed) return vscode.window.showWarningMessage(summary + ' Could not archive ' + failed + '.');

@@ -55,7 +55,7 @@ With **Sync workspace groups** enabled, a group gets a Codex section when you ad
 
 **Figure: The line above Support shows where Planning and its chat will move.**
 
-Right-click a group and choose **Archive All Chats** to archive its conversations and keep the group. The confirmation includes chats hidden by filters. Open, busy and locked chats are skipped. Claude archives apply only in Workspace Chats.
+Right-click a group and choose **Archive All Chats** to archive its conversations and keep the group. The confirmation includes chats hidden by filters. Open, busy and locked chats are skipped. Claude archives work [a little differently](#known-limitations).
 
 ![Group menu with Archive All Chats selected](docs/screenshots/v0.20.22/archive-menu.png)
 
@@ -77,7 +77,7 @@ With [Claude: Sync Groups](#sync-groups-with-claude-code) enabled, Workspace Cha
 
 **Figure: The dashed outline shows where the chat will land when you release it.**
 
-To bring a chat back, choose **… → Show archived chats**, point to the conversation and select the restore button, or right-click it. The pencil renames a chat and leaves it archived. Codex uses its own archive. Chats archived here for Claude apply to this workspace’s sidebar. Renaming a Claude chat also renames it in Claude Code. An open chat uses Claude Code’s rename box, and a closed chat gets a title record in its saved history. Workspace Chats also reads Claude Code’s own archive. When it finds archived sessions in this workspace, **Archived** appears automatically unless you have chosen to hide it. Restoring one of those chats here does not change its archive in Claude Code.
+To bring a chat back, choose **… → Show archived chats**, point to the conversation and select the restore button, or right-click it. The pencil renames a chat and leaves it archived. Codex uses its own archive. Claude chats archived here are hidden in this workspace’s sidebar, and Claude Code [needs one more step](#known-limitations). Renaming a Claude chat also renames it in Claude Code. An open chat uses Claude Code’s rename box, and a closed chat gets a title record in its saved history. Workspace Chats also reads Claude Code’s own archive. When it finds archived sessions in this workspace, **Archived** appears automatically unless you have chosen to hide it. Restoring one of those chats here does not change its archive in Claude Code.
 
 ![Archived group with rename and restore buttons on a sample chat](docs/screenshots/v0.20.29/archived-buttons.png)
 
@@ -242,15 +242,15 @@ If you mostly use Claude, set **Workspace Chats → First Provider** to **Claude
 
 **Claude: Sync Groups** is off by default, just like Codex section sync. Claude chats move immediately within Workspace Chats. Group changes in either app stay in that app.
 
-For two-way sync, select **Sync groups with Claude Code** during setup or enable **Claude: Sync Groups** in Settings. Each synced move opens the chat briefly and requires the window to stay focused.
+For two-way sync, select **Sync groups with Claude Code** during setup or enable **Claude: Sync Groups** in Settings. Moving, archiving or restoring a synced chat opens it briefly and requires the window to stay focused.
 
 **Upgrading?** Saved user and workspace settings still apply. If you relied on the previous default, turn sync on in Settings to keep syncing automatically. Leaving the box checked during earlier setup may have left the setting unset.
 
-To update Claude Code once, choose **… → Sync Claude groups now**. It moves only the chats whose group you changed here. You can cancel it and continue later.
+To update Claude Code once, choose **… → Sync Claude groups now**. It applies pending group changes, including archives and restores. You can cancel it and continue later.
 
 ![More menu open with Sync Claude groups now highlighted](docs/screenshots/v0.22.8/sync-menu.png)
 
-**Figure: Sync Claude groups now appears while group sync with Claude Code is off.**
+**Figure: Sync Claude groups now appears while group sync with Claude Code is off, or when archived chats have not moved yet.**
 
 If you turn sync back on after moving chats, Workspace Chats asks whether to update Claude Code or use Claude Code’s groups. Your groups stay as they are until you choose.
 
@@ -259,6 +259,9 @@ If you turn sync back on after moving chats, Workspace Chats asks whether to upd
 Claude Code lets other extensions move a chat only into a group. These Claude actions therefore work differently:
 
 - With sync on, **ungrouping a Claude chat** moves it into a Claude Code group named **Ungrouped (Claude)**, which Workspace Chats creates the first time. Workspace Chats lists those chats under **Ungrouped**. Claude Code’s own sessions list shows **Ungrouped (Claude)** as an ordinary group.
+- **Archiving a Claude chat** hides it here and, with **Claude: Sync Groups** on, moves it to a Claude Code group named **Archived (Claude)**. Workspace Chats doesn’t show that group. Claude Code still lists the chats until you archive them there. In its sessions list, right-click **Archived (Claude)** and choose **Archive sessions**. In Claude Code’s classic look, select the chats in that group with Ctrl+click or Shift+click, then right-click and choose **Archive**.
+- **Restoring a Claude chat** here moves it back to its group on the next sync. Once Claude Code has archived a chat, unarchive it in Claude Code. If it remains in **Archived (Claude)**, choose **… → Sync Claude groups now** before archiving that group again.
+- **Claude chats archived earlier**, while sync was off or while Claude was running, stay where they are in Claude Code. Choose **… → Sync Claude groups now** to move them all. The action disappears when nothing is left and sync is on.
 - With sync on, **Remove Group** removes a linked group from Workspace Chats. Claude chats move to **Ungrouped (Claude)** first. The empty group remains in Claude Code and reappears here if you add chats to it there.
 - **Synced Claude moves need the window focused.** Each move briefly opens the chat and uses Claude Code’s group picker, so switching windows during a move cancels it.
 
