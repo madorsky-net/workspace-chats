@@ -24,7 +24,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: workspace-chats-marketplace
+  group: ${{ github.event_name == 'pull_request' && format('workspace-chats-pr-{0}', github.event.pull_request.number) || 'workspace-chats-marketplace' }}
   queue: max
 
 jobs:
@@ -101,7 +101,7 @@ jobs:
   compatibility:
     name: Test VS Code ${{ matrix.editor }} (${{ matrix.os }})
     needs: build
-    runs-on: ${{ matrix.os == 'linux' && 'ubuntu-latest' || format('{0}-latest', matrix.os) }}
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:

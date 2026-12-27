@@ -27,6 +27,7 @@ test('28 December window gives 8/3/3 previews and 13/13/13 stable with the same 
   for (const [stage, count] of [['preview', 14], ['stable', 39]]) {
     const jobs = matrix(plan, stage);
     assert.equal(jobs.length, count);
+    for (const job of jobs) assert.equal(job.runner, { windows: 'windows-latest', macos: 'macos-15', linux: 'ubuntu-latest' }[job.os]);
     assert.equal(new Set(jobs.map(j => j.os + j.editor)).size, count);
   }
 });

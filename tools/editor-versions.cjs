@@ -40,8 +40,9 @@ function selectVersions(releases, now) {
 
 function matrix(plan, stage) {
   if (!['preview', 'stable'].includes(stage)) throw Error('Choose preview or stable');
+  const runners = { windows: 'windows-latest', macos: 'macos-15', linux: 'ubuntu-latest' };
   return Object.entries(plan[stage]).flatMap(([os, versions]) =>
-    versions.map(editor => ({ os, editor })));
+    versions.map(editor => ({ os, editor, runner: runners[os] })));
 }
 
 async function request(url, method = 'GET') {
