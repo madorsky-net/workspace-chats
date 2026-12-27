@@ -215,7 +215,13 @@ Choose **… → Open Orchestrator** in Workspace Chats. The first menu item ope
 
 **Figure: In a wide sidebar, Create group stays on the toolbar and Open Orchestrator is still first.**
 
-The bridge is bundled with this extension. The dashboard is a separate local companion. Starting it requires the companion files in `%USERPROFILE%\.session-deck\orchestrator` and either the Codex Python runtime or a standard per-user Python 3.12–3.14 installation. The extension checks the local service on port 47631 before opening it. It never downloads a companion or runs a launcher from your workspace.
+When a connected companion reports pending approvals, questions or failures, click the waiting count in the VS Code status bar to open the next chat in its original workspace. Questions and approvals come first. Resolve requests in the native editor. Hidden workspaces are excluded. The indicator disappears when the queue is empty or the companion disconnects.
+
+![Two chats waiting in the status bar](docs/screenshots/v0.22.7/next-waiting.png)
+
+**Figure: The status bar opens the next waiting chat.**
+
+The bridge is bundled with this extension. The dashboard is a separate private preview. If you received the companion, run its **Install Orchestrator.ps1** script from the supplied folder. Leave the setting off if you do not have the companion. Starting it requires the companion files in `%USERPROFILE%\.session-deck\orchestrator` and either the Codex Python runtime or a standard per-user Python 3.12–3.14 installation. The extension checks the local service on port 47631 before opening it. It never downloads a companion or runs a launcher from your workspace.
 
 While connected, Workspace Chats shares workspace paths, editor details, open chat IDs and activity states in `%USERPROFILE%\.session-deck`. Programs running as your user can read these details and request a native Codex or Claude editor by session ID. The bridge does not share messages. The dashboard reads local provider history independently. Turning off the bridge hides the menu item and disconnects the window. Use the companion’s stop launcher to stop the dashboard itself.
 

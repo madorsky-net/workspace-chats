@@ -260,7 +260,7 @@ class Sidebar {
     }
     const initialTab = vscode.window.tabGroups.activeTabGroup.activeTab;
     const epoch = this.epoch;
-    const shouldRestore = () => epoch === this.epoch && !this.closed && (claude || this.startupPhase === 'ready') &&
+    const shouldRestore = () => !this.bridgeRequested && epoch === this.epoch && !this.closed && (claude || this.startupPhase === 'ready') &&
       initialTab === vscode.window.tabGroups.activeTabGroup.activeTab && this.activeLastChat() !== id &&
       vscode.workspace.getConfiguration('workspaceChats').get('restoreLastChatOnStartup');
     this.restoringChat = true;
@@ -304,6 +304,7 @@ class Sidebar {
     this.activity.close();
     this.fallback.clear();
     this.rows.clear();
+    this.bridgeObserved = 0;
     this.reading.clear();
     this.hasChatSnapshot = false;
     this.activeId = undefined;
@@ -639,6 +640,7 @@ class Sidebar {
       this.tree.event.fire();
     });
     this.rows = rows;
+    this.bridgeObserved = Date.now();
     if (draft && candidates.length && this.nativeDrafts.get(draftTab) === draft) {
       await this.matchNativeDraft(draftTab, draft, candidates, writers);
       if (epoch !== this.epoch) return;
@@ -1419,8 +1421,10 @@ async function activate(context) {
   await initializeSectionUpgrade(context.globalState, context.workspaceState.get(stateKey));
   await migrateSettings(context);
   const sidebar = new Sidebar(context);
-  context.subscriptions.push(localBridge(vscode, sidebar, id => openEditor(sessionUri(id))));
+  const bridge = localBridge(vscode, sidebar, id => openEditor(sessionUri(id)));
+  context.subscriptions.push(bridge);
   const handlers = {
+    nextWaiting: () => bridge.next(),
     modelDefaults: () => sidebar.chooseModelDefaults(),
     new: () => sidebar.newChat(), open: (n) => sidebar.open(n), find: () => sidebar.find(), refresh: () => sidebar.refresh(true),
     usageDetails: () => sidebar.usageDetails(), statusKey: () => showStatusKey(sidebar.icons),

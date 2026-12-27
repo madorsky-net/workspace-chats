@@ -159,7 +159,10 @@ exports.run = async function () {
         fs.writeFileSync(file.replace(/\.window$/, '.request'), JSON.stringify({
           nonce, target, expires: Date.now() + 15000, provider: 'Codex', id: fixture.ids[0] }));
         const reply = path.join(dir, nonce + '.reply');
-        await wait(() => fs.existsSync(reply) && fs.readFileSync(reply, 'utf8') === 'ok', 'No bridge reply');
+        await wait(() => fs.existsSync(reply), 'No bridge reply');
+        const ack = fs.readFileSync(reply, 'utf8');
+        assert.equal(ack, vscode.window.state.focused ? 'ok' : 'unconfirmed');
+        if (ack === 'ok') assert.equal(sidebar.activeLastChat(), fixture.ids[0]);
         await wait(() => tabs().some(tab => tab.input.uri.path.endsWith(fixture.ids[0])), 'Missing native chat');
         await setting.update('enableLocalBridge', undefined, vscode.ConfigurationTarget.Global);
         await wait(() => !menu(), 'Open Orchestrator did not hide on reset');

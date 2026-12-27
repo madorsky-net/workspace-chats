@@ -19,7 +19,7 @@ function probe() {
         ? 'ready' : 'occupied');
       response.destroy();
     });
-    req.once('error', error => resolve(error.code === 'ECONNREFUSED' ? 'offline' : 'occupied'));
+    req.once('error', error => resolve(error.code === 'ECONNREFUSED' ? 'offline' : 'unresponsive'));
     const timer = setTimeout(() => req.destroy(new Error('Timeout')), 1200);
     req.once('close', () => clearTimeout(timer));
   });
@@ -40,7 +40,9 @@ function start() {
       cwd, shell: false, windowsHide: true, detached: true, stdio: 'ignore',
     });
     child.once('error', () => reject(new Error('Could not start Workspace Chat Orchestrator. Check its installation.')));
-    child.once('spawn', () => { child.unref(); resolve(); });
+    let failed = false;
+    child.once('exit', code => { failed = code !== 0; });
+    child.once('spawn', () => { child.unref(); resolve({ get failed() { return failed; } }); });
   });
 }
 
@@ -48,14 +50,17 @@ async function launch({ enabled, open, check = probe, run = start, wait = delay 
   if (!enabled()) return;
   let status = await check();
   if (status === 'offline' && enabled()) {
-    await run();
-    for (let i = 0; i < 50 && enabled(); i++) {
+    const child = await run();
+    const end = Date.now() + 10000;
+    for (let i = 0; i < 50 && Date.now() < end && enabled(); i++) {
       await wait(200);
       status = await check();
-      if (status !== 'offline') break;
+      if (status === 'ready' || status === 'occupied') break;
+      if (child?.failed) throw new Error('Workspace Chat Orchestrator exited during startup. Run its launcher to see the error or reinstall the companion.');
     }
   }
   if (!enabled()) return;
+  if (status === 'unresponsive') throw new Error('The service on port 47631 is not responding. Restart Workspace Chat Orchestrator.');
   if (status === 'occupied') throw new Error('Another service is using port 47631. Check Workspace Chat Orchestrator and retry.');
   if (status !== 'ready') throw new Error('Workspace Chat Orchestrator did not start. Check the companion installation.');
   if (!await open(origin)) throw new Error('Could not open Workspace Chat Orchestrator in the default browser.');

@@ -57,6 +57,36 @@ test('orchestrator reports missing companion and startup timeout without opening
   await assert.rejects(launch({ ...options, run: () => {} }), /did not start/);
 });
 
+test('a handoff needs a focused matching editor and clears Claude unread only on confirmation', async () => {
+  const { openAndConfirm } = require('../src/bridge');
+  const req = { provider: 'Claude', id: randomUUID(), expires: Date.now() + 10000 };
+  const key = 'claude:' + req.id, seen = [];
+  const api = { extensions: { getExtension: () => ({ activate: async () => {} }) }, window: { state: { focused: false } },
+    commands: { executeCommand: async () => {} }, ViewColumn: { Active: -1 } };
+  const sidebar = { sessions: { changeClaude: async id => seen.push(id) },
+    preferences: { claude: { [key]: { unread: true } } }, activeLastChat: () => key };
+  const open = () => openAndConfirm(api, sidebar, req, async () => {}, () => true, async () => {});
+  assert.equal(await open(), 'unconfirmed');
+  api.window.state.focused = true;
+  sidebar.activeLastChat = () => 'other';
+  assert.equal(await open(), 'unconfirmed');
+  assert.deepEqual(seen, []);
+  sidebar.activeLastChat = () => key;
+  assert.equal(await open(), 'ok');
+  assert.deepEqual(seen, [key]);
+  req.provider = 'Codex';
+  assert.equal(await open(), 'unconfirmed');
+  sidebar.activeLastChat = () => req.id;
+  assert.equal(await open(), 'ok');
+});
+
+test('launcher distinguishes early exit from an unresponsive service', async () => {
+  const { launch } = require('../src/orchestrator');
+  const opts = { enabled: () => true, check: () => 'offline', wait: () => {}, run: () => ({ failed: true }), open: () => assert.fail() };
+  await assert.rejects(launch(opts), /exited during startup/);
+  await assert.rejects(launch({ ...opts, check: () => 'unresponsive' }), /not responding/);
+});
+
 test('local bridge requires user opt-in, targets one trusted window and stops on disable', async t => {
   const { localBridge } = require('../src/bridge');
   const spec = require('../package.json').contributes.configuration.properties['workspaceChats.enableLocalBridge'];
@@ -64,19 +94,20 @@ test('local bridge requires user opt-in, targets one trusted window and stops on
   assert.equal(spec.scope, 'machine');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bridge-'));
   const calls = [], id = randomUUID(), folder = 'C:\\Project';
-  let enabled, onChange, tick;
+  let enabled, onChange, trust, tick, selected;
   const configuration = { inspect: () => ({ workspaceValue: true, globalValue: enabled }) };
   const workspace = { isTrusted: true, getConfiguration: () => configuration,
     workspaceFolders: [{ uri: { scheme: 'file', fsPath: folder } }],
     onDidChangeConfiguration: fn => { onChange = () => fn({ affectsConfiguration: () => true }); return { dispose() {} }; },
+    onDidGrantWorkspaceTrust: fn => { trust = fn; return { dispose() {} }; },
     onDidChangeWorkspaceFolders: () => ({ dispose() {} }) };
-  const api = { workspace, env: {}, window: { state: {} }, ViewColumn: { Active: -1 },
-    extensions: { getExtension: () => true }, commands: { executeCommand: (...args) => calls.push(args) } };
-  const sidebar = { rows: new Map([[id, { id, display: 'approval', title: 'private' }]]),
+  const api = { workspace, env: {}, window: { state: { focused: true } }, ViewColumn: { Active: -1 },
+    extensions: { getExtension: () => true }, commands: { executeCommand: (...args) => { selected = 'claude:' + args[1]; calls.push(args); } } };
+  const sidebar = { activeLastChat: () => selected, bridgeObserved: Date.now(), preferences: {}, refreshHistory: async () => {}, rows: new Map([[id, { id, display: 'approval', title: 'private' }]]),
     openIds: new Set([id]), sessions: { claudeTabs: () => new Map() } };
   const run = t.mock.method(global, 'setInterval', fn => { tick = fn; return undefined; });
   fs.writeFileSync(path.join(dir, 'online'), '');
-  const bridge = localBridge(api, sidebar, value => calls.push(value), dir, 'win32');
+  const bridge = localBridge(api, sidebar, value => { selected = value; calls.push(value); }, dir, 'win32');
   t.after(() => { bridge.dispose(); fs.rmSync(dir, { recursive: true, force: true }); });
   assert.equal(run.mock.callCount(), 0);
   enabled = true;
@@ -87,7 +118,7 @@ test('local bridge requires user opt-in, targets one trusted window and stops on
   onChange();
   assert.equal(run.mock.callCount(), 0);
   delete api.env.remoteName;
-  onChange();
+  trust();
   const files = () => fs.readdirSync(dir).filter(p => p.endsWith('.window'));
   const until = async fn => {
     for (let i = 0; i < 100; i++) { if (fn()) return; await new Promise(r => setTimeout(r, 10)); }
@@ -100,13 +131,16 @@ test('local bridge requires user opt-in, targets one trusted window and stops on
   assert.equal(JSON.parse(data).states[id], 'approval');
   const request = file.replace(/\.window$/, '.request');
   async function send(extra) {
-    fs.writeFileSync(request, JSON.stringify({ target: folder, provider: 'Codex', id, nonce: randomUUID(),
+    const nonce = randomUUID();
+    fs.writeFileSync(request, JSON.stringify({ target: folder, provider: 'Codex', id, nonce,
       expires: Date.now() + 10000, ...extra }));
     for (let i = 0; i < 20 && fs.existsSync(request); i++) {
       await new Promise(r => setTimeout(r, 10));
       await tick();
     }
     assert.ok(!fs.existsSync(request));
+    if (!extra.target && extra.expires !== 0 && !extra.nonce && !extra.id && extra.provider !== 'shell')
+      await until(() => fs.existsSync(path.join(dir, nonce + '.reply')));
   }
   for (const invalid of [{ target: 'other' }, { expires: 0 }, { provider: 'shell' }, { id: '../bad' }, { nonce: '../bad' }])
     await send(invalid);
@@ -446,6 +480,26 @@ test('Claude CLI limits use only labeled usage, with a separate reset per window
   assert.match(meters(rows), />12%<.*>33%<.*>25%</);
   assert.doesNotMatch(meters(rows), /left/);
   assert.deepEqual(parseUsage('Usage credits are off. 40% used'), []);
+});
+
+test('Claude limits parse when headings carry a promotional multiplier', () => {
+  const { parseUsage } = require('../src/claudeUsage');
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const now = +new Date(2026, 11, 30, 22);
+  const reset = ' used Resets 1am (' + tz + ')';
+  const rows = parseUsage('Current session · 2x\x1b[32m▌X▌ ┃X 7%' + reset +
+    'Current week (all models) · Up to 1.5x ██ 42%' + reset +
+    'Current week (Fable) ██ 100%' + reset, now);
+  assert.deepEqual(rows.map(({ label, used }) => [label, used]),
+    [['5-hour limit', 7], ['Weekly limit', 42], ['Fable weekly', 100]]);
+  assert.ok(rows.every(row => row.reset === +new Date(2026, 11, 31, 1)));
+  assert.equal(parseUsage('Current session · 2x 100% used')[0].used, 100);
+  // A partly drawn row must not take the next row's percentage.
+  for (const badge of ['', ' · 2x']) {
+    assert.deepEqual(parseUsage('Current session' + badge + ' Current week (all models)' + badge + ' 42% used')
+      .map(({ label, used }) => [label, used]), [['Weekly limit', 42]]);
+  }
+  assert.deepEqual(parseUsage('Current session · 2x Last 24h 99% used'), []);
 });
 
 test('Claude currency meters preserve the cap and zero remaining without extrapolating from tokens', () => {

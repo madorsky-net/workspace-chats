@@ -83,10 +83,12 @@ function resetTime(text, now) {
 
 // The CLI redraws individual cells, sometimes omitting the "u" in "Current".
 // Only accept labeled limits. The activity breakdown also contains percentages.
+// A promotion can add a multiplier such as "2x" to a heading. Allow no other
+// number before the percentage, and never read past the next limit's heading.
 function parseUsage(output, now = Date.now()) {
   const text = stripVTControlCharacters(output).replace(/\s/g, '');
   const windows = new Map();
-  const pattern = /C[u]?rrent(session|week(?:\([^)]{1,50}\))?)[^\d%]{0,140}(\d{1,3}(?:\.\d+)?)%(used|left)/gi;
+  const pattern = /C[u]?rrent(session|week(?:\([^)]{1,50}\))?)(?:(?!Cu?rrent(?:session|week))(?:[^\d%]|\d+(?:\.\d+)?x)){0,140}?(\d{1,3}(?:\.\d+)?)%(used|left)/gi;
   for (const match of text.matchAll(pattern)) {
     const name = match[1].toLowerCase();
     const label = name === 'session' ? '5-hour limit' : name.includes('fable') ? 'Fable weekly' :
