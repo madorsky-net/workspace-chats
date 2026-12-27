@@ -15,7 +15,7 @@ const { UNGROUPED, ARCHIVED, awaitingArchive, syncOn, localClaude, localGroup, n
 const { loadClaude, saveTitle, followClaudeTitles } = require('./claude');
 const { treeNodes } = require('./views');
 const { topicEmoji } = require('./titleEmoji');
-const { bridgeTarget } = require('./bridge');
+const { bridgeWorkspace, bridgeTarget } = require('./bridge');
 const { openOrchestrator } = require('./orchestrator');
 const { userSetting } = require('./settings');
 
@@ -228,6 +228,10 @@ class SidebarView {
         <label><input id="setup-emoji" class="sidebar-checkbox" type="checkbox">Show topic emojis in the sidebar</label>
         <label><input id="setup-sections" class="sidebar-checkbox" type="checkbox">Sync groups to sections in the Codex app</label>
         <label><input id="setup-claude-groups" class="sidebar-checkbox" type="checkbox">Sync groups with Claude Code</label>
+        <div id="setup-orchestrator-option" hidden>
+          <label><input id="setup-orchestrator" class="sidebar-checkbox" type="checkbox" aria-describedby="setup-orchestrator-hint">Enable Workspace Chat Orchestrator</label>
+          <div id="setup-orchestrator-hint">View and open chats across all your workspaces from a local browser dashboard.</div>
+        </div>
         <button type="submit">Save choices</button>
       </form>
       <div id="provider-help" hidden>
@@ -835,7 +839,7 @@ class SidebarView {
     if (this.model.providers?.codex === false && ['saveSections', 'saveModel', 'loadModels', 'redeemReset'].includes(message.type)) return;
     if (message.type === 'refreshClaudeUsage') return this.checkClaudeUsage(true, true);
     if (message.type === 'toolbar' && message.command === 'refresh') void this.checkClaudeUsage(true);
-    if (message.type === 'saveFirstUse') return this.model.saveFirstUse(message.emoji, message.sections, message.codex, message.claude, message.claudeGroups);
+    if (message.type === 'saveFirstUse') return this.model.saveFirstUse(message.emoji, message.sections, message.codex, message.claude, message.claudeGroups, message.orchestrator);
     if (message.type === 'usagePeriod' && ['recent', 'month', 'cycle'].includes(message.period)) {
       this.usagePeriod = message.period;
       return this.renderDetails();
@@ -1049,6 +1053,7 @@ class SidebarView {
       settings.inspect('claude.enabled').globalValue === undefined && settings.inspect('codex.enabled').globalValue === undefined;
     this.publish('firstUse', '', { show: !this.model.context.globalState.get('workspaceChats.setupComplete'),
       codex: !suggestClaude && userSetting('codex.enabled'), claude: (suggestClaude && claudeInstalled) || userSetting('claude.enabled'),
+      orchestrator: bridgeWorkspace(vscode) ? !!bridgeTarget(vscode) : undefined,
       emoji: userSetting('autoTitleEmoji'), sections: userSetting('codex.syncGroups'), claudeGroups: userSetting('claude.syncGroups') });
   }
 

@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Enable Workspace Chat Orchestrator during first-time setup. It starts unchecked and opens only when you choose **… → Open Orchestrator**. Local build 0.23.0, issue #184, PR #157.
+
 - Open the bundled Workspace Chat Orchestrator on Windows, macOS and Linux without installing Python or a separate companion. Local build 0.23.0, issue #184, PR #157.
 
 - Reveal Workspace Chats in its current sidebar or panel when opening a chat through the bridge, keeping the chat editor focused. Local build 0.22.13, issue #156, PR #157.

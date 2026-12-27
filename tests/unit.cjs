@@ -3592,6 +3592,48 @@ test('Moves already queued when Claude sync is turned off finish locally', async
   assert.deepEqual([m.preferences.assignments[chats[0]], m.preferences.assignments[chats[1]]], ['b', 'b']);
 });
 
+test('First-use Orchestrator opt-in respects the User setting and trusted local scope', async t => {
+  const { workspace, ConfigurationTarget, env } = vs;
+  t.after(() => Object.assign(vs, { workspace, ConfigurationTarget, env }));
+  const { properties } = require('../src/settings');
+  const { SidebarView } = require('../src/sidebar');
+  vs.ConfigurationTarget = { Global: 1 };
+  for (const [existing, choice, remote, expected] of [
+    [undefined, false, false, []],
+    [undefined, true, false, [true]],
+    [true, true, false, []],
+    [true, false, false, [false]],
+    [true, undefined, false, []],
+    [undefined, 'true', false, []],
+    [undefined, true, true, []],
+  ]) {
+    let done = false, setup;
+    const writes = [];
+    vs.env = { remoteName: remote ? 'ssh-remote' : undefined };
+    vs.workspace = { isTrusted: true, workspaceFolders: [{ uri: { scheme: 'file', fsPath: project } }],
+      getConfiguration: () => ({
+        inspect: key => ({ defaultValue: properties['workspaceChats.' + key].default, globalValue: key === 'enableLocalBridge' ? existing : undefined }),
+        update: async (key, value, target) => {
+          assert.equal(key, 'enableLocalBridge');
+          assert.equal(target, vs.ConfigurationTarget.Global);
+          writes.push(value);
+        },
+      }) };
+    const model = Object.assign(Object.create(Sidebar.prototype), {
+      scope: { folders: [project] }, providers: { codexInstalled: true },
+      context: { globalState: { get: () => done, update: async () => { done = true; } } },
+      sessions: { renderFirstUse() {} }, refresh: async () => {},
+    });
+    SidebarView.prototype.renderFirstUse.call({ model, publish: (_, html, data) => { setup = data; } });
+    assert.equal(setup.orchestrator, remote ? undefined : existing ?? false);
+    const message = { type: 'saveFirstUse', codex: true, claude: false, sections: false, emoji: false };
+    await SidebarView.prototype.handleAction.call({ model }, { ...message, orchestrator: choice });
+    assert.ok(done);
+    await SidebarView.prototype.handleAction.call({ model }, { ...message, orchestrator: !choice });
+    assert.deepEqual(writes, expected);
+  }
+});
+
 test('First-use setup saves the Claude sync choice before enabling Claude', async t => {
   const { workspace, ConfigurationTarget } = vs;
   t.after(() => Object.assign(vs, { workspace, ConfigurationTarget }));

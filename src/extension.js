@@ -2,7 +2,7 @@
 
 const vscode = require('vscode');
 const { randomUUID } = require('node:crypto');
-const { localBridge } = require('./bridge');
+const { localBridge, bridgeWorkspace } = require('./bridge');
 const path = require('node:path');
 const { localClaude } = require('./claudeGroups');
 const { readSetting, userSetting, migrateSettings } = require('./settings');
@@ -112,7 +112,10 @@ class Sidebar {
       vscode.workspace.onDidChangeWorkspaceFolders(() => this.changeScope()),
       vscode.workspace.onDidGrantWorkspaceTrust(() => this.changeScope()),
       vscode.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration('workspaceChats.enableLocalBridge')) this.sessions.renderProviders();
+        if (e.affectsConfiguration('workspaceChats.enableLocalBridge')) {
+          this.sessions.renderProviders();
+          this.sessions.renderFirstUse();
+        }
         if (e.affectsConfiguration('workspaceChats.apiCostCurrency')) void configureRates();
         if (e.affectsConfiguration('chatgpt.runCodexInWindowsSubsystemForLinux') ||
             e.affectsConfiguration('workspaceChats.codex.enabled') || e.affectsConfiguration('workspaceChats.claude.enabled')) {
@@ -660,7 +663,7 @@ class Sidebar {
     return localClaude(this.preferences, vscode.workspace.getConfiguration('workspaceChats'));
   }
 
-  async saveFirstUse(emoji, sections, codex, claude, claudeGroups) {
+  async saveFirstUse(emoji, sections, codex, claude, claudeGroups, orchestrator) {
     if (!this.scope.folders.length || this.context.globalState.get('workspaceChats.setupComplete') ||
         typeof emoji !== 'boolean' || typeof sections !== 'boolean') return;
     const settings = vscode.workspace.getConfiguration('workspaceChats');
@@ -669,6 +672,7 @@ class Sidebar {
     // Save this first: enabling Claude starts reading its groups.
     if (claude && typeof claudeGroups === 'boolean') choices.unshift(['claude.syncGroups', claudeGroups]);
     if (codex) choices.push(['codex.syncGroups', sections]);
+    if (typeof orchestrator === 'boolean' && bridgeWorkspace(vscode)) choices.push(['enableLocalBridge', orchestrator]);
     for (const [key, value] of choices) {
       if (value !== userSetting(key)) await settings.update(key, value, vscode.ConfigurationTarget.Global);
     }

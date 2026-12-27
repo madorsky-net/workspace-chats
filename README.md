@@ -16,11 +16,11 @@ Today, one sidebar shows just the chats for your open workspace, with usage mete
 
 1. Install and sign in to [Codex](https://marketplace.visualstudio.com/items?itemName=openai.chatgpt), [Claude Code](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code), or both. Workspace Chats installs neither automatically.
 2. Install [Workspace Chats](https://marketplace.visualstudio.com/items?itemName=madorsky-net.workspace-chats) and use a trusted local window in desktop VS Code. Each build supports stable VS Code releases from the preceding two calendar months. Update VS Code if the newest extension requires a newer editor.
-3. Open **Workspace Chats** in the Activity Bar, select your providers and choose **Save choices**. Click **+** to start a chat. With both providers enabled, use the badge on each plus button to choose one.
+3. Open **Workspace Chats** in the Activity Bar, select your providers and optionally check **Enable Workspace Chat Orchestrator**. Choose **Save choices**. Click **+** to start a chat. With both providers enabled, use the badge on each plus button to choose one.
 
-![Setup with Codex and Claude Code selected and both group sync options unchecked](docs/screenshots/v0.23.0/setup.png)
+![First-time setup with both providers selected and the optional Orchestrator unchecked](docs/screenshots/v0.23.0/setup.png)
 
-**Figure: Group sync starts off for both providers. You can enable each one separately.**
+**Figure: Group sync and Workspace Chat Orchestrator start unchecked. Saving your choices leaves the browser closed.**
 
 ![Codex and Claude new chat buttons beside Create Group](docs/screenshots/v0.20.27/create-actions.png)
 
@@ -181,7 +181,7 @@ Select the countdown or **View details** to see the deadline in local time. To u
 
 #### Automatically use an expiring reset
 
-In VS Code **User** settings, search for `workspaceChats.codex.autoUseReset`. This setting is off by default. Turning it on allows Workspace Chats to use a banked reset **without asking for confirmation**. It applies across projects in this local profile. A workspace cannot turn it on.
+During setup, select **Enable Workspace Chat Orchestrator** and choose **Save choices**. To enable it later, open VS Code **User** settings, search for `workspaceChats.codex.autoUseReset`. This setting is off by default. Turning it on allows Workspace Chats to use a banked reset **without asking for confirmation**. It applies across projects in this local profile. A workspace cannot turn it on.
 
 ![Codex: Auto Use Reset checked in VS Code User settings](docs/screenshots/v0.22.11/auto-reset-setting.png)
 

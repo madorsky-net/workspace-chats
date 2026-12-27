@@ -192,7 +192,13 @@ exports.run = async function () {
     assert.equal(sidebar.rows.get(fixture.ids[1]).savedName, 'Review the load balancer spike');
     await command('open', { id: fixture.ids[0] });
     assert.equal((await sidebar.backend().list([fixture.folders[0]], false, fixture.ids[0]))[0].savedName, 'PAS - Review SSO configuration');
-    await sidebar.sessions.handleAction({ type: 'saveFirstUse', codex: true, claude: false, emoji: true, sections: true });
+    assert.equal(JSON.parse(sidebar.sessions.last.firstUse).orchestrator, false);
+    assert.match(sidebar.sessions.view.webview.html, /id="setup-orchestrator"[^>]+>Enable Workspace Chat Orchestrator/);
+    await sidebar.sessions.handleAction({ type: 'saveFirstUse', codex: true, claude: false, emoji: true, sections: true, orchestrator: true });
+    await wait(() => JSON.parse(sidebar.sessions.last.providers).orchestrator, 'First-use opt-in did not reveal Open Orchestrator');
+    assert.equal(vscode.workspace.getConfiguration('workspaceChats').inspect('enableLocalBridge').globalValue, true);
+    await setting.update('enableLocalBridge', undefined, vscode.ConfigurationTarget.Global);
+    pass('First-time setup offers the Orchestrator unchecked and saves an explicit opt-in to User settings');
     assert.equal(sidebar.context.globalState.get('workspaceChats.setupComplete'), true);
     assert.equal(sidebar.sectionsEnabled(), true);
     pass('Fresh profiles start with sidebar emojis and group sync off for both providers');

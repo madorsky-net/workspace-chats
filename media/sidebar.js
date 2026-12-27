@@ -57,6 +57,7 @@ const setupSections = document.getElementById('setup-sections');
 const setupClaudeGroups = document.getElementById('setup-claude-groups');
 const setupCodex = document.getElementById('setup-codex');
 const setupClaude = document.getElementById('setup-claude');
+const setupOrchestrator = document.getElementById('setup-orchestrator');
 const help = document.getElementById('provider-help');
 let availability;
 function updateProviders() {
@@ -80,7 +81,8 @@ help.onclick = event => {
 setup.onchange = updateProviders;
 setup.onsubmit = event => {
   event.preventDefault();
-  api.postMessage({ type: 'saveFirstUse', codex: setupCodex.checked, claude: setupClaude.checked, emoji: setupEmoji.checked, sections: setupSections.checked, claudeGroups: setupClaudeGroups.checked });
+  api.postMessage({ type: 'saveFirstUse', codex: setupCodex.checked, claude: setupClaude.checked, emoji: setupEmoji.checked, sections: setupSections.checked, claudeGroups: setupClaudeGroups.checked,
+    orchestrator: setupOrchestrator.disabled ? undefined : setupOrchestrator.checked });
 };
 const sectionDialog = document.getElementById('section-dialog');
 const sectionName = document.getElementById('section-workspace');
@@ -774,6 +776,9 @@ window.addEventListener('message', ({ data }) => {
     setupEmoji.checked = data.emoji;
     setupSections.checked = data.sections;
     setupClaudeGroups.checked = data.claudeGroups;
+    setupOrchestrator.disabled = typeof data.orchestrator !== 'boolean';
+    document.getElementById('setup-orchestrator-option').hidden = setupOrchestrator.disabled;
+    setupOrchestrator.checked = data.orchestrator === true;
   }
   if (data.type === 'startup') {
     document.body.dataset.startup = data.phase;

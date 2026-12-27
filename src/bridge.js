@@ -8,13 +8,17 @@ const http = require('node:http');
 const { setTimeout: delay } = require('node:timers/promises');
 const { validId } = require('./catalog');
 
-function bridgeTarget({ workspace, env }, platform = process.platform) {
-  if (!['win32', 'darwin', 'linux'].includes(platform) || !workspace.isTrusted || env.remoteName ||
-      workspace.getConfiguration('workspaceChats').inspect('enableLocalBridge')?.globalValue !== true) return;
+function bridgeWorkspace({ workspace, env }, platform = process.platform) {
+  if (!['win32', 'darwin', 'linux'].includes(platform) || !workspace.isTrusted || env.remoteName) return;
   const roots = workspace.workspaceFolders;
   if (!roots?.length || roots.some(f => f.uri.scheme !== 'file')) return;
   const uri = workspace.workspaceFile ?? roots[0].uri;
   if (uri.scheme === 'file') return uri.fsPath;
+}
+
+function bridgeTarget(vscode, platform) {
+  const target = bridgeWorkspace(vscode, platform);
+  if (target && vscode.workspace.getConfiguration('workspaceChats').inspect('enableLocalBridge')?.globalValue === true) return target;
 }
 
 // A completed native command only means the request was dispatched. Wait for
@@ -207,4 +211,4 @@ function localBridge(vscode, sidebar, openCodex, dir = path.join(os.homedir(), '
   };
 }
 
-module.exports = { localBridge, bridgeTarget, openAndConfirm };
+module.exports = { localBridge, bridgeWorkspace, bridgeTarget, openAndConfirm };
