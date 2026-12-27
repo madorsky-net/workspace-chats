@@ -11,7 +11,7 @@ const { sortChats, sortOptions, compactTokens, plain, pathKey } = require('./cat
 const { Codex } = require('./rpc');
 const claudeUsage = require('./claudeUsage');
 const { pickerPlan, landedGroup, landedOnTarget, driveGroupPicker, driveRenameBox } = require('./claudePicker');
-const { UNGROUPED, readGroups, importGroups, readPanels, matchPanels, readArchived, includeOpenPanels } = require('./claudeGroups');
+const { UNGROUPED, syncOn, localClaude, localGroup, needsSync, recordMove, readGroups, importGroups, readPanels, matchPanels, readArchived, includeOpenPanels } = require('./claudeGroups');
 const { loadClaude, saveTitle, followClaudeTitles } = require('./claude');
 const { treeNodes } = require('./views');
 const { topicEmoji } = require('./titleEmoji');
@@ -31,6 +31,7 @@ const moreActions = [
   ['refresh', 'Refresh chats and usage', refreshPath],
   ['modelDefaults', 'Model configuration', 'M2 4h5m4 0h3M2 12h2m4 0h6M7 2v4h4V2zM4 10v4h4v-4z'],
   ['sectionSettings', 'Codex sections', folderPath],
+  ['syncClaudeGroups', 'Sync Claude groups now', 'M2 6h11l-3-3M14 10H3l3 3'],
   ['statusKey', 'Chat status key', 'M14 8a6 6 0 1 1-12 0 6 6 0 0 1 12 0zM8 7.5v3.5M8 5v.2'],
   ['settings', 'Settings', 'M2 4h6m3 0h3M2 12h2m3 0h7M8 2v4h3V2zM4 10v4h3v-4z'],
 ];
@@ -189,7 +190,7 @@ class SidebarView {
           ${toolsHtml}
           <details id="more-tools"><summary data-tooltip aria-label="More actions"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h1m4.5 0h1M13 8h1"/></svg></summary>
             <div class="tools-menu">${[...compactActions, ...moreActions].map(([id, label, path]) =>
-              `<button data-command="${id}"${id === 'showArchive' ? ' role="checkbox" aria-checked="false"' : ''}>${actionIcon(path)}<span>${label}</span>${id === 'showArchive' ? '<span class="sidebar-checkbox" aria-hidden="true"></span>' : ''}</button>`).join('')}</div></details>
+              `<button data-command="${id}"${id === 'showArchive' ? ' role="checkbox" aria-checked="false"' : id === 'syncClaudeGroups' ? ' hidden' : ''}>${actionIcon(path)}<span>${label}</span>${id === 'showArchive' ? '<span class="sidebar-checkbox" aria-hidden="true"></span>' : ''}</button>`).join('')}</div></details>
           <div id="search-box"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="m10 10 4 4"/></svg>
             <input id="query" type="text" autocomplete="off" spellcheck="false" aria-label="Search chats" placeholder="Search chats">
             <button id="clear-search" aria-label="Clear search" data-tooltip>×</button></div>
@@ -205,6 +206,7 @@ class SidebarView {
         <label><input id="setup-claude" class="sidebar-checkbox" type="checkbox">Claude Code</label>
         <label><input id="setup-emoji" class="sidebar-checkbox" type="checkbox">Show topic emojis in the sidebar</label>
         <label><input id="setup-sections" class="sidebar-checkbox" type="checkbox">Sync groups to sections in the Codex app</label>
+        <label><input id="setup-claude-groups" class="sidebar-checkbox" type="checkbox">Sync groups with Claude Code</label>
         <button type="submit">Save choices</button>
       </form>
       <div id="provider-help" hidden>
@@ -443,6 +445,10 @@ class SidebarView {
         for (const [n, id] of ids.entries()) {
           const row = this.claudeRow(id);
           if (!live() || !row || row.archived) continue;
+          if (this.claudeLocal()) { // Sync was turned off while this move waited.
+            await this.model.assignChats([id], target === this.ungroupTarget ? ':ungrouped' : target.id);
+            continue;
+          }
           this.pendingClaudeMoves.set(id, { label: shown });
           this.renderChats();
           const count = ids.length > 1 ? ' (' + (n + 1) + ' of ' + ids.length + ')' : '';
@@ -460,6 +466,169 @@ class SidebarView {
     if (failures.length) void vscode.window.showWarningMessage(failures.length === 1 ? failures[0] : 'Some Claude group moves did not finish. ' + failures.join(' '));
   }
 
+  claudeLocal() {
+    return localClaude(this.model.preferences, vscode.workspace.getConfiguration('workspaceChats'));
+  }
+
+  // Claude keeps a saved list once it has had a group. If one was seen before and
+  // is missing now, the profile is busy and nothing can be concluded from it.
+  claudeGroupsNow() {
+    const native = readGroups(this.model.context?.globalStorageUri?.fsPath, this.model.scope.folders[0]);
+    return { native, busy: !native && Object.keys(this.model.preferences.claudeMembership || {}).length > 0 };
+  }
+
+  unsyncedClaude(native) {
+    return [...this.claudeRows.keys()].filter(id => {
+      const row = this.claudeRow(id);
+      return row && !row.archived && needsSync(this.model.preferences, id, row.sessionId, native);
+    });
+  }
+
+  async claudeSyncChanged() {
+    this.syncOffered = undefined;
+    const prefs = this.model.preferences;
+    // Record this before any move, so turning sync back on cannot undo one.
+    if (this.claudeEnabled() && !syncOn(vscode.workspace.getConfiguration('workspaceChats')) && !prefs.claudeLocalGroups) {
+      prefs.claudeLocalGroups = true;
+      await this.model.save();
+    }
+    this.renderProviders();
+    await this.model.refresh();
+  }
+
+  // Applies Claude's groups while sync is on. Returns whether preferences changed.
+  followClaudeGroups() {
+    const prefs = this.model.preferences;
+    const { native, busy } = this.claudeGroupsNow();
+    if (!syncOn(vscode.workspace.getConfiguration('workspaceChats'))) {
+      if (prefs.claudeLocalGroups) return false;
+      return prefs.claudeLocalGroups = true;
+    }
+    if (prefs.claudeLocalGroups) {
+      // An unread chat could hold a local move, so wait for a complete scan.
+      if (this.syncingClaude || this.claudeFailed || busy) return false;
+      const count = this.unsyncedClaude(native).length;
+      if (count) {
+        void this.offerClaudeSync(count).catch(error => vscode.window.showWarningMessage(error.message));
+        return false;
+      }
+      delete prefs.claudeLocalGroups;
+      importGroups(prefs, this.claudeRows, native);
+      return true;
+    }
+    return importGroups(prefs, this.claudeRows, native);
+  }
+
+  // Sync was turned back on, but chats were moved here in the meantime.
+  async offerClaudeSync(count) {
+    const scope = this.model.scope;
+    if (this.syncOffered === scope || !this.visible) return;
+    this.syncOffered = scope;
+    const update = 'Update Claude Code', use = 'Use Claude Code’s Groups';
+    const choice = await vscode.window.showInformationMessage((count === 1 ? '1 Claude chat has' : count + ' Claude chats have') +
+      ' a different group in Claude Code. Your groups here stay unchanged until you choose.', update, use);
+    if (scope !== this.model.scope || !this.claudeEnabled() || !syncOn(vscode.workspace.getConfiguration('workspaceChats'))) return;
+    if (choice === update) return this.syncClaudeNow();
+    if (choice !== use || this.syncingClaude) return;
+    const { native, busy } = this.claudeGroupsNow();
+    if (busy) {
+      this.syncOffered = undefined; // Ask again after a later refresh.
+      return void vscode.window.showWarningMessage('Claude groups could not be read. Try again.');
+    }
+    // Clear these first. The import keeps local groups of chats Claude never grouped.
+    const prefs = this.model.preferences;
+    for (const id of this.unsyncedClaude(native)) delete prefs.assignments[id];
+    delete prefs.claudeLocalGroups;
+    await this.model.save();
+    await this.refreshClaude(true);
+  }
+
+  // Applies groups changed here to Claude Code once, through its own picker.
+  async syncClaudeNow() {
+    if (!this.claudeEnabled() || this.syncingClaude) return;
+    if (!this.claudeLocal()) return void vscode.window.showInformationMessage('Claude groups already sync automatically.');
+    const scope = this.model.scope;
+    const current = () => scope === this.model.scope && this.claudeEnabled();
+    this.syncOffered = scope;
+    this.syncingClaude = true;
+    let ids = [];
+    try {
+      await this.refreshClaude(true);
+      if (!current()) return;
+      const { native, busy: unread } = this.claudeGroupsNow();
+      if (unread) return void vscode.window.showWarningMessage('Claude groups could not be read. Try again.');
+      const all = this.unsyncedClaude(native);
+      // Moving opens a chat, which must not interrupt a turn.
+      ids = all.filter(id => !['running', 'waiting'].includes(this.claudeRow(id).display));
+      const busy = all.length - ids.length;
+      if (!all.length) return void vscode.window.showInformationMessage('No Claude group changes to sync.');
+      if (!ids.length) return void vscode.window.showInformationMessage('Finish the running Claude turns first, then sync again.');
+      const action = 'Sync';
+      const choice = await vscode.window.showInformationMessage('Update the groups of ' + ids.length + (ids.length === 1 ? ' chat' : ' chats') + ' in Claude Code?',
+        { modal: true, detail: 'Each chat opens briefly while Claude Code moves it. Keep this window focused. Ungrouped chats go to “' + UNGROUPED + '”.' +
+          (busy ? ' Chats with a running turn are skipped: ' + busy + '.' : '') }, action);
+      if (choice !== action || !current()) return;
+      this.pendingClaudeMoves ??= new Map();
+      ids = ids.filter(id => !this.pendingClaudeMoves.has(id));
+      for (const id of ids) this.pendingClaudeMoves.set(id, { label: 'Claude Code', waiting: true });
+      this.renderChats();
+      const run = () => this.runClaudeSync(ids, current);
+      const job = (this.claudeMoveQueue ?? Promise.resolve()).then(run, run);
+      this.claudeMoveQueue = job.catch(() => {});
+      await job;
+    } finally {
+      for (const id of ids) this.pendingClaudeMoves?.delete(id);
+      this.syncingClaude = false;
+      this.renderChats();
+    }
+    // With the setting on, a complete sync resumes automatic updates.
+    if (current()) await this.refreshClaude(true);
+  }
+
+  async runClaudeSync(ids, current) {
+    const failures = [];
+    let stopped = false;
+    const progress = { location: vscode.ProgressLocation.Notification, title: 'Syncing Claude groups', cancellable: true };
+    await vscode.window.withProgress(progress, async (report, token) => {
+      for (const [n, id] of ids.entries()) {
+        if (token.isCancellationRequested || !current()) { stopped = true; break; }
+        if (!vscode.window.state.focused) {
+          failures.push('VS Code lost focus. Return to this window and sync again.');
+          break;
+        }
+        const row = this.claudeRow(id);
+        const prefs = this.model.preferences;
+        // The chat may have moved again, or been archived, while it waited.
+        const { native, busy } = this.claudeGroupsNow();
+        if (!row || row.archived || (!busy && !needsSync(prefs, id, row.sessionId, native))) continue;
+        const group = localGroup(prefs, id);
+        const target = group ?? (this.ungroupTarget ??= { label: UNGROUPED, shown: 'Ungrouped' });
+        const live = () => current() && !token.isCancellationRequested && localGroup(this.model.preferences, id) === group;
+        this.pendingClaudeMoves.set(id, { label: target.shown ?? target.label });
+        this.renderChats();
+        const say = message => report.report({ message });
+        say('Keep this window focused. Moving “' + row.title + '” (' + (n + 1) + ' of ' + ids.length + ').');
+        try {
+          const outcome = await this.moveClaudeChat(row, target, live, say);
+          if (outcome) failures.push(outcome);
+        } catch (error) {
+          failures.push('“' + row.title + '”: ' + error.message);
+        }
+        this.pendingClaudeMoves.delete(id);
+      }
+    });
+    if (!current()) return;
+    if (vscode.window.state.focused) await vscode.commands.executeCommand('workspaceChats.sessions.focus').then(undefined, () => {});
+    const left = this.unsyncedClaude(this.claudeGroupsNow().native).length;
+    if (failures.length) {
+      void vscode.window.showWarningMessage(failures.slice(0, 3).join(' ') + (failures.length > 3 ? ' And ' + (failures.length - 3) + ' more.' : '') +
+        (left ? ' Chats left to sync: ' + left + '.' : ''));
+    } else {
+      void vscode.window.showInformationMessage(left ? 'Claude group sync ' + (stopped ? 'stopped' : 'finished') + '. Chats left to sync: ' + left + '.' :
+        'Claude Code now has your groups.');
+    }
+  }
+
   // Returns a short failure description, or nothing when Claude confirmed the move.
   async moveClaudeChat(row, target, live, say) {
     const storage = this.model.context?.globalStorageUri?.fsPath;
@@ -467,7 +636,17 @@ class SidebarView {
     const read = () => readGroups(storage, folder);
     const confirm = async () => {
       const native = read();
-      if (native && importGroups(this.model.preferences, this.claudeRows, native)) await this.model.save();
+      if (!native) return;
+      if (this.claudeLocal()) {
+        const prefs = this.model.preferences;
+        recordMove(prefs, row.id, row.sessionId, native);
+        // Sync was turned off during an ordinary move. Keep its result here too.
+        if (!this.syncingClaude && landedOnTarget(landedGroup(native, row.sessionId), plan)) {
+          if (target === this.ungroupTarget) delete prefs.assignments[row.id];
+          else prefs.assignments[row.id] = target.id;
+        }
+        await this.model.save();
+      } else if (importGroups(this.model.preferences, this.claudeRows, native)) await this.model.save();
     };
     // No saved list means Claude has no groups yet, unless the target is already linked to one.
     const before = read() ?? (target.nativeClaudeId ? undefined : []);
@@ -571,7 +750,7 @@ class SidebarView {
     if (this.model.providers?.codex === false && ['saveSections', 'saveModel', 'loadModels', 'redeemReset'].includes(message.type)) return;
     if (message.type === 'refreshClaudeUsage') return this.checkClaudeUsage(true, true);
     if (message.type === 'toolbar' && message.command === 'refresh') void this.checkClaudeUsage(true);
-    if (message.type === 'saveFirstUse') return this.model.saveFirstUse(message.emoji, message.sections, message.codex, message.claude);
+    if (message.type === 'saveFirstUse') return this.model.saveFirstUse(message.emoji, message.sections, message.codex, message.claude, message.claudeGroups);
     if (message.type === 'usagePeriod' && ['recent', 'month', 'cycle'].includes(message.period)) {
       this.usagePeriod = message.period;
       return this.renderDetails();
@@ -787,7 +966,7 @@ class SidebarView {
       settings.inspect('enableClaude').globalValue === undefined && settings.inspect('enableCodex').globalValue === undefined;
     this.publish('firstUse', '', { show: !this.model.context.globalState.get('workspaceChats.setupComplete'),
       codex: !suggestClaude && userValue('enableCodex'), claude: (suggestClaude && claudeInstalled) || userValue('enableClaude'),
-      emoji: userValue('autoTitleEmoji'), sections: userValue('syncWorkspaceGroups') });
+      emoji: userValue('autoTitleEmoji'), sections: userValue('syncWorkspaceGroups'), claudeGroups: userValue('claude.syncGroups') });
   }
 
   claudeEnabled() {
@@ -885,8 +1064,7 @@ class SidebarView {
       this.nativeArchive = savedArchive ?? (this.claudeScope === scope ? this.nativeArchive : undefined);
       this.claudeScope = scope;
       this.claudeFailed = failed;
-      const native = readGroups(this.model.context?.globalStorageUri?.fsPath, scope.folders[0]);
-      let changed = importGroups(this.model.preferences, rows, native);
+      let changed = this.followClaudeGroups();
       if (savedArchive) {
         for (const [id, row] of rows) {
           const saved = this.model.preferences.claude?.[id];
@@ -1014,7 +1192,7 @@ class SidebarView {
     const status = this.usageCheck ? 'Checking limits…' : this.checkedClaude ?
       checkedTime(this.checkedClaude) :
       'Plan limits unavailable';
-    this.publish('providers', claudeUsage.meters(windows), { ...this.model.providers, total, status, account: this.claudeAccount?.label || 'Claude',
+    this.publish('providers', claudeUsage.meters(windows), { ...this.model.providers, claudeLocal: claude && this.claudeLocal(), total, status, account: this.claudeAccount?.label || 'Claude',
       claudeFirst: this.claudeFirst(), noFolder: !!this.model.scope.noFolder, checking: !!this.usageCheck, codexMark: claude && this.model.providers.codex && this.codexProviderMark(), claudeMark: claude && this.model.providers.codex && this.claudeProviderMark() });
   }
 

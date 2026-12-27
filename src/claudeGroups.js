@@ -128,6 +128,37 @@ function importGroups(prefs, rows, all) {
   return changed;
 }
 
+// With group sync off, groups change only here. They stay local after sync is
+// turned back on until the differences are resolved, so nothing is overwritten.
+const syncOn = settings => settings.get('claude.syncGroups') !== false;
+const localClaude = (prefs, settings) => !!prefs.claudeLocalGroups || !syncOn(settings);
+const localGroup = (prefs, id) => prefs.groups.find(g => g.id === prefs.assignments[id]);
+
+// claudeMembership holds the last placement seen in Claude Code. A chat needs
+// syncing only if it moved here since then and Claude does not already match.
+function needsSync(prefs, id, sessionId, native) {
+  const group = localGroup(prefs, id);
+  const seen = prefs.claudeMembership?.[id];
+  if (group ? seen && group.nativeClaudeId === seen : !seen) return false;
+  const current = native?.find(g => g.sessionIds.includes(sessionId));
+  if (!group) return !!current && !holding(current.name);
+  if (!current) return true;
+  const linked = native.some(g => g.id === group.nativeClaudeId);
+  return linked ? current.id !== group.nativeClaudeId : current.name.toLowerCase() !== group.label.toLowerCase();
+}
+
+// Records one confirmed move without importing Claude's other groups.
+function recordMove(prefs, id, sessionId, native) {
+  const current = native.find(g => g.sessionIds.includes(sessionId));
+  const membership = prefs.claudeMembership ??= {};
+  if (!current || holding(current.name)) { delete membership[id]; return; }
+  membership[id] = current.id;
+  const group = localGroup(prefs, id);
+  if (group && !native.some(g => g.id === group.nativeClaudeId) && group.label.toLowerCase() === current.name.toLowerCase()) {
+    group.nativeClaudeId = current.id;
+  }
+}
+
 // Claude's panel labels may be truncated or padded to distinguish two tabs.
 // Its workspace memento records the exact rendered title with the session ID.
 function readPanels(storage) {
@@ -169,4 +200,4 @@ function matchPanels(rows, tabs, panels = []) {
   return matches;
 }
 
-module.exports = { readArchived, includeOpenPanels, UNGROUPED, holding, readGroups, importGroups, readPanels, matchPanels };
+module.exports = { readArchived, includeOpenPanels, UNGROUPED, holding, syncOn, localClaude, localGroup, needsSync, recordMove, readGroups, importGroups, readPanels, matchPanels };

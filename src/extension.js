@@ -3,6 +3,7 @@
 const vscode = require('vscode');
 const { randomUUID } = require('node:crypto');
 const path = require('node:path');
+const { localClaude } = require('./claudeGroups');
 const { syncSections, queueSectionCleanup, initializeSectionUpgrade, upgradePending } = require('./sections');
 const { Codex } = require('./rpc');
 const { SidebarView } = require('./sidebar');
@@ -119,6 +120,10 @@ class Sidebar {
           refreshVisible();
         }
 
+        if (e.affectsConfiguration('workspaceChats.claude.syncGroups')) {
+          this.sessions.renderFirstUse();
+          void this.sessions.claudeSyncChanged();
+        }
         if (e.affectsConfiguration('workspaceChats.autoTitleEmoji') || e.affectsConfiguration('workspaceChats.titleEmojiRules') ||
           e.affectsConfiguration('workspaceChats.apiCostCurrency')) this.sessions.renderChats();
         if (e.affectsConfiguration('workspaceChats.usagePosition')) this.renderUsage();
@@ -678,12 +683,18 @@ class Sidebar {
     return this.preferences.sectionSync ?? vscode.workspace.getConfiguration('workspaceChats').get('syncWorkspaceGroups');
   }
 
-  async saveFirstUse(emoji, sections, codex, claude) {
+  claudeLocal() {
+    return localClaude(this.preferences, vscode.workspace.getConfiguration('workspaceChats'));
+  }
+
+  async saveFirstUse(emoji, sections, codex, claude, claudeGroups) {
     if (!this.scope.folders.length || this.context.globalState.get('workspaceChats.setupComplete') ||
         typeof emoji !== 'boolean' || typeof sections !== 'boolean') return;
     const settings = vscode.workspace.getConfiguration('workspaceChats');
     if (typeof codex !== 'boolean' || typeof claude !== 'boolean' || !(codex || claude)) return;
     const choices = [['enableCodex', codex], ['enableClaude', claude], ['autoTitleEmoji', emoji]];
+    // Save this first: enabling Claude starts reading its groups.
+    if (claude && typeof claudeGroups === 'boolean') choices.unshift(['claude.syncGroups', claudeGroups]);
     if (codex) choices.push(['syncWorkspaceGroups', sections]);
     for (const [key, value] of choices) {
       const current = settings.inspect(key);
@@ -995,7 +1006,10 @@ class Sidebar {
   async removeGroup(node) {
     const removed = this.preferences.groups.find(g => g.id === node?.id);
     if (!removed) return;
-    if (removed.nativeClaudeId) {
+    if (removed.nativeClaudeId && this.claudeLocal()) {
+      // Keep the saved membership so a later sync knows these chats left the group.
+      this.preferences.hiddenClaudeGroups = [...new Set([...(this.preferences.hiddenClaudeGroups || []), removed.nativeClaudeId])];
+    } else if (removed.nativeClaudeId) {
       // Claude's deleteGroup is bound to its own context menu, not a group ID.
       const { readGroups, holding } = require('./claudeGroups');
       const scope = this.scope;
@@ -1062,7 +1076,7 @@ class Sidebar {
         if (this.sessions?.claudeRow(id)?.archived !== false) continue;
         const native = this.preferences.claudeMembership?.[id];
         const target = this.preferences.groups.find(g => g.id === group);
-        if (target ? !native || target.nativeClaudeId !== native : native) {
+        if (!this.claudeLocal() && (target ? !native || target.nativeClaudeId !== native : native)) {
           claude.push(id);
           continue; // Only an observed native assignment may commit this move.
         }
@@ -1427,6 +1441,7 @@ async function activate(context) {
     markRead: (n) => sidebar.mark(n, 'read'), markUnread: (n) => sidebar.mark(n, 'unread'),
     copyId: (n) => sidebar.rows.has(n?.id) && vscode.env.clipboard.writeText(n.id),
     reopen: (n) => sidebar.reopen(n), rename: (n) => sidebar.sessions.beginRename(n?.id), move: (n) => sidebar.move(n), pin: (n) => sidebar.pin(n, true), unpin: (n) => sidebar.pin(n, false), sort: () => sidebar.sort(),
+    syncClaudeGroups: () => sidebar.sessions.syncClaudeNow(),
     checkClaudeArchive: async () => {
       const scope = sidebar.scope;
       await sidebar.sessions.refreshClaude(true);
