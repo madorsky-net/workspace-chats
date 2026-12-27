@@ -2880,6 +2880,17 @@ test('Claude group sync is on by default and turning it off keeps moves and remo
   assert.deepEqual(m.preferences.assignments, { [chats[0]]: 'b', [chats[2]]: 'b' });
   assert.deepEqual(m.preferences.groups.map(g => g.label), ['Alpha', 'Beta']);
   await m.assignChats([chats[1]], 'a');
+  // A new Claude chat started with + on a group is placed locally too.
+  const tab = {}, fresh = 'claude:' + randomUUID();
+  const { tabGroups } = vs.window;
+  t.after(() => { vs.window.tabGroups = tabGroups; });
+  vs.window.tabGroups = { all: [{ tabs: [tab] }] };
+  view.claudeRows.set(fresh, { id: fresh, sessionId: fresh.slice(7), cwd: project, title: 'New', display: 'running', created: 200 });
+  view.claudeTabs = () => new Map([[tab, fresh]]);
+  view.groupDrafts = new Map([[tab, { scope: m.scope, group: 'b', known: new Set(chats), start: 100 }]]);
+  await view.assignClaudeDrafts();
+  assert.equal(m.preferences.assignments[fresh], 'b');
+  view.claudeRows.delete(fresh);
   await m.removeGroup({ id: 'a' });
   assert.deepEqual(m.preferences.groups.map(g => g.label), ['Beta']);
   assert.deepEqual(m.preferences.hiddenClaudeGroups, ['A']);
@@ -2932,7 +2943,7 @@ test('Turning Claude sync back on keeps local groups until the user chooses', as
   for (const choice of [undefined, 'Update Claude Code', 'Use Claude Code’s Groups']) {
     const f = claudeSyncFixture(t), { model: m, view, chats } = f;
     await view.claudeSyncChanged();
-    await m.assignChats([chats[0]], 'b');
+    await m.assignChats([chats[0], chats[2]], 'b'); // chats[2] never had a Claude group
     f.on = true;
     f.failed = true;
     await view.claudeSyncChanged();
@@ -2945,11 +2956,12 @@ test('Turning Claude sync back on keeps local groups until the user chooses', as
     f.answers = [choice, 'Sync'];
     await view.refreshClaude();
     await settle(); await settle();
-    assert.match(f.shown[0], /^1 Claude chat has a different group/);
+    assert.match(f.shown[0], /^2 Claude chats have a different group/);
     await view.refreshClaude();
     assert.equal(f.shown.filter(x => /different group/.test(x)).length, 1);
-    assert.equal(m.preferences.assignments[chats[0]], choice?.startsWith('Use') ? 'a' : 'b');
-    assert.deepEqual(f.moves, choice?.startsWith('Update') ? [[chats[0], 'Beta']] : []);
+    const use = choice?.startsWith('Use');
+    assert.deepEqual([m.preferences.assignments[chats[0]], m.preferences.assignments[chats[2]]], use ? ['a', undefined] : ['b', 'b']);
+    assert.deepEqual(f.moves, choice?.startsWith('Update') ? [[chats[0], 'Beta'], [chats[2], 'Beta']] : []);
     assert.equal(!!m.preferences.claudeLocalGroups, !choice);
   }
   // Without local changes, sync resumes silently and picks up Claude's own moves.

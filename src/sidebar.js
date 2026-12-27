@@ -530,7 +530,15 @@ class SidebarView {
     if (scope !== this.model.scope || !this.claudeEnabled() || !syncOn(vscode.workspace.getConfiguration('workspaceChats'))) return;
     if (choice === update) return this.syncClaudeNow();
     if (choice !== use || this.syncingClaude) return;
-    delete this.model.preferences.claudeLocalGroups;
+    const { native, busy } = this.claudeGroupsNow();
+    if (busy) {
+      this.syncOffered = undefined; // Ask again after a later refresh.
+      return void vscode.window.showWarningMessage('Claude groups could not be read. Try again.');
+    }
+    // Clear these first. The import keeps local groups of chats Claude never grouped.
+    const prefs = this.model.preferences;
+    for (const id of this.unsyncedClaude(native)) delete prefs.assignments[id];
+    delete prefs.claudeLocalGroups;
     await this.model.save();
     await this.refreshClaude(true);
   }
