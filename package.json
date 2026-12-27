@@ -76,6 +76,12 @@
           "scope": "window",
           "description": "Sync workspace groups to native Codex sections unless this workspace has its own section preference."
         },
+        "workspaceChats.claude.syncGroups": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "Keep groups in sync with Claude Code. Turn off to move Claude chats faster in Workspace Chats, without opening each chat or keeping the window focused. You can still choose Sync Claude Groups Now from the … menu."
+        },
         "workspaceChats.autoTitleEmoji": {
           "type": "boolean",
           "default": false,
@@ -127,6 +133,7 @@
       { "command": "workspaceChats.new", "category": "Workspace Chats", "title": "New Chat in Editor", "icon": "$(add)" },
       { "command": "workspaceChats.find", "category": "Workspace Chats", "title": "Find Chat in This Workspace", "icon": "$(search)" },
       { "command": "workspaceChats.refresh", "category": "Workspace Chats", "title": "Refresh Chats and Usage", "icon": "$(refresh)" },
+      { "command": "workspaceChats.syncClaudeGroups", "category": "Workspace Chats", "title": "Sync Claude Groups Now" },
       { "command": "workspaceChats.checkClaudeArchive", "category": "Workspace Chats", "title": "Check Claude Archive" },
       { "command": "workspaceChats.usageDetails", "category": "Workspace Chats", "title": "Usage Details" },
       { "command": "workspaceChats.statusKey", "category": "Workspace Chats", "title": "Chat Status Key" },
