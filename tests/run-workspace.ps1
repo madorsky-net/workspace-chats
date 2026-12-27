@@ -3,17 +3,29 @@ param(
     [string]$Python = 'python',
     [string]$OutputDirectory = [IO.Path]::GetTempPath(),
     [string]$PackagePath,
-    [switch]$MigrationOnly
+    [switch]$MigrationOnly,
+    [switch]$StartupOnly
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
-$code = (Get-Command code.cmd -ErrorAction Stop).Source
-$exe = Join-Path (Split-Path (Split-Path $code -Parent) -Parent) 'Code.exe'
+$code = $env:WORKSPACE_CHATS_CODE_CLI
+$exe = $env:WORKSPACE_CHATS_CODE_EXE
+if (!$code -and !$exe) {
+    $code = (Get-Command code.cmd -ErrorAction Stop).Source
+    $exe = Join-Path (Split-Path (Split-Path $code -Parent) -Parent) 'Code.exe'
+}
+if (!$code -or !$exe) { throw 'Specify both the VS Code CLI and executable.' }
+if ($env:OS -ne 'Windows_NT' -and $Python -eq 'python') { $Python = 'python3' }
 $official = & $code --locate-extension openai.chatgpt
 if ($LASTEXITCODE -or !$official -or !(Test-Path -LiteralPath $exe)) {
     throw 'Install VS Code and the official OpenAI Codex extension, then put the code CLI on PATH.'
 }
-$run = Join-Path $OutputDirectory ('workspace-chats-' + [guid]::NewGuid())
+# VS Code puts its IPC socket under the profile. macOS limits its path to 103 bytes.
+if ($IsMacOS -and !$PSBoundParameters.ContainsKey('OutputDirectory')) {
+    $run = Join-Path '/private/tmp' ('wc-' + [guid]::NewGuid().ToString('N'))
+} else {
+    $run = Join-Path $OutputDirectory ('workspace-chats-' + [guid]::NewGuid())
+}
 New-Item -ItemType Directory -Path $run | Out-Null
 $version = (Get-Content -Raw (Join-Path $repo 'package.json') | ConvertFrom-Json).version
 $vsix = Join-Path $run "workspace-chats-$version.vsix"
@@ -27,12 +39,17 @@ try {
         & $Python tools/package.py $vsix
         if ($LASTEXITCODE) { throw 'Packaging failed.' }
     }
-    $fixture = & $Node tests/fixture.cjs $run $official
+    $scenario = if ($StartupOnly) { 'startup' } else { 'default' }
+    $fixture = & $Node tests/fixture.cjs $run $official $scenario
     if ($LASTEXITCODE) { throw 'Could not create the test workspace.' }
     Write-Host "Disposable workspace and test receipt: $fixture"
     & $code --user-data-dir "$fixture/vscode" --extensions-dir "$fixture/extensions" --install-extension $vsix --do-not-include-pack-dependencies
     if ($LASTEXITCODE) { throw 'Isolated installation failed.' }
-    if ($MigrationOnly) {
+    if ($StartupOnly) {
+        & $Node tests/launch.cjs $exe "$fixture/fixture.json" startup-seed
+        if ($LASTEXITCODE) { throw 'Could not save the four chat editors.' }
+        & $Node tests/launch.cjs $exe "$fixture/fixture.json" startup-check
+    } elseif ($MigrationOnly) {
         & $Node tests/launch.cjs $exe "$fixture/fixture.json" migration-seed
         if ($LASTEXITCODE) { throw 'Could not seed the disposable legacy profile.' }
         $store = Join-Path $fixture 'vscode/User/workspaceStorage'

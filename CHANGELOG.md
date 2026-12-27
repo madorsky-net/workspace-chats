@@ -4,12 +4,20 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
-- Reveal Workspace Chats in its current sidebar or panel when opening a chat through the bridge, keeping the chat editor focused. Local build 0.22.8, issue #156, PR #157.
+- Reveal Workspace Chats in its current sidebar or panel when opening a chat through the bridge, keeping the chat editor focused. Local build 0.22.13, issue #156, PR #157.
 - Show a waiting count in the VS Code status bar when the optional companion has pending requests. Verify the active chat before reporting success, refresh activity with the sidebar hidden and report startup failures sooner. Local build 0.22.7, issue #156, PR #157.
 - With Enable Local Bridge on, choose **… → Open Orchestrator** to start or reopen Workspace Chat Orchestrator. Local build 0.22.5, issue #156, PR #157.
-
 - Opt into a local Windows dashboard bridge in User settings to open Codex and Claude chats in a specific trusted window. Off by default. Local build 0.22.4, issue #156, PR #157.
 
+- Keep newly created empty Codex sections when a window repeats the one-time upgrade check. Local build 0.22.7, issue #160, PR #162.
+- New builds support a rolling two months of stable VS Code releases. Check Windows, macOS and Linux before publishing, and skip draft PR builds. Issue #176, PR #177.
+
+## 0.22.232 — Preview — 2026-12-28
+
+- Give native Codex tabs priority on Windows startup. Remove automatic reopening of restored tabs so background timeouts no longer scramble their titles or order. Use **Reopen Chat Editor** for individual tabs. Local build 0.22.12, issues #171 and #175, PR #174.
+- Find settings by provider. Settings now has **General**, **Codex** and **Claude** sections, and provider settings start with that name, such as `workspaceChats.codex.enabled`. Your choices move to the new names on upgrade. **Auto Use Codex Reset** is now **Codex: Auto Use Reset**. Local build 0.22.11, issue #164, PR #173.
+- Choose whether groups sync with Claude Code. Turn off **Claude: Sync Groups** in Settings or during setup to move Claude chats at once, without opening each one. Run **… → Sync Claude groups now** when you want Claude Code to match. On by default, as before. Local build 0.22.8, issue #163, PR #165.
+- Hide Model configuration and Codex sections in the … menu when Codex is off. Local build 0.22.8, issue #163, PR #165.
 - Keep newly created empty Codex sections when a window repeats the one-time upgrade check. Local build 0.22.7, issue #160, PR #162.
 - Show Claude five-hour and weekly limits again when Claude Code adds a multiplier such as **2x** to their headings. Local build 0.22.6, issue #158, PR #159.
 - Show **(auto)** beside the Codex reset countdown when automatic use is enabled. Local build 0.22.3, issue #154, PR #155.

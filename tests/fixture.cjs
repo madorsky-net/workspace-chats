@@ -8,14 +8,17 @@ const { randomUUID } = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 const { Codex } = require('../src/rpc');
 
-async function makeFixture(parent, official) {
-  const dir = fs.mkdtempSync(path.join(path.resolve(parent), 'host-'));
+async function makeFixture(parent, official, startup = false) {
+  // macOS temp directories under /var resolve to /private/var in Codex.
+  // Store the same canonical path in the database, rollouts and VS Code URI.
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync.native(parent), 'host-'));
   const home = path.join(dir, 'codex-home');
   const folders = ['project', 'project-old'].map((name) => path.join(dir, name));
   for (const p of [home, ...folders, path.join(dir, 'extensions'), path.join(dir, 'vscode', 'User')]) fs.mkdirSync(p, { recursive: true });
   fs.writeFileSync(path.join(dir, 'vscode', 'User', 'settings.json'), JSON.stringify({
     'extensions.autoUpdate': false, 'extensions.autoCheckUpdates': false, 'telemetry.telemetryLevel': 'off',
-    'update.mode': 'none', 'workbench.startupEditor': 'none', 'workbench.tips.enabled': false, 'window.restoreWindows': 'none',
+    'update.mode': 'none', 'workbench.startupEditor': 'none', 'workbench.tips.enabled': false, 'window.restoreWindows': startup ? 'all' : 'none',
+    ...(startup && { 'workspaceChats.codex.reopenRestoredChatsOnStartup': 'onTimeout' }),
   }));
   process.env.CODEX_HOME = home;
   const client = new Codex(official, '0.1.0');
@@ -32,6 +35,7 @@ async function makeFixture(parent, official) {
     fs.mkdirSync(logdir, { recursive: true });
     const ids = [];
     const titles = ['PAS - Investigate SSO', 'Investigate a load balancer spike', 'Different project chat'];
+    if (startup) titles.push('Review dashboard spacing', 'Update app theme');
     for (let i = 0; i < titles.length; i++) {
       const cwd = path.toNamespacedPath(folders[i === 2 ? 1 : 0]), id = randomUUID(), turn = randomUUID(), title = titles[i];
       ids.push(id);
@@ -55,13 +59,14 @@ async function makeFixture(parent, official) {
     }
     db.close();
     const actual = await client.list([folders[0]]);
-    assert.deepEqual(actual.map((r) => r.id).sort(), ids.slice(0, 2).sort(), 'Real Codex lists only the two fixture chats');
+    assert.deepEqual(actual.map((r) => r.id).sort(), ids.filter((_, i) => i !== 2).sort(), 'Real Codex lists only this project');
+    if (startup) ids.splice(2, 1);
     return { dir, home, folders, ids, official };
   } finally { client.close(); }
 }
 
 if (require.main === module) {
-  makeFixture(process.argv[2], process.argv[3]).then((fixture) => {
+  makeFixture(process.argv[2], process.argv[3], process.argv[4] === 'startup').then((fixture) => {
     fs.writeFileSync(path.join(fixture.dir, 'fixture.json'), JSON.stringify(fixture));
     console.log(fixture.dir);
   }).catch((e) => { console.error(e); process.exitCode = 1; });

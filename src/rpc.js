@@ -75,12 +75,20 @@ function networkThreadIds(roots, archived, home = process.env.CODEX_HOME || path
 }
 
 class Codex extends EventEmitter {
-  constructor(extensionRoot, version) {
+  constructor(extensionRoot, version, beforeStart) {
     super();
     this.pending = new Map();
     this.sequence = 0;
     // A workspace cannot choose the executable, its arguments or its launch directory.
     this.executable = executableAt(extensionRoot);
+    this.ready = this.start(extensionRoot, version, beforeStart);
+    this.ready.catch(() => this.close('Codex could not initialize.'));
+  }
+
+  async start(extensionRoot, version, beforeStart) {
+    // Every consumer, including usage and last-chat lookups, shares this wait.
+    if (beforeStart) await beforeStart;
+    if (this.closed) throw new Error('Workspace Chats closed.');
     this.child = spawn(this.executable, ['app-server', '--listen', 'stdio://'], {
       cwd: extensionRoot, env: environment(), shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
     });
@@ -90,11 +98,11 @@ class Codex extends EventEmitter {
     this.child.stdin.on('error', () => this.close('The local Codex app server disconnected.'));
     this.lines = readline.createInterface({ input: this.child.stdout, crlfDelay: Infinity });
     this.lines.on('line', (line) => this.receive(line));
-    this.ready = this.request('initialize', {
+    await this.request('initialize', {
       clientInfo: { name: 'workspace_chats', title: 'Workspace Chats', version },
       capabilities: { experimentalApi: true },
-    }).then(() => this.write({ method: 'initialized' }));
-    this.ready.catch(() => this.close('Codex could not initialize.'));
+    });
+    this.write({ method: 'initialized' });
   }
 
   write(message) {
@@ -321,6 +329,7 @@ class Codex extends EventEmitter {
     if (this.closed) return;
     this.closed = true;
     this.lines?.close();
+    if (!this.child) return;
     this.child.stdin.end();
     this.child.stdout.resume();
     const timer = setTimeout(() => { if (this.child.exitCode === null) this.child.kill(); }, 1800);

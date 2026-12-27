@@ -23,7 +23,7 @@ exports.activate = async () => {
     const wc = get('madorsky-net.workspace-chats'), codex = get('openai.chatgpt'), claude = get('anthropic.claude-code');
     assert.ok(wc && codex && claude, 'Both providers and the VSIX must be installed');
     assert.equal(path.relative(path.join(run, 'extensions'), path.dirname(wc.extensionPath)), '');
-    assert.equal(vscode.workspace.getConfiguration('workspaceChats').get('syncWorkspaceGroups'), false);
+    assert.equal(vscode.workspace.getConfiguration('workspaceChats').get('codex.syncGroups'), false);
     signal('versions', [wc, codex, claude].map(e => e.id + '@' + e.packageJSON.version));
     await wc.activate();
     // As in host.cjs, observe the registered model, including on case-insensitive filesystems.
