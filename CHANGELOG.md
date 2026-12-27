@@ -4,6 +4,12 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+## 0.23.261 — Stable — 2026-12-28
+
+- Includes the changes in previews 0.22.232, 0.23.255 and 0.23.260. Finished Codex chats now clear **Needs input**. Claude group sync defaults to off unless you saved a preference.
+
+## 0.23.260 — Preview — 2026-12-28
+
 - Stable releases test the latest supported VS Code on macOS and every supported version on Windows and Linux. This limits delays from scarce hosted macOS runners. Issue #187, PR #188.
 
 ## 0.23.255 — Preview — 2026-12-28
