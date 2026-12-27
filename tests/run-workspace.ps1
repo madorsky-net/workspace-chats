@@ -8,8 +8,14 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
-$code = (Get-Command code.cmd -ErrorAction Stop).Source
-$exe = Join-Path (Split-Path (Split-Path $code -Parent) -Parent) 'Code.exe'
+$code = $env:WORKSPACE_CHATS_CODE_CLI
+$exe = $env:WORKSPACE_CHATS_CODE_EXE
+if (!$code -and !$exe) {
+    $code = (Get-Command code.cmd -ErrorAction Stop).Source
+    $exe = Join-Path (Split-Path (Split-Path $code -Parent) -Parent) 'Code.exe'
+}
+if (!$code -or !$exe) { throw 'Specify both the VS Code CLI and executable.' }
+if ($env:OS -ne 'Windows_NT' -and $Python -eq 'python') { $Python = 'python3' }
 $official = & $code --locate-extension openai.chatgpt
 if ($LASTEXITCODE -or !$official -or !(Test-Path -LiteralPath $exe)) {
     throw 'Install VS Code and the official OpenAI Codex extension, then put the code CLI on PATH.'

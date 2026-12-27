@@ -1,0 +1,4 @@
+interface:
+  display_name: "Workspace Chats compatibility"
+  short_description: "Refresh VS Code support and check release matrices"
+  default_prompt: "Use $update-workspace-chats-compatibility to check the rolling minimum and show the preview and stable matrices."
