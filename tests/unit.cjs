@@ -3598,7 +3598,7 @@ test('First-use Orchestrator opt-in respects the User setting and trusted local 
   const { properties } = require('../src/settings');
   const { SidebarView } = require('../src/sidebar');
   vs.ConfigurationTarget = { Global: 1 };
-  for (const [existing, choice, remote, expected] of [
+  for (const [existing, choice, remote, expected, isTrusted = true] of [
     [undefined, false, false, []],
     [undefined, true, false, [true]],
     [true, true, false, []],
@@ -3606,11 +3606,12 @@ test('First-use Orchestrator opt-in respects the User setting and trusted local 
     [true, undefined, false, []],
     [undefined, 'true', false, []],
     [undefined, true, true, []],
+    [undefined, true, false, [], false],
   ]) {
     let done = false, setup;
     const writes = [];
     vs.env = { remoteName: remote ? 'ssh-remote' : undefined };
-    vs.workspace = { isTrusted: true, workspaceFolders: [{ uri: { scheme: 'file', fsPath: project } }],
+    vs.workspace = { isTrusted, workspaceFolders: [{ uri: { scheme: 'file', fsPath: project } }],
       getConfiguration: () => ({
         inspect: key => ({ defaultValue: properties['workspaceChats.' + key].default, globalValue: key === 'enableLocalBridge' ? existing : undefined }),
         update: async (key, value, target) => {
@@ -3625,7 +3626,7 @@ test('First-use Orchestrator opt-in respects the User setting and trusted local 
       sessions: { renderFirstUse() {} }, refresh: async () => {},
     });
     SidebarView.prototype.renderFirstUse.call({ model, publish: (_, html, data) => { setup = data; } });
-    assert.equal(setup.orchestrator, remote ? undefined : existing ?? false);
+    assert.equal(setup.orchestrator, remote || !isTrusted ? undefined : existing ?? false);
     const message = { type: 'saveFirstUse', codex: true, claude: false, sections: false, emoji: false };
     await SidebarView.prototype.handleAction.call({ model }, { ...message, orchestrator: choice });
     assert.ok(done);

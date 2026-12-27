@@ -11,6 +11,8 @@ exports.run = async () => {
   const fixture = JSON.parse(fs.readFileSync(path.join(dir, 'fixture.json'), 'utf8'));
   const report = {};
   try {
+    const progress = path.join(dir, 'cold-progress.json');
+    fs.writeFileSync(progress, JSON.stringify({ stage: 'activating' }));
     const extension = vscode.extensions.getExtension('madorsky-net.workspace-chats');
     await extension.activate();
     const { pathKey } = require(path.join(extension.extensionPath, 'src/catalog.js'));
@@ -18,6 +20,9 @@ exports.run = async () => {
     assert.equal(pathKey(vscode.workspace.workspaceFolders[0].uri.fsPath), pathKey(fixture.folders[1]));
     assert.equal(pathKey(require('node:os').homedir()), pathKey(dir));
     assert.equal(vscode.workspace.getConfiguration('workspaceChats').get('enableLocalBridge'), true);
+    const { bridgeTarget } = require(path.join(extension.extensionPath, 'src/bridge.js'));
+    fs.writeFileSync(progress, JSON.stringify({ stage: 'waiting for tab', trusted: vscode.workspace.isTrusted,
+      correctTarget: pathKey(bridgeTarget(vscode)) === pathKey(fixture.folders[1]) }));
     const expected = fixture.ids[2];
     for (let i = 0; i < 240; i++) {
       const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;

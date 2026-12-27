@@ -58,6 +58,7 @@ const setupClaudeGroups = document.getElementById('setup-claude-groups');
 const setupCodex = document.getElementById('setup-codex');
 const setupClaude = document.getElementById('setup-claude');
 const setupOrchestrator = document.getElementById('setup-orchestrator');
+let lastSetup;
 const help = document.getElementById('provider-help');
 let availability;
 function updateProviders() {
@@ -770,15 +771,16 @@ window.addEventListener('message', ({ data }) => {
   }
   if (data.type === 'firstUse') {
     setup.hidden = !data.show;
-    setupCodex.checked = data.codex;
-    setupClaude.checked = data.claude;
+    // A setting can change in another window while this form has unsaved edits.
+    const fields = { codex: setupCodex, claude: setupClaude, emoji: setupEmoji,
+      sections: setupSections, claudeGroups: setupClaudeGroups, orchestrator: setupOrchestrator };
+    for (const [key, input] of Object.entries(fields)) {
+      if (!lastSetup || data[key] !== lastSetup[key]) input.checked = data[key] === true;
+    }
+    lastSetup = data;
     updateProviders();
-    setupEmoji.checked = data.emoji;
-    setupSections.checked = data.sections;
-    setupClaudeGroups.checked = data.claudeGroups;
     setupOrchestrator.disabled = typeof data.orchestrator !== 'boolean';
     document.getElementById('setup-orchestrator-option').hidden = setupOrchestrator.disabled;
-    setupOrchestrator.checked = data.orchestrator === true;
   }
   if (data.type === 'startup') {
     document.body.dataset.startup = data.phase;

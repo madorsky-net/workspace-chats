@@ -117,7 +117,12 @@ async function run(fixture) {
       : await (await post('open', { key: row.key })).json();
     // Hidden CI windows can select a real tab but cannot take desktop focus.
     const receipt = path.join(dir, 'cold-result.json');
-    if (!fs.existsSync(receipt) && !result.ok) throw new Error(result.error);
+    if (!fs.existsSync(receipt) && !result.ok) {
+      const progress = path.join(dir, 'cold-progress.json');
+      const stage = fs.existsSync(progress) ? fs.readFileSync(progress, 'utf8') : 'No test host signal';
+      const registrations = fs.readdirSync(bus).filter(name => name.endsWith('.window')).length;
+      throw new Error(result.error + ' ' + stage + '. Window registrations: ' + registrations);
+    }
     await wait(() => fs.existsSync(receipt), 'No native editor receipt. ' + JSON.stringify(result));
     const report = JSON.parse(fs.readFileSync(receipt, 'utf8'));
     assert.equal(report.error, undefined);
