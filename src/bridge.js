@@ -34,6 +34,17 @@ async function openAndConfirm(vscode, sidebar, req, openCodex, current, wait = d
     await bounded(provider.activate?.());
     if (!valid()) return 'expired';
     sidebar.bridgeRequested = true;
+    // VS Code knows the view's current container. Reveal it before selecting
+    // the editor, without toggling a sidebar or moving the user's layout.
+    if (!sidebar.sessions.visible) {
+      const reveal = async () => {
+        try {
+          await vscode.commands.executeCommand('workspaceChats.sessions.focus', { preserveFocus: true });
+        } catch { /* The chat can still open if the view is unavailable. */ }
+      };
+      await bounded(Promise.race([reveal(), delay(1500, undefined, { ref: false })]));
+      if (!valid()) return 'expired';
+    }
     if (codex) await bounded(openCodex(req.id));
     else {
       void sidebar.sessions.refreshClaude?.().catch(() => {});

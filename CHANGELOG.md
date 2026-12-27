@@ -4,11 +4,13 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Reveal Workspace Chats in its current sidebar or panel when opening a chat through the bridge, keeping the chat editor focused. Local build 0.22.8, issue #156, PR #157.
 - Show a waiting count in the VS Code status bar when the optional companion has pending requests. Verify the active chat before reporting success, refresh activity with the sidebar hidden and report startup failures sooner. Local build 0.22.7, issue #156, PR #157.
 - With Enable Local Bridge on, choose **… → Open Orchestrator** to start or reopen Workspace Chat Orchestrator. Local build 0.22.5, issue #156, PR #157.
 
 - Opt into a local Windows dashboard bridge in User settings to open Codex and Claude chats in a specific trusted window. Off by default. Local build 0.22.4, issue #156, PR #157.
 
+- Keep newly created empty Codex sections when a window repeats the one-time upgrade check. Local build 0.22.7, issue #160, PR #162.
 - Show Claude five-hour and weekly limits again when Claude Code adds a multiplier such as **2x** to their headings. Local build 0.22.6, issue #158, PR #159.
 - Show **(auto)** beside the Codex reset countdown when automatic use is enabled. Local build 0.22.3, issue #154, PR #155.
 - Opt into **Auto Use Codex Reset** in User settings to use one banked reset in its last 10 minutes. Windows in the same profile coordinate a single attempt and skip overlapping expiries. Off by default. Local build 0.22.2, issue #154, PR #155.

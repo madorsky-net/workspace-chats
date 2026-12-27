@@ -217,6 +217,8 @@ Choose **… → Open Orchestrator** in Workspace Chats. The first menu item ope
 
 When a connected companion reports pending approvals, questions or failures, click the waiting count in the VS Code status bar to open the next chat in its original workspace. Questions and approvals come first. Resolve requests in the native editor. Hidden workspaces are excluded. The indicator disappears when the queue is empty or the companion disconnects.
 
+Opening a chat through the bridge also reveals Workspace Chats in its current location, whether you docked it in the primary sidebar, secondary sidebar or panel. The selected chat keeps keyboard focus.
+
 ![Two chats waiting in the status bar](docs/screenshots/v0.22.7/next-waiting.png)
 
 **Figure: The status bar opens the next waiting chat.**

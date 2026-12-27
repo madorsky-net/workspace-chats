@@ -14,6 +14,13 @@ Run manual operations from `main`. Leaving the SHA blank selects main as it stoo
 
 The run number also counts pull request checks, so patch numbers skip and do not restart after a minor bump. Raise the minor version in `package.json` in the first feature PR after a stable release. Fixes keep the current minor.
 
+## Following a change through CI
+
+1. Use `gh pr checks <number> --watch` after each push. Verify the PR head SHA again before merging. Wait for checks to appear if GitHub has just received the push.
+2. After merge, read `mergeCommit.oid` with `gh pr view <number> --json mergeCommit`. Find the matching run with `gh run list --workflow marketplace.yml --event push --branch main --commit <sha>`. Wait for that run even when another PR lands soon afterwards.
+3. Run `gh run watch <run-id> --exit-status`. Check build, every editor and the publish job individually. Report whether the preview published, failed or was skipped and link the run. Track any separately requested stable workflow and its release notes independently.
+4. For a failure, inspect `gh run view <run-id> --log-failed` immediately. Fix reproducible failures on the PR or open a follow-up issue and repair PR for merged code. Keep the failing assertion and add regression coverage. Check publication status before retrying a transient service error. Avoid replaying a superseded release. Follow the replacement through CI and report any unresolved blocker.
+
 ## First release
 
 The root [changelog](../CHANGELOG.md) keeps one history across both channels. Packaging labels the pending entries with the build’s Marketplace version, channel and Sydney date. The VSIX carries those notes in its native Changelog asset. After a successful upload, record that heading in the source changelog and start a fresh **Unreleased** section. Check the published changelog alongside the README images.

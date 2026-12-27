@@ -5,6 +5,7 @@ const path = require('node:path');
 const { validId, plain } = require('./catalog');
 
 const upgradeKey = 'workspaceChats.emptySectionsV1';
+const failedSnapshots = new WeakSet();
 
 // Record fresh installs too. Enabling sync later must not turn a new install
 // into an upgrade, and this device-local marker must not use Settings Sync.
@@ -104,15 +105,36 @@ function legacyCandidates(sections, prefs) {
   return candidates;
 }
 
-async function upgradeSections(storage, client, prefs, sections, current, persist) {
+// A VS Code host can still report "pending" after another sync has finished.
+// Only one host per profile may choose IDs by name. Keep the empty marker even
+// if saving the snapshot fails. Missing a cleanup is safer than deleting new sections.
+function claimUpgradeScan(profileDir) {
+  fs.mkdirSync(profileDir, { recursive: true, mode: 0o700 });
+  try {
+    fs.writeFileSync(path.join(profileDir, 'emptySectionsV1.claim'), '', { flag: 'wx', mode: 0o600 });
+    return true;
+  } catch (error) {
+    if (error.code === 'EEXIST') return false;
+    throw error;
+  }
+}
+
+async function upgradeSections({ storage, client, prefs, current, persist, profileDir }, sections) {
+  if (failedSnapshots.has(storage)) return;
   let state = storage.get(upgradeKey);
-  const candidates = upgradePending(storage) && legacyCandidates(sections, prefs);
+  if (state === 'pending' && !claimUpgradeScan(profileDir)) return;
+  const candidates = (state === 'pending' || state?.remaining?.length) && legacyCandidates(sections, prefs);
   if (state === 'pending') {
     // Freeze the original empty set before issuing any deletes. A retry must
     // never pick up a later section or one that contained a chat at upgrade.
     const remaining = [...candidates].filter(([id]) => sectionEmpty(sections.get(id), client.codexHome));
     state = { remaining, removed: [] };
-    await storage.update(upgradeKey, state);
+    try { await storage.update(upgradeKey, state); }
+    catch (error) {
+      // Memento.get can expose the in-memory value even when the write failed.
+      failedSnapshots.add(storage);
+      throw error;
+    }
   }
   while (state?.remaining?.length && current()) {
     const [[id, name], ...remaining] = state.remaining;
@@ -166,12 +188,12 @@ async function cleanupSections(client, prefs, sections, current, persist) {
 // Local actions stay in workspace storage until acknowledged. Native moves are
 // imported only from current-account rows returned for the current workspace.
 async function syncSections(options) {
-  const { client, prefs, current, persist, storage } = options;
+  const { client, current, storage } = options;
   const sections = await listSections(client);
   // A declined upgrade deletion must not block ordinary moves or draft sync.
   let upgradeError;
   if (storage && current()) {
-    try { await upgradeSections(storage, client, prefs, sections, current, persist); }
+    try { await upgradeSections(options, sections); }
     catch (error) { upgradeError = error; }
   }
   if (current()) await syncWorkspaceSections(options, sections);

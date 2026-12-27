@@ -57,6 +57,35 @@ test('orchestrator reports missing companion and startup timeout without opening
   await assert.rejects(launch({ ...options, run: () => {} }), /did not start/);
 });
 
+test('bridge reveals the current view before selecting the editor and respects a visible view', async () => {
+  const { openAndConfirm } = require('../src/bridge');
+  for (const provider of ['Claude', 'Codex']) {
+    const req = { provider, id: randomUUID(), expires: Date.now() + 10000 };
+    const calls = [];
+    const api = { extensions: { getExtension: () => ({}) }, window: { state: { focused: true } },
+      commands: { executeCommand: async (name, options) => {
+        if (name === 'claude-vscode.editor.open') return calls.push('editor');
+        calls.push([name, options]);
+      } }, ViewColumn: { Active: -1 } };
+    const sidebar = { sessions: { visible: false }, preferences: {},
+      activeLastChat: () => provider === 'Claude' ? 'claude:' + req.id : req.id };
+    const open = () => openAndConfirm(api, sidebar, req, async () => calls.push('editor'), () => true);
+    assert.equal(await open(), 'ok');
+    assert.deepEqual(calls.splice(0), [['workspaceChats.sessions.focus', { preserveFocus: true }], 'editor']);
+    sidebar.sessions.visible = true;
+    assert.equal(await open(), 'ok');
+    assert.deepEqual(calls, ['editor']);
+    sidebar.sessions.visible = false;
+    const dispatch = api.commands.executeCommand;
+    api.commands.executeCommand = async (name, ...args) => {
+      if (name === 'workspaceChats.sessions.focus') throw new Error('View unavailable');
+      return dispatch(name, ...args);
+    };
+    assert.equal(await open(), 'ok');
+    assert.deepEqual(calls, ['editor', 'editor']);
+  }
+});
+
 test('a handoff needs a focused matching editor and clears Claude unread only on confirmation', async () => {
   const { openAndConfirm } = require('../src/bridge');
   const req = { provider: 'Claude', id: randomUUID(), expires: Date.now() + 10000 };
@@ -104,7 +133,7 @@ test('local bridge requires user opt-in, targets one trusted window and stops on
   const api = { workspace, env: {}, window: { state: { focused: true } }, ViewColumn: { Active: -1 },
     extensions: { getExtension: () => true }, commands: { executeCommand: (...args) => { selected = 'claude:' + args[1]; calls.push(args); } } };
   const sidebar = { activeLastChat: () => selected, bridgeObserved: Date.now(), preferences: {}, refreshHistory: async () => {}, rows: new Map([[id, { id, display: 'approval', title: 'private' }]]),
-    openIds: new Set([id]), sessions: { claudeTabs: () => new Map() } };
+    openIds: new Set([id]), sessions: { visible: true, claudeTabs: () => new Map() } };
   const run = t.mock.method(global, 'setInterval', fn => { tick = fn; return undefined; });
   fs.writeFileSync(path.join(dir, 'online'), '');
   const bridge = localBridge(api, sidebar, value => { selected = value; calls.push(value); }, dir, 'win32');
@@ -1527,7 +1556,7 @@ function upgradeFixture(t) {
   model.preferences.groups = [];
   const saved = new Map();
   const storage = { get: key => saved.get(key), update: async (key, value) => saved.set(key, structuredClone(value)) };
-  model.context = { globalState: storage };
+  model.context = { globalState: storage, globalStorageUri: { fsPath: path.join(client.codexHome, 'profile') } };
   const deleted = [];
   const add = (name, appearance = null) => {
     const id = randomUUID();
@@ -1584,6 +1613,44 @@ test('first enabled upgrade sync checks exact old names across workspaces once, 
   assert.deepEqual(deleted, [target, other]);
 });
 
+test('a stale pending upgrade in another window cannot remove a section created after cleanup', async t => {
+  const { initializeSectionUpgrade } = require('../src/sections');
+  const { storage, model, add, deleted } = upgradeFixture(t);
+  await initializeSectionUpgrade(storage, model.preferences);
+  const original = add('Chats | Sample | Retired');
+  await model.syncGroups();
+  assert.deepEqual(deleted, [original]);
+  add('Chats | Sample | Added later');
+  // A second host still sees the pre-cleanup profile state.
+  const stale = new Map([['workspaceChats.emptySectionsV1', 'pending']]);
+  model.context.globalState = { get: key => stale.get(key), update: async (key, value) => stale.set(key, value) };
+  await model.syncGroups();
+  assert.equal(model.sectionWarning, undefined);
+  assert.deepEqual(deleted, [original]);
+});
+
+test('a failed upgrade snapshot write cannot authorize a new scan on retry', async t => {
+  const { initializeSectionUpgrade, syncSections } = require('../src/sections');
+  const { storage, model, client, add, deleted } = upgradeFixture(t);
+  await initializeSectionUpgrade(storage, model.preferences);
+  add('Chats | Sample | Retired');
+  const update = storage.update;
+  storage.update = async (key, value) => {
+    await update(key, value);
+    throw Error('storage unavailable');
+  };
+  await assert.rejects(syncSections({ client, storage, profileDir: model.context.globalStorageUri.fsPath,
+    prefs: model.preferences, current: () => true, persist: model.save }), /storage unavailable/);
+  storage.update = update;
+  add('Chats | Sample | Added later');
+  await model.syncGroups();
+  assert.deepEqual(deleted, []);
+  // A restart sees only the last persisted value.
+  model.context.globalState = { get: () => 'pending', update };
+  await model.syncGroups();
+  assert.deepEqual(deleted, []);
+});
+
 test('fresh installations do not run the name-based cleanup on first use or later startups', async t => {
   const { initializeSectionUpgrade, upgradePending } = require('../src/sections');
   const { storage, model, add, deleted } = upgradeFixture(t);
@@ -1632,7 +1699,8 @@ test('an unavailable upgrade deletion does not block ordinary sync or expand the
   await initializeSectionUpgrade(storage, prefs);
   prefs.groups.push({ id: 'plans', label: 'Plans', sectionId: ids[0], sectionName: 'Chats | Sample | Plans' });
   client.list = async () => [{ id: ids[2], sectionId: ids[0] }];
-  const sync = () => syncSections({ client, prefs, namespace: 'Sample', current: () => true, persist: model.save, storage });
+  const sync = () => syncSections({ client, prefs, namespace: 'Sample', current: () => true, persist: model.save,
+    storage, profileDir: model.context.globalStorageUri.fsPath });
   const request = client.request;
   client.request = async (method, params) => {
     if (method === 'threadSection/delete') throw Error('busy');
