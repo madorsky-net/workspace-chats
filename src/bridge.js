@@ -135,7 +135,7 @@ function localBridge(vscode, sidebar, openCodex, dir = path.join(os.homedir(), '
           const states = {};
           const observed = sidebar.bridgeObserved || 0;
           for (const row of now - observed <= 15000 ? sidebar.rows.values() : []) {
-            if (validId(row.id) && ['approval', 'waiting', 'question', 'running'].includes(row.display))
+            if (validId(row.id) && ['approval', 'waiting', 'running'].includes(row.display))
               states[row.id] = row.display;
           }
           const info = { target: folder, scheme: env.uriScheme, version: vscode.version, pid: process.pid,

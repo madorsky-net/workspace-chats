@@ -10,6 +10,7 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 - Show a waiting count in the VS Code status bar when the optional companion has pending requests. Verify the active chat before reporting success, refresh activity with the sidebar hidden and report startup failures sooner. Local build 0.22.7, issue #156, PR #157.
 - With Enable Local Bridge on, choose **… → Open Orchestrator** to start or reopen Workspace Chat Orchestrator. Local build 0.22.5, issue #156, PR #157.
 - Opt into a local Windows dashboard bridge in User settings to open Codex and Claude chats in a specific trusted window. Off by default. Local build 0.22.4, issue #156, PR #157.
+- Show **Needs input** for live Codex requests only. Finished replies follow the usual unread and read rules even if they contain a question. Local build 0.23.0, issue #185, PR #186.
 
 - Move Codex chats immediately on archive or restore and show a warning if the move fails. Right-click a pinned Codex or Claude chat in **Archived** to unpin it there. Local build 0.23.0, issue #170, PR #172.
 

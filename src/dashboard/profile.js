@@ -128,7 +128,7 @@ function annotate(row, live, ctx) {
   } else if (row.status !== 'Archived') {
     const states = live.filter(w => Math.abs(Date.now() - w.observed) <= 15000).map(w => w.states?.[id]);
     if (states.includes('approval')) row.status = 'Approval';
-    else if (states.includes('waiting') || states.includes('question')) row.status = 'Needs input';
+    else if (states.includes('waiting')) row.status = 'Needs input';
     else if (states.includes('running') && row.status !== 'Needs input') row.status = 'Working';
   }
   if (row.status === 'Archived') row.unread = false;

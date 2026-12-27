@@ -1352,7 +1352,7 @@ class SidebarView {
       let facets = '';
       if (!isGroup && chat) {
         const state = chat.display;
-        const waiting = ['waiting', 'question', 'approval'].includes(state);
+        const waiting = ['waiting', 'approval'].includes(state);
         let status = '';
         if (waiting) status = 'waiting';
         else if (state === 'running') status = 'working';

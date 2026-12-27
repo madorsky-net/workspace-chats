@@ -73,7 +73,6 @@ function activity(db, rows, owner) {
   const turn = db.prepare('SELECT turn_id,status FROM thread_turns WHERE thread_id=? ORDER BY rollout_ordinal DESC LIMIT 1');
   const recent = db.prepare("SELECT item_type,item_json FROM thread_items WHERE thread_id=? AND item_type IN ('userMessage','agentMessage') ORDER BY rollout_ordinal DESC LIMIT 12");
   const signals = db.prepare("SELECT item_type,item_json FROM thread_items WHERE thread_id=? AND turn_id=? AND item_type IN ('fileChange','error') ORDER BY rollout_ordinal DESC LIMIT 40");
-  const question = db.prepare("SELECT item_type FROM thread_items WHERE thread_id=? AND turn_id=? AND (item_type='userMessage' OR (item_type='agentMessage' AND json_array_length(item_json,'$.questions')>0)) ORDER BY rollout_ordinal DESC LIMIT 1");
   for (const row of rows) {
     row.preview = [];
     for (const item of recent.all(row.id)) {
@@ -102,7 +101,6 @@ function activity(db, rows, owner) {
     else {
       row.writer = status === 'inProgress' && owner.writer(row.id) === 'present';
       if (status === 'inProgress' && !row.writer) row.status = 'Unconfirmed';
-      else if (question.get(row.id, tid)?.item_type === 'agentMessage') row.status = 'Needs input';
       else if (row.writer) row.status = 'Working';
       else if (status === 'completed') row.status = 'Done';
     }
