@@ -9,7 +9,7 @@ const { selectVersions, matrix, updateMinimum } = require('../tools/editor-versi
 
 const release = (version, date) => ({ version, date: new Date(date) });
 
-test('28 December window gives 8/1/1 previews and 13/13/13 stable with the same minimum', () => {
+test('28 December window gives 8/1/1 previews and 13/1/13 stable with the same minimum', () => {
   const versions = ['1.144.1', '1.145.0', '1.145.1', '1.145.2', '1.145.3', '1.146.0', '1.147.0',
     '1.148.0', '1.149.0', '1.149.1', '1.150.0', '1.151.0', '1.151.1'];
   const input = versions.map(v => release(v, '2026-11-01'));
@@ -22,10 +22,13 @@ test('28 December window gives 8/1/1 previews and 13/13/13 stable with the same 
     windows: ['1.144.1', '1.145.3', '1.146.0', '1.147.0', '1.148.0', '1.149.1', '1.150.0', '1.151.1'],
     macos: ['1.151.1'], linux: ['1.151.1'],
   });
-  assert.deepEqual(plan.stable, { windows: versions, linux: versions, macos: versions });
-  for (const [stage, count] of [['preview', 10], ['stable', 39]]) {
+  assert.deepEqual(plan.stable, { windows: versions, linux: versions, macos: ['1.151.1'] });
+  for (const [stage, count] of [['preview', 10], ['stable', 27]]) {
     const jobs = matrix(plan, stage);
     assert.equal(jobs.length, count);
+    for (const [platform, expected] of Object.entries(plan[stage])) {
+      assert.deepEqual(jobs.filter(j => j.os === platform).map(j => j.editor), expected);
+    }
     for (const job of jobs) assert.equal(job.runner, { windows: 'windows-latest', macos: 'macos-15', linux: 'ubuntu-latest' }[job.os]);
     assert.equal(new Set(jobs.map(j => j.os + j.editor)).size, count);
   }
@@ -45,6 +48,7 @@ test('inclusive UTC cutoff rolls by patch across years, clamps month ends and ha
   const single = selectVersions([release('1.9.2', '2024-02-29')], new Date('2024-04-30T23:59:00Z'));
   assert.equal(single.cutoff, '2024-02-29');
   assert.equal(matrix(single, 'preview').length, 3);
+  assert.equal(matrix(single, 'stable').length, 3);
 });
 
 test('reject empty or invalid release data and unknown stages', () => {

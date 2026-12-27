@@ -4,14 +4,20 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
-- Enable Workspace Chat Orchestrator during first-time setup. It starts unchecked and opens only when you choose **… → Open Orchestrator**. Local build 0.23.0, issue #184, PR #157.
+- Open Workspace Chat Orchestrator from **… → Open Orchestrator** on Windows, macOS and Linux. Enable it in first-time setup or turn on **Enable Local Bridge** in User settings. It starts off and requires no separate Python or Node.js installation. Local build 0.24.0, issue #184, PR #157.
+- See Codex and Claude chats, usage and waiting requests across workspaces. Group chats by status, workspace or group, hide workspaces and use **Next waiting** to cycle through requests. The VS Code status bar shows the waiting count. Issue #156, PR #157.
+- Select a chat to open its original workspace, reveal Workspace Chats in its current sidebar or panel and confirm the selected editor. The bridge connects only to trusted local windows. Issue #156, PR #157.
 
-- Open the bundled Workspace Chat Orchestrator on Windows, macOS and Linux without installing Python or a separate companion. Local build 0.23.0, issue #184, PR #157.
+## 0.23.261 — Stable — 2026-12-28
 
-- Reveal Workspace Chats in its current sidebar or panel when opening a chat through the bridge, keeping the chat editor focused. Local build 0.22.13, issue #156, PR #157.
-- Show a waiting count in the VS Code status bar when the optional companion has pending requests. Verify the active chat before reporting success, refresh activity with the sidebar hidden and report startup failures sooner. Local build 0.22.7, issue #156, PR #157.
-- With Enable Local Bridge on, choose **… → Open Orchestrator** to start or reopen Workspace Chat Orchestrator. Local build 0.22.5, issue #156, PR #157.
-- Opt into a local Windows dashboard bridge in User settings to open Codex and Claude chats in a specific trusted window. Off by default. Local build 0.22.4, issue #156, PR #157.
+- Includes the changes in previews 0.22.232, 0.23.255 and 0.23.260. Finished Codex chats now clear **Needs input**. Claude group sync defaults to off unless you saved a preference.
+
+## 0.23.260 — Preview — 2026-12-28
+
+- Stable releases test the latest supported VS Code on macOS and every supported version on Windows and Linux. This limits delays from scarce hosted macOS runners. Issue #187, PR #188.
+
+## 0.23.255 — Preview — 2026-12-28
+
 - Show **Needs input** for live Codex requests only. Finished replies follow the usual unread and read rules even if they contain a question. Local build 0.23.0, issue #185, PR #186.
 
 - Move Codex chats immediately on archive or restore and show a warning if the move fails. Right-click a pinned Codex or Claude chat in **Archived** to unpin it there. Local build 0.23.0, issue #170, PR #172.
