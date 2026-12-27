@@ -128,7 +128,9 @@ function followClaudeArchive(saved, rows, archive) {
     const local = saved?.[id];
     const native = archive.has(row.sessionId);
     if (local?.restoredHere && !native) { delete local.restoredHere; changed = true; }
-    if (local?.archived && native && !local.restoredHere) { delete local.archived; changed = true; }
+    // Remember the restore destination if Claude unarchives the session but
+    // leaves it in the archive group. The next sync can then move it back.
+    if (local?.archived && native && !local.restoredHere) { local.archived = false; changed = true; }
   }
   return changed;
 }
@@ -600,7 +602,11 @@ class SidebarView {
     }
     // Clear these first. The import keeps local groups of chats Claude never grouped.
     const prefs = this.model.preferences;
-    for (const id of this.unsyncedClaude(native)) delete prefs.assignments[id];
+    const waiting = awaitingArchive(native);
+    for (const id of this.unsyncedClaude(native)) {
+      // The archive group is temporary and cannot supply a restore destination.
+      if (!waiting.has(this.claudeRows.get(id).sessionId)) delete prefs.assignments[id];
+    }
     delete prefs.claudeLocalGroups;
     await this.model.save();
     await this.refreshClaude(true);
@@ -715,8 +721,10 @@ class SidebarView {
         await this.model.save();
       } else if (importGroups(this.model.preferences, this.claudeRows, native)) await this.model.save();
     };
-    // No saved list means Claude has no groups yet, unless the target is already linked to one.
-    const before = read() ?? (target.nativeClaudeId ? undefined : []);
+    // A picker position is safe only after a successful read. A new workspace
+    // can have no saved list yet, but a busy database is not an empty list.
+    const knownGroups = target.nativeClaudeId || Object.keys(this.model.preferences.claudeMembership ?? {}).length;
+    const before = readGroups(storage, folder, knownGroups ? undefined : []);
     const plan = before && pickerPlan(before, target);
     if (!before || !plan) return '“' + row.title + '”: Claude groups could not be read. Choose the group in Claude Code.';
     if (landedOnTarget(landedGroup(before, row.sessionId), plan)) { await confirm(); return; }

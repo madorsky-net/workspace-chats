@@ -428,7 +428,7 @@ test('Claude Code decides about a chat once it has archived it', () => {
   const rows = new Map([a, b, c].map(s => ['claude:' + s, { sessionId: s }]));
   const saved = { ['claude:' + a]: { archived: true }, ['claude:' + b]: { archived: true }, ['claude:' + c]: { archived: false, restoredHere: true } };
   assert.equal(followClaudeArchive(saved, rows, new Set([a, c])), true);
-  assert.deepEqual(saved, { ['claude:' + a]: {}, ['claude:' + b]: { archived: true }, ['claude:' + c]: { archived: false, restoredHere: true } });
+  assert.deepEqual(saved, { ['claude:' + a]: { archived: false }, ['claude:' + b]: { archived: true }, ['claude:' + c]: { archived: false, restoredHere: true } });
   assert.equal(followClaudeArchive(saved, rows, new Set([a, c])), false);
   assert.equal(followClaudeArchive(saved, rows, new Set()), true); // Unarchived in Claude Code.
   assert.deepEqual(saved['claude:' + c], { archived: false });
@@ -494,6 +494,8 @@ test('Claude profile group import isolates folders, repairs local drift and trac
     Buffer.from(JSON.stringify({ ['sessionGroups:' + key]: [group] })));
   db.close();
   assert.equal(readGroups(storage, os.tmpdir()), undefined);
+  assert.deepEqual(readGroups(storage, os.tmpdir(), []), []);
+  assert.equal(readGroups(path.join(dir, 'missing', 'extension'), dir, []), undefined);
   const data = readGroups(storage, dir);
   assert.deepEqual(data, [group]);
   const prefs = { groups: [{ id: 'shared', label: 'Work' }], assignments: { [other]: 'shared' } };
@@ -3259,6 +3261,44 @@ test('Archiving a Claude chat moves it to the archive group without extra interf
   assert.deepEqual(f.moves, []);
   assert.match(f.shown.pop(), /lost focus/);
   assert.deepEqual(view.unsyncedArchive(), [chats[0], chats[2]]);
+});
+
+test('Claude restores retain their destination while the session is still in the archive group', async t => {
+  const { ARCHIVED, awaitingArchive } = require('../src/claudeGroups');
+  const { followClaudeArchive } = require('../src/sidebar');
+  for (const restoredInClaude of [true, false]) {
+    const f = claudeSyncFixture(t), { model: m, view, chats: [id] } = f;
+    f.on = true;
+    view.nativeArchive = new Set();
+    const now = view.claudeGroupsNow;
+    view.claudeGroupsNow = () => { view.claudeAwaiting = awaitingArchive(f.native); return now(); };
+    await view.refreshClaude();
+    await view.archiveClaude(id, true);
+    await view.claudeMoveQueue;
+    await view.refreshClaude();
+    assert.deepEqual(f.moves.splice(0), [[id, ARCHIVED]]);
+    if (restoredInClaude) {
+      view.nativeArchive.add(ids[0]);
+      followClaudeArchive(m.preferences.claude, view.claudeRows, view.nativeArchive);
+      assert.deepEqual(view.unsyncedArchive(), []);
+      view.nativeArchive.clear();
+      followClaudeArchive(m.preferences.claude, view.claudeRows, view.nativeArchive);
+    } else {
+      f.on = false;
+      await view.claudeSyncChanged();
+      await view.archiveClaude(id, false);
+      f.on = true;
+      f.answers = ['Use Claude Code’s Groups'];
+      await view.offerClaudeSync(1);
+      assert.equal(m.preferences.claudeLocalGroups, undefined);
+    }
+    assert.equal(m.preferences.assignments[id], 'a');
+    assert.deepEqual(view.unsyncedArchive(), [id]);
+    f.answers = ['Sync'];
+    await view.syncClaudeNow();
+    assert.deepEqual(f.moves, [[id, 'Alpha']]);
+    assert.deepEqual(view.unsyncedArchive(), []);
+  }
 });
 
 test('Claude chats archived by earlier versions move once from the sync menu, with sync on or off', async t => {
