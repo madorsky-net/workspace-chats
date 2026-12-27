@@ -5,6 +5,7 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 ## Unreleased
 
 - Claude group sync now defaults to off like Codex section sync. Saved settings still apply. If you used the previous default, enable **Claude: Sync Groups** to continue syncing automatically or choose **… → Sync Claude groups now** for a one-time update. Local build 0.23.0, issue #180, PR #181.
+- Show the Claude weekly reset countdown again when the reset falls in the next calendar year. Claude Code then adds the year to the date. Local build 0.22.13, issue #178, PR #179.
 - New builds support a rolling two months of stable VS Code releases. Check Windows, macOS and Linux before publishing, and skip draft PR builds. Issue #176, PR #177.
 
 ## 0.22.232 — Preview — 2026-12-28

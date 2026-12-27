@@ -541,6 +541,22 @@ test('Claude limits parse when headings carry a promotional multiplier', () => {
   assert.deepEqual(parseUsage('Current session · 2x Last 24h 99% used'), []);
 });
 
+test('Claude limits keep a reset that includes its year', () => {
+  const { parseUsage } = require('../src/claudeUsage');
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const now = +new Date(2026, 11, 28, 2, 26);
+  const reset = (date, at = now) => parseUsage('Current session · 2x 65% used Resets 3:20am (' + tz + ') · 54m of 5h' +
+    'Current week (all models) · 2x ▌X 1% used Resets ' + date + ' (' + tz + ') Up to 2x usage until Jan 3', at)
+    .find(row => row.label === 'Weekly limit').reset;
+  assert.equal(reset('Jan 4, 2027, 2am'), +new Date(2027, 0, 4, 2));
+  assert.equal(reset('Jan 4, 2027, 1:59pm'), +new Date(2027, 0, 4, 13, 59));
+  assert.equal(reset('Jan 4, 2am'), +new Date(2027, 0, 4, 2));
+  assert.equal(reset('Jan 4, 2am', +new Date(2027, 0, 1)), +new Date(2027, 0, 4, 2));
+  // An explicit year is never moved to make a stale or distant date fit.
+  assert.equal(reset('Jan 4, 2026, 2am'), undefined);
+  assert.equal(reset('Jan 4, 2028, 2am'), undefined);
+});
+
 test('Claude currency meters preserve the cap and zero remaining without extrapolating from tokens', () => {
   const { parseUsage, meters } = require('../src/claudeUsage');
   for (const text of ['Usage credits $0/$0', 'Usage credits $30', 'Extra usage $20/€80']) assert.deepEqual(parseUsage(text), []);
