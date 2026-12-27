@@ -4,7 +4,7 @@ The Marketplace ID is `madorsky-net.workspace-chats`. Both channels use this ID.
 
 | Trigger | Result |
 | --- | --- |
-| Pull request targeting `main` | Build the proposed merge and test its VSIX, including the legacy publisher migration. |
+| Pull request targeting `main`, once ready for review | Build the proposed merge and test its VSIX, including the legacy publisher migration. Drafts skip every job until marked ready. |
 | Push to `main`, including a merged PR | Build and test the merged revision. Publish a preview when both publishing and automatic previews are enabled. |
 | Actions → Workspace Chats release → Run workflow → `check` | Build and test the selected merged SHA and save its installable VSIX. |
 | Run workflow → `stable`, full merged SHA and release notes | Publish that revision as stable and create its GitHub release. |
@@ -13,6 +13,13 @@ The Marketplace ID is `madorsky-net.workspace-chats`. Both channels use this ID.
 Run manual operations from `main`. Leaving the SHA blank selects main as it stood when the run started. Selecting a merge commit releases everything through that merge. Later commits stay out. Marketplace requires a unique numeric version for each upload. Both channels use the source major and minor plus the workflow run number as the patch. A stable promotion of the same source therefore receives a fresh version. Stable users receive stable releases. Preview users can receive a newer stable version until the next preview.
 
 The run number also counts pull request checks, so patch numbers skip and do not restart after a minor bump. Raise the minor version in `package.json` in the first feature PR after a stable release. Fixes keep the current minor.
+
+## Following a change through CI
+
+1. Use `gh pr checks <number> --watch` after each push. Verify the PR head SHA again before merging. Wait for checks to appear if GitHub has just received the push.
+2. After merge, read `mergeCommit.oid` with `gh pr view <number> --json mergeCommit`. Find the matching run with `gh run list --workflow marketplace.yml --event push --branch main --commit <sha>`. Wait for that run even when another PR lands soon afterwards.
+3. Run `gh run watch <run-id> --exit-status`. Check build, every editor and the publish job individually. Report whether the preview published, failed or was skipped and link the run. Track any separately requested stable workflow and its release notes independently.
+4. For a failure, inspect `gh run view <run-id> --log-failed` immediately. Fix reproducible failures on the PR or open a follow-up issue and repair PR for merged code. Keep the failing assertion and add regression coverage. Check publication status before retrying a transient service error. Avoid replaying a superseded release. Follow the replacement through CI and report any unresolved blocker.
 
 ## First release
 

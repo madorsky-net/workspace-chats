@@ -4,7 +4,9 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
-- Archive Claude chats in Claude Code too. **Move to Claude** on the Archived heading puts them in a Claude Code group named Archived (Claude), where **Archive sessions** archives them together. A marker shows chats Claude Code has not archived yet. After an upgrade, Workspace Chats offers once per workspace to move the Claude chats you archived earlier. Local build 0.22.7, issue #138, PR #161.
+- Archive Claude chats in Claude Code too. **Move to Claude** on the Archived heading puts them in a Claude Code group named Archived (Claude), where **Archive sessions** archives them together. A marker shows chats Claude Code has not archived yet. After an upgrade, Workspace Chats offers once per workspace to move the Claude chats you archived earlier. Local build 0.22.9, issue #138, PR #161.
+- Release checks skip draft pull requests and start when a draft is marked ready for review. Issue #166, PR #161.
+- Keep newly created empty Codex sections when a window repeats the one-time upgrade check. Local build 0.22.7, issue #160, PR #162.
 - Show Claude five-hour and weekly limits again when Claude Code adds a multiplier such as **2x** to their headings. Local build 0.22.6, issue #158, PR #159.
 - Show **(auto)** beside the Codex reset countdown when automatic use is enabled. Local build 0.22.3, issue #154, PR #155.
 - Opt into **Auto Use Codex Reset** in User settings to use one banked reset in its last 10 minutes. Windows in the same profile coordinate a single attempt and skip overlapping expiries. Off by default. Local build 0.22.2, issue #154, PR #155.

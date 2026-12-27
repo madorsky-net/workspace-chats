@@ -1589,7 +1589,7 @@ function upgradeFixture(t) {
   model.preferences.groups = [];
   const saved = new Map();
   const storage = { get: key => saved.get(key), update: async (key, value) => saved.set(key, structuredClone(value)) };
-  model.context = { globalState: storage };
+  model.context = { globalState: storage, globalStorageUri: { fsPath: path.join(client.codexHome, 'profile') } };
   const deleted = [];
   const add = (name, appearance = null) => {
     const id = randomUUID();
@@ -1646,6 +1646,44 @@ test('first enabled upgrade sync checks exact old names across workspaces once, 
   assert.deepEqual(deleted, [target, other]);
 });
 
+test('a stale pending upgrade in another window cannot remove a section created after cleanup', async t => {
+  const { initializeSectionUpgrade } = require('../src/sections');
+  const { storage, model, add, deleted } = upgradeFixture(t);
+  await initializeSectionUpgrade(storage, model.preferences);
+  const original = add('Chats | Sample | Retired');
+  await model.syncGroups();
+  assert.deepEqual(deleted, [original]);
+  add('Chats | Sample | Added later');
+  // A second host still sees the pre-cleanup profile state.
+  const stale = new Map([['workspaceChats.emptySectionsV1', 'pending']]);
+  model.context.globalState = { get: key => stale.get(key), update: async (key, value) => stale.set(key, value) };
+  await model.syncGroups();
+  assert.equal(model.sectionWarning, undefined);
+  assert.deepEqual(deleted, [original]);
+});
+
+test('a failed upgrade snapshot write cannot authorize a new scan on retry', async t => {
+  const { initializeSectionUpgrade, syncSections } = require('../src/sections');
+  const { storage, model, client, add, deleted } = upgradeFixture(t);
+  await initializeSectionUpgrade(storage, model.preferences);
+  add('Chats | Sample | Retired');
+  const update = storage.update;
+  storage.update = async (key, value) => {
+    await update(key, value);
+    throw Error('storage unavailable');
+  };
+  await assert.rejects(syncSections({ client, storage, profileDir: model.context.globalStorageUri.fsPath,
+    prefs: model.preferences, current: () => true, persist: model.save }), /storage unavailable/);
+  storage.update = update;
+  add('Chats | Sample | Added later');
+  await model.syncGroups();
+  assert.deepEqual(deleted, []);
+  // A restart sees only the last persisted value.
+  model.context.globalState = { get: () => 'pending', update };
+  await model.syncGroups();
+  assert.deepEqual(deleted, []);
+});
+
 test('fresh installations do not run the name-based cleanup on first use or later startups', async t => {
   const { initializeSectionUpgrade, upgradePending } = require('../src/sections');
   const { storage, model, add, deleted } = upgradeFixture(t);
@@ -1694,7 +1732,8 @@ test('an unavailable upgrade deletion does not block ordinary sync or expand the
   await initializeSectionUpgrade(storage, prefs);
   prefs.groups.push({ id: 'plans', label: 'Plans', sectionId: ids[0], sectionName: 'Chats | Sample | Plans' });
   client.list = async () => [{ id: ids[2], sectionId: ids[0] }];
-  const sync = () => syncSections({ client, prefs, namespace: 'Sample', current: () => true, persist: model.save, storage });
+  const sync = () => syncSections({ client, prefs, namespace: 'Sample', current: () => true, persist: model.save,
+    storage, profileDir: model.context.globalStorageUri.fsPath });
   const request = client.request;
   client.request = async (method, params) => {
     if (method === 'threadSection/delete') throw Error('busy');
