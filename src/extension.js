@@ -708,6 +708,7 @@ class Sidebar {
       if (!current()) return;
       try {
         await syncSections({ client: this.backend(), prefs, folders: this.scope.folders, draft, storage,
+          profileDir: this.context?.globalStorageUri?.fsPath,
           namespace: prefs.sectionWorkspace || this.sectionDefaults(), current, persist: () => this.save() });
         this.sectionWarning = undefined;
       } catch (error) {
