@@ -229,7 +229,7 @@ exports.run = async function () {
     });
     const startupSettings = vscode.workspace.getConfiguration('workspaceChats');
     try {
-      await startupSettings.update('reopenRestoredChatsOnStartup', 'always', vscode.ConfigurationTarget.Workspace);
+      await startupSettings.update('codex.reopenRestoredChatsOnStartup', 'always', vscode.ConfigurationTarget.Workspace);
       await sidebar.startEditors(restoredTabs);
       await wait(() => reopened.size === 2 && restoredTabs.every(t => !tabs().includes(t)) &&
         [0, 1].every(i => tabs().some(t => t.input.uri.path === route(fixture.ids[i]))),
@@ -238,7 +238,7 @@ exports.run = async function () {
       pass('Startup recovery recreated two saved native editors and kept the selected chat active');
     } finally {
       replaced.dispose();
-      await startupSettings.update('reopenRestoredChatsOnStartup', undefined, vscode.ConfigurationTarget.Workspace);
+      await startupSettings.update('codex.reopenRestoredChatsOnStartup', undefined, vscode.ConfigurationTarget.Workspace);
     }
     const before = tabs().length;
     await command('open', { id: fixture.ids[2] });

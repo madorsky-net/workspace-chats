@@ -4,6 +4,7 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Find settings by provider. Settings now has **General**, **Codex** and **Claude** sections, and provider settings start with that name, such as `workspaceChats.codex.enabled`. Your choices move to the new names on upgrade. **Auto Use Codex Reset** is now **Codex: Auto Use Reset**. Local build 0.22.11, issue #164, PR #173.
 - Choose whether groups sync with Claude Code. Turn off **Claude: Sync Groups** in Settings or during setup to move Claude chats at once, without opening each one. Run **… → Sync Claude groups now** when you want Claude Code to match. On by default, as before. Local build 0.22.8, issue #163, PR #165.
 - Hide Model configuration and Codex sections in the … menu when Codex is off. Local build 0.22.8, issue #163, PR #165.
 - Keep newly created empty Codex sections when a window repeats the one-time upgrade check. Local build 0.22.7, issue #160, PR #162.
