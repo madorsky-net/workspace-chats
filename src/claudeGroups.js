@@ -65,13 +65,22 @@ function includeOpenPanels(rows, tabs, panels, cwd) {
 const UNGROUPED = 'Ungrouped (Claude)';
 const holding = name => typeof name === 'string' && name.trim().toLowerCase() === UNGROUPED.toLowerCase();
 
+// Claude Code cannot archive a chosen session for another extension, but its
+// group menu can archive every session in a group. Chats archived here wait in
+// this group for that step. It is never shown as a group in the sidebar.
+const ARCHIVED = 'Archived (Claude)';
+const archiveHolding = name => typeof name === 'string' && name.trim().toLowerCase() === ARCHIVED.toLowerCase();
+const awaitingArchive = all => new Set((all ?? []).filter(g => archiveHolding(g.name)).flatMap(g => g.sessionIds));
+
 function importGroups(prefs, rows, all) {
   if (!all) return false;
   // Suppress only the exact empty group removed here. Native reuse restores it.
   const hidden = prefs.hiddenClaudeGroups || [];
   const retained = hidden.filter(id => all.some(g => g.id === id && !g.sessionIds.length));
   if (retained.length !== hidden.length) prefs.hiddenClaudeGroups = retained;
-  const groups = all.filter(g => !holding(g.name) && !retained.includes(g.id));
+  const groups = all.filter(g => !holding(g.name) && !archiveHolding(g.name) && !retained.includes(g.id));
+  // A chat waiting to be archived keeps its group here, so a restore can return it.
+  const waiting = new Map(all.filter(g => archiveHolding(g.name)).flatMap(g => g.sessionIds.map(s => ['claude:' + s, g.id])));
   const before = prefs.claudeMembership || {};
   const next = { ...before };
   const members = new Map();
@@ -79,7 +88,7 @@ function importGroups(prefs, rows, all) {
   const ids = new Set(groups.map(g => g.id));
   for (const group of prefs.groups.slice()) {
     if (!group.nativeClaudeId || ids.has(group.nativeClaudeId)) continue;
-    const shared = Object.entries(prefs.assignments).some(([id, target]) => target === group.id && before[id] !== group.nativeClaudeId);
+    const shared = Object.entries(prefs.assignments).some(([id, target]) => target === group.id && before[id] !== group.nativeClaudeId && !waiting.has(id));
     if (group.fromClaude && !group.sectionId && !shared) {
       prefs.groups.splice(prefs.groups.indexOf(group), 1);
     } else {
@@ -113,6 +122,10 @@ function importGroups(prefs, rows, all) {
   // Native membership also repairs local-only moves from earlier builds.
   // Leave an unlinked local group alone if Claude has never assigned the chat.
   for (const id of rows.keys()) {
+    if (waiting.has(id)) {
+      if (next[id] !== waiting.get(id)) { next[id] = waiting.get(id); changed = true; }
+      continue;
+    }
     const target = members.get(id);
     if (target?.nativeClaudeId === before[id] && (!target || prefs.assignments[id] === target.id)) continue;
     if (target) {
@@ -169,4 +182,4 @@ function matchPanels(rows, tabs, panels = []) {
   return matches;
 }
 
-module.exports = { readArchived, includeOpenPanels, UNGROUPED, holding, readGroups, importGroups, readPanels, matchPanels };
+module.exports = { readArchived, includeOpenPanels, UNGROUPED, holding, ARCHIVED, archiveHolding, awaitingArchive, readGroups, importGroups, readPanels, matchPanels };

@@ -91,6 +91,8 @@ class ChatTree {
     if (row.provider === 'Claude') {
       status.detail = row.nativeArchived ? 'Archived in Claude Code. Restoring here only changes Workspace Chats.' :
         row.panelOnly ? 'Open in Claude Code. Local transcript unavailable.' :
+        row.archiveStep === 'waiting' ? 'Archived in Workspace Chats. Waiting in “Archived (Claude)” in Claude Code.' :
+        row.archiveStep ? 'Archived in Workspace Chats only. Not archived in Claude Code.' :
         row.archived ? 'Archived in Workspace Chats' :
         status.detail.replace('Codex', 'Claude Code');
     }
