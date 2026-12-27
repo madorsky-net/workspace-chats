@@ -10,7 +10,7 @@
   "homepage": "https://github.com/madorsky-net/workspace-chats#readme",
   "bugs": { "url": "https://github.com/madorsky-net/workspace-chats/issues" },
   "private": true,
-  "engines": { "vscode": "^1.140.0" },
+  "engines": { "vscode": "^1.144.0" },
   "categories": ["Other"],
   "keywords": ["codex", "claude", "claude code", "chat"],
   "main": "./src/extension.js",
@@ -106,17 +106,8 @@
             "scope": "machine",
             "description": "Automatically use one banked reset without confirmation 10 minutes before expiry, or on the next check before it expires. Requires an open local VS Code window with Codex enabled. Windows in this profile share one attempt and skip overlapping expiries."
           },
-          "workspaceChats.codex.reopenRestoredChatsOnStartup": {
-            "order": 4,
-            "type": "string",
-            "enum": ["off", "onTimeout", "always"],
-            "default": "off",
-            "scope": "window",
-            "enumDescriptions": ["Use manual editor recovery.", "Recover when the native Codex log reports a panel startup timeout in this window.", "Recover once after workspace history loads on every startup."],
-            "description": "Recreate restored, idle Codex chat editors once. Includes healthy editors. Reopening can discard unsent attachments."
-          },
           "workspaceChats.codex.autoRefreshTabTitle": {
-            "order": 5,
+            "order": 4,
             "type": "boolean",
             "default": false,
             "scope": "window",
@@ -143,9 +134,9 @@
           "workspaceChats.claude.syncGroups": {
             "order": 2,
             "type": "boolean",
-            "default": true,
+            "default": false,
             "scope": "window",
-            "description": "Keep groups in sync with Claude Code, including archived chats. Turn off to move and archive Claude chats faster in Workspace Chats, without opening each chat or keeping the window focused. You can still choose Sync Claude Groups Now from the … menu."
+            "description": "Keep groups in sync with Claude Code, including archived chats. Each synced move opens the chat briefly and requires window focus. With sync off, use the … menu to sync Claude groups once."
           }
         }
       }

@@ -7,7 +7,7 @@ const { validId, plain, pathKey } = require('./catalog');
 
 // Claude Code keeps the list in its profile memento, scoped to the first folder.
 // Reads never modify the profile. Experimental moves are explicit and guarded.
-function readGroups(storage, folder) {
+function readGroups(storage, folder, whenMissing) {
   if (!storage || !folder) return;
   let db;
   try {
@@ -16,10 +16,11 @@ function readGroups(storage, folder) {
     try { roots.add(pathKey(fs.realpathSync(folder))); } catch { /* A mapped drive may be temporarily offline. */ }
     roots.delete('');
     db = new DatabaseSync(path.join(storage, '..', 'state.vscdb'), { readOnly: true, allowExtension: false });
-    const entries = db.prepare("SELECT j.key AS scope, j.value AS groups FROM ItemTable AS t, json_each(CAST(t.value AS TEXT)) AS j " +
-      "WHERE t.key = 'anthropic.claude-code' COLLATE NOCASE AND j.key GLOB 'sessionGroups:*' AND j.type = 'array'").all();
+    const entries = db.prepare("SELECT j.key AS scope, j.value AS groups, j.type AS kind FROM ItemTable AS t, json_each(CAST(t.value AS TEXT)) AS j " +
+      "WHERE t.key = 'anthropic.claude-code' COLLATE NOCASE AND j.key GLOB 'sessionGroups:*'").all();
     const entry = entries.find(e => roots.has(pathKey(e.scope.slice('sessionGroups:'.length))));
-    if (!entry) return;
+    if (!entry) return whenMissing;
+    if (entry.kind !== 'array') return;
     const groups = JSON.parse(entry.groups);
     if (groups.every(g => typeof g?.id === 'string' && plain(g.id, 200) === g.id && g.id && typeof g.name === 'string' && plain(g.name, 60) &&
       Array.isArray(g.sessionIds) && g.sessionIds.every(s => typeof s === 'string'))) return groups;
@@ -143,7 +144,7 @@ function importGroups(prefs, rows, all) {
 
 // With group sync off, groups change only here. They stay local after sync is
 // turned back on until the differences are resolved, so nothing is overwritten.
-const syncOn = settings => settings.get('claude.syncGroups') !== false;
+const syncOn = settings => settings.get('claude.syncGroups') === true;
 const localClaude = (prefs, settings) => !!prefs.claudeLocalGroups || !syncOn(settings);
 const localGroup = (prefs, id) => prefs.groups.find(g => g.id === prefs.assignments[id]);
 

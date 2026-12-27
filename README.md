@@ -15,12 +15,12 @@ Today, one sidebar shows just the chats for your open workspace, with usage mete
 ## Get started
 
 1. Install and sign in to [Codex](https://marketplace.visualstudio.com/items?itemName=openai.chatgpt), [Claude Code](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code), or both. Workspace Chats installs neither automatically.
-2. Install [Workspace Chats](https://marketplace.visualstudio.com/items?itemName=madorsky-net.workspace-chats) and use a trusted local window in desktop VS Code 1.140.0 or later.
+2. Install [Workspace Chats](https://marketplace.visualstudio.com/items?itemName=madorsky-net.workspace-chats) and use a trusted local window in desktop VS Code. Each build supports stable VS Code releases from the preceding two calendar months. Update VS Code if the newest extension requires a newer editor.
 3. Open **Workspace Chats** in the Activity Bar, select your providers and choose **Save choices**. Click **+** to start a chat. With both providers enabled, use the badge on each plus button to choose one.
 
-![Workspace Chats setup with Codex and Claude Code selected and checkboxes for emojis and group sync](docs/screenshots/v0.22.8/setup.png)
+![Setup with Codex and Claude Code selected and both group sync options unchecked](docs/screenshots/v0.23.0/setup.png)
 
-**Figure: Choose providers, sidebar emojis and group sync during setup.**
+**Figure: Group sync starts off for both providers. You can enable each one separately.**
 
 ![Codex and Claude new chat buttons beside Create Group](docs/screenshots/v0.20.27/create-actions.png)
 
@@ -61,7 +61,9 @@ Right-click a group and choose **Archive All Chats** to archive its conversation
 
 **Figure: Archive All Chats keeps the group available for new conversations.**
 
-Click the folder button and type the group name at the top of the list. Press Enter to save or Escape to cancel. Click **+** on the group to start a conversation there, or drag an existing chat onto it. For Claude, Workspace Chats briefly focuses the chat and makes the move in Claude Code’s own group picker. The row shows **Moving to …** with a spinner, and a notification shows progress until Claude confirms. Keep the window focused during the move. Drag a Claude chat onto **Ungrouped** to take it out of its group. If you don’t need these groups in Claude Code, turn off [Claude: Sync Groups](#sync-groups-with-claude-code) for faster moves.
+Click the folder button and type the group name at the top of the list. Press Enter to save or Escape to cancel. Click **+** on the group to start a conversation there, or drag an existing chat onto it. Drag a Claude chat onto **Ungrouped** to take it out of its group.
+
+With [Claude: Sync Groups](#sync-groups-with-claude-code) enabled, Workspace Chats briefly focuses the chat and makes the move in Claude Code’s group picker. Keep the window focused while the row shows **Moving to …**.
 
 ![New group name field above the chat list](docs/screenshots/v0.20.21/create-group.png)
 
@@ -116,6 +118,8 @@ Chats appear as each provider finishes loading. A message above the list names t
 While the sidebar is visible, Codex and Claude check account limits about every 90 seconds. Both footers show the account when available and the time of the last successful report. Claude Code supplies its email through `auth status --json`. Windows signed into the same Claude account and organization in the same profile share a fresh Claude report until the next reset or for up to 90 seconds. The local report contains the check time and usage figures only. Workspace Chats also remembers the last folder where the usage check succeeded. If limits are unavailable in an empty window, select **Claude usage ? View details ? Refresh** and choose a folder Claude Code already trusts. This keeps your chat list unchanged.
 
 **Missing a chat?** Open the folder where you started it and clear the search and filters. A separate Git worktree has its own history. If a Codex tab fails to load, copy any draft and save attachments before choosing **Reopen Chat Editor**.
+
+On Windows, when restoring Codex chats, Workspace Chats checks the current window’s local Codex log for an initialization reply before starting its own history and usage process. Activation and the log check share a five-second limit. Slow startup alone still allows restoration. If activation fails or Codex logs a fatal error without a new initialization, Workspace Chats skips opening the last saved Codex chat. Restored tabs stay in place even if a background panel times out. Workspace Chats cannot restart a failed native server.
 
 ### What do the dots mean?
 
@@ -228,7 +232,6 @@ Settings for one provider sit under **Codex** or **Claude**, and their names sta
 | `workspaceChats.enableCodex` | `workspaceChats.codex.enabled` |
 | `workspaceChats.syncWorkspaceGroups` | `workspaceChats.codex.syncGroups` |
 | `workspaceChats.autoUseCodexReset` | `workspaceChats.codex.autoUseReset` |
-| `workspaceChats.reopenRestoredChatsOnStartup` | `workspaceChats.codex.reopenRestoredChatsOnStartup` |
 | `workspaceChats.autoRefreshTabTitle` | `workspaceChats.codex.autoRefreshTabTitle` |
 | `workspaceChats.enableClaude` | `workspaceChats.claude.enabled` |
 
@@ -245,11 +248,13 @@ If you mostly use Claude, set **Workspace Chats → First Provider** to **Claude
 
 ## Sync groups with Claude Code
 
-**Claude: Sync Groups** is on by default. Groups you change here change in Claude Code, and the other way around. Each Claude move, archive or restore opens the chat briefly and needs the window focused.
+**Claude: Sync Groups** is off by default, just like Codex section sync. Claude chats move immediately within Workspace Chats. Group changes in either app stay in that app.
 
-Turn it off in Settings or during setup if you only organize chats here. Claude chats then move at once, and Workspace Chats leaves Claude Code’s groups alone. Changes made in Claude Code don’t appear here either.
+For two-way sync, select **Sync groups with Claude Code** during setup or enable **Claude: Sync Groups** in Settings. Moving, archiving or restoring a synced chat opens it briefly and requires the window to stay focused.
 
-To update Claude Code once, choose **… → Sync Claude groups now**. It moves only the chats whose group you changed here. You can cancel it and continue later.
+**Upgrading?** Saved user and workspace settings still apply. If you relied on the previous default, turn sync on in Settings to keep syncing automatically. Leaving the box checked during earlier setup may have left the setting unset.
+
+To update Claude Code once, choose **… → Sync Claude groups now**. It applies pending group changes, including archives and restores. You can cancel it and continue later.
 
 ![More menu open with Sync Claude groups now highlighted](docs/screenshots/v0.22.8/sync-menu.png)
 
@@ -261,11 +266,11 @@ If you turn sync back on after moving chats, Workspace Chats asks whether to upd
 
 Claude Code lets other extensions move a chat only into a group. These Claude actions therefore work differently:
 
-- **Ungrouping a Claude chat** moves it into a Claude Code group named **Ungrouped (Claude)**, which Workspace Chats creates the first time. Workspace Chats lists those chats under **Ungrouped**. Claude Code’s own sessions list shows **Ungrouped (Claude)** as an ordinary group.
+- With sync on, **ungrouping a Claude chat** moves it into a Claude Code group named **Ungrouped (Claude)**, which Workspace Chats creates the first time. Workspace Chats lists those chats under **Ungrouped**. Claude Code’s own sessions list shows **Ungrouped (Claude)** as an ordinary group.
 - **Archiving a Claude chat** hides it here and, with **Claude: Sync Groups** on, moves it to a Claude Code group named **Archived (Claude)**. Workspace Chats doesn’t show that group. Claude Code still lists the chats until you archive them there. In its sessions list, right-click **Archived (Claude)** and choose **Archive sessions**. In Claude Code’s classic look, select the chats in that group with Ctrl+click or Shift+click, then right-click and choose **Archive**.
-- **Restoring a Claude chat** here moves it out of **Archived (Claude)** and back to its group. Once Claude Code has archived a chat, unarchive it in Claude Code. It then returns here too.
+- **Restoring a Claude chat** here moves it back to its group on the next sync. Once Claude Code has archived a chat, unarchive it in Claude Code. If it remains in **Archived (Claude)**, choose **… → Sync Claude groups now** before archiving that group again.
 - **Claude chats archived earlier**, while sync was off or while Claude was running, stay where they are in Claude Code. Choose **… → Sync Claude groups now** to move them all. The action disappears when nothing is left and sync is on.
-- **Remove Group** removes a linked group from Workspace Chats. Claude chats move to **Ungrouped (Claude)** first. The empty group remains in Claude Code and reappears here if you add chats to it there.
+- With sync on, **Remove Group** removes a linked group from Workspace Chats. Claude chats move to **Ungrouped (Claude)** first. The empty group remains in Claude Code and reappears here if you add chats to it there.
 - **Synced Claude moves need the window focused.** Each move briefly opens the chat and uses Claude Code’s group picker, so switching windows during a move cancels it.
 
 ## Privacy and compatibility
@@ -274,7 +279,7 @@ In a window without folders, Workspace Chats reads the projectless thread IDs in
 
 Workspace Chats reads local history and activity for enabled providers and stores organization preferences in VS Code. For Windows network folders, it checks the local Codex index for matching chat IDs that the folder query missed. Codex must confirm those chats belong to the current account, and Workspace Chats checks the folder again. It uses your existing sign-ins to check account usage. It sends no chat prompts and collects no telemetry. Screenshots use sample data.
 
-Tested on Windows x64. macOS and Linux are unverified. Remote, WSL and untrusted workspaces are unsupported.
+Compatibility checks cover Windows x64, macOS on Apple silicon and Linux x64. Remote, WSL and untrusted workspaces are unsupported.
 
 ## Contributing
 

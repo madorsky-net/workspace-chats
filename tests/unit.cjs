@@ -97,7 +97,7 @@ test('provider settings keep every saved choice when they move to their new name
   const { migrateSettings, providerSelection } = require('../src/extension');
   const { renamed, readSetting } = require('../src/settings');
   // Every value differs from its default, or repeats it on purpose to override User settings.
-  const saved = { enableCodex: false, syncWorkspaceGroups: true, reopenRestoredChatsOnStartup: 'always', autoRefreshTabTitle: true, enableClaude: true };
+  const saved = { enableCodex: false, syncWorkspaceGroups: true, autoRefreshTabTitle: true, enableClaude: true };
   const globalValue = Object.fromEntries(Object.entries(saved).map(([k, v]) => ['workspaceChats.' + k, v]));
   const workspaceValue = { 'workspaceChats.enableCodex': true, 'workspaceChats.enableClaude': false };
   const before = structuredClone({ globalValue, workspaceValue });
@@ -122,6 +122,19 @@ test('provider settings keep every saved choice when they move to their new name
   f.writes.length = 0;
   await migrateSettings(f.context);
   assert.deepEqual(f.writes, []);
+});
+
+test('retired startup settings stay undeclared and are never migrated', async t => {
+  const { migrateSettings, properties } = require('../src/settings');
+  const name = 'reopenRestoredChatsOnStartup';
+  const globalValue = { ['codexChats.' + name]: 'always' };
+  const workspaceValue = { ['workspaceChats.' + name]: 'onTimeout' };
+  const f = settingsFixture(t, { globalValue, workspaceValue });
+  assert.equal(properties['workspaceChats.codex.' + name], undefined);
+  assert.equal(properties['workspaceChats.' + name], undefined);
+  await migrateSettings(f.context);
+  assert.deepEqual(f.writes, []);
+  assert.deepEqual(f.warnings, []);
 });
 
 test('a failed settings copy keeps the earlier choices in force and tries again', async t => {
@@ -428,7 +441,7 @@ test('Claude Code decides about a chat once it has archived it', () => {
   const rows = new Map([a, b, c].map(s => ['claude:' + s, { sessionId: s }]));
   const saved = { ['claude:' + a]: { archived: true }, ['claude:' + b]: { archived: true }, ['claude:' + c]: { archived: false, restoredHere: true } };
   assert.equal(followClaudeArchive(saved, rows, new Set([a, c])), true);
-  assert.deepEqual(saved, { ['claude:' + a]: {}, ['claude:' + b]: { archived: true }, ['claude:' + c]: { archived: false, restoredHere: true } });
+  assert.deepEqual(saved, { ['claude:' + a]: { archived: false }, ['claude:' + b]: { archived: true }, ['claude:' + c]: { archived: false, restoredHere: true } });
   assert.equal(followClaudeArchive(saved, rows, new Set([a, c])), false);
   assert.equal(followClaudeArchive(saved, rows, new Set()), true); // Unarchived in Claude Code.
   assert.deepEqual(saved['claude:' + c], { archived: false });
@@ -494,6 +507,8 @@ test('Claude profile group import isolates folders, repairs local drift and trac
     Buffer.from(JSON.stringify({ ['sessionGroups:' + key]: [group] })));
   db.close();
   assert.equal(readGroups(storage, os.tmpdir()), undefined);
+  assert.deepEqual(readGroups(storage, os.tmpdir(), []), []);
+  assert.equal(readGroups(path.join(dir, 'missing', 'extension'), dir, []), undefined);
   const data = readGroups(storage, dir);
   assert.deepEqual(data, [group]);
   const prefs = { groups: [{ id: 'shared', label: 'Work' }], assignments: { [other]: 'shared' } };
@@ -551,6 +566,22 @@ test('Claude limits parse when headings carry a promotional multiplier', () => {
       .map(({ label, used }) => [label, used]), [['Weekly limit', 42]]);
   }
   assert.deepEqual(parseUsage('Current session · 2x Last 24h 99% used'), []);
+});
+
+test('Claude limits keep a reset that includes its year', () => {
+  const { parseUsage } = require('../src/claudeUsage');
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const now = +new Date(2026, 11, 28, 2, 26);
+  const reset = (date, at = now) => parseUsage('Current session · 2x 65% used Resets 3:20am (' + tz + ') · 54m of 5h' +
+    'Current week (all models) · 2x ▌X 1% used Resets ' + date + ' (' + tz + ') Up to 2x usage until Jan 3', at)
+    .find(row => row.label === 'Weekly limit').reset;
+  assert.equal(reset('Jan 4, 2027, 2am'), +new Date(2027, 0, 4, 2));
+  assert.equal(reset('Jan 4, 2027, 1:59pm'), +new Date(2027, 0, 4, 13, 59));
+  assert.equal(reset('Jan 4, 2am'), +new Date(2027, 0, 4, 2));
+  assert.equal(reset('Jan 4, 2am', +new Date(2027, 0, 1)), +new Date(2027, 0, 4, 2));
+  // An explicit year is never moved to make a stale or distant date fit.
+  assert.equal(reset('Jan 4, 2026, 2am'), undefined);
+  assert.equal(reset('Jan 4, 2028, 2am'), undefined);
 });
 
 test('Claude currency meters preserve the cap and zero remaining without extrapolating from tokens', () => {
@@ -825,7 +856,7 @@ test('Claude organization survives refresh and never enters the Codex section qu
   view.claudeRows = new Map([[id, row]]);
   const original = vs.workspace;
   t.after(() => { vs.workspace = original; });
-  vs.workspace = { getConfiguration: () => ({ get: key => key === 'autoTitleEmoji' ? true : '🧪 Otherwise' }) };
+  vs.workspace = { getConfiguration: () => ({ get: key => key === 'autoTitleEmoji' || key === 'claude.syncGroups' ? true : '🧪 Otherwise' }) };
   const originalWindow = vs.window;
   t.after(() => { vs.window = originalWindow; });
   const moves = [];
@@ -1059,6 +1090,32 @@ test('startup skips a missing chat and yields to a newly selected editor during 
   await missing;
   assert.equal(saved, undefined);
   assert.equal(warnings.mock.callCount(), 0);
+});
+
+test('last-chat restore respects the setting and waits for native startup before opening the saved chat', async t => {
+  const saved = { workspace: vs.workspace, window: vs.window, commands: vs.commands, Uri: vs.Uri };
+  t.after(() => Object.assign(vs, saved));
+  const group = { tabs: [] };
+  vs.window = { tabGroups: { all: [group], activeTabGroup: group } };
+  vs.Uri = { from: uri => uri };
+  for (const enabled of [true, false]) for (const ready of [true, false]) {
+    const opened = [];
+    vs.commands = { executeCommand: (command, uri) => opened.push([command, uri.path]) };
+    vs.workspace = { getConfiguration: () => ({ get: key => key === 'restoreLastChatOnStartup' && enabled }) };
+    let release;
+    const sidebar = Object.assign(Object.create(Sidebar.prototype), {
+      scope: { folders: [project] }, preferences: {}, epoch: 1, startupPhase: 'ready',
+      nativeStartup: new Promise(resolve => { release = resolve; }),
+      context: { workspaceState: { get: () => ids[0] } },
+      member: async () => ({ id: ids[0] }), recordActive() {},
+    });
+    const task = sidebar.restoreLastChat();
+    await Promise.resolve();
+    assert.deepEqual(opened, []);
+    release(ready);
+    await task;
+    assert.deepEqual(opened, enabled && ready ? [['vscode.openWith', '/local/' + ids[0]]] : []);
+  }
 });
 
 test('startup restoration waits for history and yields when VS Code restores an editor into an empty group', async t => {
@@ -2518,22 +2575,109 @@ test('reset redemption requires confirmation and rechecks the same account and c
   } finally { vs.window.showWarningMessage = old; }
 });
 
-test('startup recovery matches native panel timeouts only within the current startup window', async t => {
-  const { startupPanelTimeout } = require('../src/startupRecovery');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'editor-recovery-'));
+test('a stalled Codex activation cannot block the reader or make history wait a second time', async t => {
+  const extensions = vs.extensions;
+  t.after(() => { vs.extensions = extensions; });
+  let calls = 0;
+  vs.extensions = { getExtension: () => ({ activate() { calls++; return new Promise(() => {}); } }) };
+  const sidebar = Object.assign(Object.create(Sidebar.prototype), {
+    startupPhase: 'loading', scope: { folders: [project] }, preferences: {}, epoch: 1,
+    nativeLog: () => ({ scheme: 'file', fsPath: path.join(os.tmpdir(), randomUUID()) }),
+    backend: () => { throw Error('reached the independent reader'); },
+  });
+  sidebar.nativeStartup = sidebar.waitForNative(10);
+  assert.equal(await sidebar.nativeStartup, true);
+  await assert.rejects(sidebar.load(1), /reached the independent reader/);
+  assert.equal(calls, 1);
+});
+
+test('Windows startup prioritizes only enabled Codex restores, independently of Claude', t => {
+  const workspace = vs.workspace;
+  t.after(() => { vs.workspace = workspace; });
+  for (const codex of [false, true]) for (const claude of [false, true]) {
+    for (const restore of [false, true]) for (const open of [false, true]) {
+      vs.workspace = { getConfiguration: () => ({ get: key => key === 'restoreLastChatOnStartup' && restore }) };
+      const pending = Promise.resolve(true);
+      const sidebar = Object.assign(Object.create(Sidebar.prototype), {
+        providers: { claude, codex }, scope: { folders: [project] }, epoch: 1,
+        context: { workspaceState: { get: () => ids[0] } },
+        openIds: new Set(open ? [ids[0]] : []), waitForNative: () => pending,
+      });
+      sidebar.configureNativeStartup();
+      const priority = process.platform === 'win32' && codex && (open || restore);
+      assert.equal(sidebar.nativeStartup, priority ? pending : undefined, JSON.stringify({ codex, claude, restore, open }));
+    }
+  }
+});
+
+test('changing folders preserves an in-progress native wait until Codex is disabled', () => {
+  const pending = Promise.resolve(true);
+  const sidebar = Object.assign(Object.create(Sidebar.prototype), {
+    providers: { codex: true }, scope: { folders: [neighbor] }, epoch: 2, nativeStartup: pending,
+  });
+  sidebar.configureNativeStartup();
+  assert.equal(sidebar.nativeStartup, pending);
+  sidebar.providers.codex = false;
+  sidebar.configureNativeStartup();
+  assert.equal(sidebar.nativeStartup, undefined);
+});
+
+test('a pending native startup holds the observer and disposal cancels its launch', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-startup-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const platform = { win32: 'windows', darwin: 'macos', linux: 'linux' }[process.platform];
+  const folder = path.join(root, 'bin', platform + '-' + (process.arch === 'arm64' ? 'aarch64' : 'x86_64'));
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, process.platform === 'win32' ? 'codex.exe' : 'codex'), '');
+  let ready;
+  const extensions = vs.extensions;
+  t.after(() => { vs.extensions = extensions; });
+  vs.extensions = { getExtension: () => ({ extensionPath: root }) };
+  const sidebar = Object.assign(Object.create(Sidebar.prototype), {
+    nativeStartup: new Promise(resolve => { ready = resolve; }),
+    context: { extension: { packageJSON: { version: 'test' } } },
+  });
+  const client = sidebar.backend();
+  assert.equal(sidebar.backend(), client);
+  const usage = client.usage(), history = client.list([root]);
+  assert.equal(client.child, undefined);
+  client.close();
+  ready();
+  await Promise.all([usage, history].map(job => assert.rejects(job, /Workspace Chats closed/)));
+  assert.equal(client.child, undefined);
+});
+
+test('only a new native initialize reply after a fatal error permits last-chat restore', async t => {
+  const { waitForNativeStartup } = require('../src/startupRecovery');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'native-startup-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const file = path.join(dir, 'Codex.log');
   const end = Date.now(), start = end - 10000;
-  const event = (time, role) => {
-    const date = new Date(time);
-    const local = new Date(time - date.getTimezoneOffset() * 60000).toISOString().slice(0, 23).replace('T', ' ');
-    return local + ' [error] [CodexWebviewProvider] Webview renderer did not become ready reason=renderer_ready_timeout role=' + role + '\n';
-  };
-  fs.writeFileSync(file, event(start - 1, 'panel') + event(start + 1, 'sidebar') + event(end + 1, 'panel'));
-  assert.equal(await startupPanelTimeout(file, start, () => true, end), false);
-  fs.appendFileSync(file, event(start + 1, 'panel'));
-  assert.equal(await startupPanelTimeout(file, start, () => true, end), true);
-  assert.equal(await startupPanelTimeout(file, start, () => false, end), false);
+  const stamp = ms => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 23).replace('T', ' ');
+  const append = (message, time = start + 1) => fs.appendFileSync(file, stamp(time) + ' ' + message + '\r\n');
+  const spawn = '[info] [CodexMcpConnection] Spawning codex app-server';
+  const init = '[info] [CodexMcpConnection] Initialize received id=1';
+  const fatal = '[error] [CodexMcpConnection] Codex process fatal error errorMessage="Codex app-server process exited unexpectedly (code=2 (0x2), signal=null)" exitCode=2';
+  const ready = () => waitForNativeStartup(file, start, () => true, end);
+  assert.equal(await ready(), true, 'missing log falls back after the deadline');
+  append(fatal, start - 1);
+  append('[warning] Shared app-server unavailable: IOException');
+  append(spawn);
+  append(init.replace('id=1', 'id=10'));
+  assert.equal(await ready(), true, 'slow startup still permits last-chat restore after the deadline');
+  append(init);
+  assert.equal(await ready(), true);
+  append(fatal);
+  assert.equal(await ready(), false);
+  append(spawn);
+  append(init.replace('id=1', 'id=10'));
+  assert.equal(await ready(), false, 'a spawn after a fatal error still needs a fresh initialize reply');
+  append(init, end + 1);
+  assert.equal(await ready(), false);
+  append(init);
+  assert.equal(await ready(), true);
+  append(fatal);
+  assert.equal(await ready(), false, 'a second failure supersedes the initialize reply');
 });
 
 test('Claude advisor and main costs stay separate across efforts and cache writes', () => {
@@ -3159,10 +3303,11 @@ function claudeSyncFixture(t) {
   return f;
 }
 
-test('Claude group sync is on by default and turning it off keeps moves and removals local', async t => {
+test('Claude group sync defaults to off and keeps moves and removals local', async t => {
   const setting = require('../src/settings').properties['workspaceChats.claude.syncGroups'];
-  assert.equal(setting.default, true);
+  assert.equal(setting.default, false);
   const f = claudeSyncFixture(t), { model: m, view, chats } = f;
+  f.on = undefined; // No saved preference or registered default.
   view.moveClaudeChats = async () => assert.fail('No Claude picker while sync is off');
   await view.claudeSyncChanged();
   assert.equal(m.preferences.claudeLocalGroups, true);
@@ -3283,13 +3428,28 @@ test('First-use setup saves the Claude sync choice before enabling Claude', asyn
   const { workspace, ConfigurationTarget } = vs;
   t.after(() => Object.assign(vs, { workspace, ConfigurationTarget }));
   vs.ConfigurationTarget = { Global: 1 };
-  const defaults = { 'codex.enabled': true, 'claude.enabled': false, autoTitleEmoji: false, 'codex.syncGroups': false, 'claude.syncGroups': true };
-  for (const [claude, expected] of [[true, [['claude.syncGroups', false], ['claude.enabled', true]]], [false, []]]) {
+  const { properties } = require('../src/settings');
+  const { SidebarView } = require('../src/sidebar');
+  for (const [claude, saved, sync, expected] of [
+    [true, undefined, false, [['claude.enabled', true]]],
+    [true, undefined, true, [['claude.syncGroups', true], ['claude.enabled', true]]],
+    [true, true, true, [['claude.enabled', true]]],
+    [true, true, false, [['claude.syncGroups', false], ['claude.enabled', true]]],
+    [false, false, true, []],
+  ]) {
     const writes = [];
-    vs.workspace = { getConfiguration: () => ({ inspect: key => ({ defaultValue: defaults[key] }), update: async (key, value) => writes.push([key, value]) }) };
+    vs.workspace = { getConfiguration: () => ({
+      inspect: key => ({ defaultValue: properties['workspaceChats.' + key].default, globalValue: key === 'claude.syncGroups' ? saved : undefined }),
+      update: async (key, value) => writes.push([key, value]),
+    }) };
     const m = Object.create(Sidebar.prototype);
     Object.assign(m, { scope: { folders: [project] }, context: { globalState: { get() {}, update: async () => {} } }, sessions: { renderFirstUse() {} }, refresh: async () => {} });
-    await m.saveFirstUse(false, false, true, claude, false);
+    m.providers = { codexInstalled: true, claudeInstalled: true };
+    let setup;
+    SidebarView.prototype.renderFirstUse.call({ model: m, publish: (_, html, data) => { setup = data; } });
+    assert.equal(setup.sections, false);
+    assert.equal(setup.claudeGroups, saved ?? false);
+    await m.saveFirstUse(false, false, true, claude, sync);
     assert.deepEqual(writes, expected);
   }
 });
@@ -3339,6 +3499,44 @@ test('Archiving a Claude chat moves it to the archive group without extra interf
   assert.deepEqual(f.moves, []);
   assert.match(f.shown.pop(), /lost focus/);
   assert.deepEqual(view.unsyncedArchive(), [chats[0], chats[2]]);
+});
+
+test('Claude restores retain their destination while the session is still in the archive group', async t => {
+  const { ARCHIVED, awaitingArchive } = require('../src/claudeGroups');
+  const { followClaudeArchive } = require('../src/sidebar');
+  for (const restoredInClaude of [true, false]) {
+    const f = claudeSyncFixture(t), { model: m, view, chats: [id] } = f;
+    f.on = true;
+    view.nativeArchive = new Set();
+    const now = view.claudeGroupsNow;
+    view.claudeGroupsNow = () => { view.claudeAwaiting = awaitingArchive(f.native); return now(); };
+    await view.refreshClaude();
+    await view.archiveClaude(id, true);
+    await view.claudeMoveQueue;
+    await view.refreshClaude();
+    assert.deepEqual(f.moves.splice(0), [[id, ARCHIVED]]);
+    if (restoredInClaude) {
+      view.nativeArchive.add(ids[0]);
+      followClaudeArchive(m.preferences.claude, view.claudeRows, view.nativeArchive);
+      assert.deepEqual(view.unsyncedArchive(), []);
+      view.nativeArchive.clear();
+      followClaudeArchive(m.preferences.claude, view.claudeRows, view.nativeArchive);
+    } else {
+      f.on = false;
+      await view.claudeSyncChanged();
+      await view.archiveClaude(id, false);
+      f.on = true;
+      f.answers = ['Use Claude Code’s Groups'];
+      await view.offerClaudeSync(1);
+      assert.equal(m.preferences.claudeLocalGroups, undefined);
+    }
+    assert.equal(m.preferences.assignments[id], 'a');
+    assert.deepEqual(view.unsyncedArchive(), [id]);
+    f.answers = ['Sync'];
+    await view.syncClaudeNow();
+    assert.deepEqual(f.moves, [[id, 'Alpha']]);
+    assert.deepEqual(view.unsyncedArchive(), []);
+  }
 });
 
 test('Claude chats archived by earlier versions move once from the sync menu, with sync on or off', async t => {

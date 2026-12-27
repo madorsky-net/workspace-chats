@@ -3,7 +3,10 @@
 const fs = require('node:fs/promises');
 const { setTimeout: delay } = require('node:timers/promises');
 
-async function startupPanelTimeout(file, since, enabled, deadline = since + 120000) {
+// Activation starts the native process but can finish before its initialize reply.
+// A missing or unrecognized log must not prevent loading the sidebar.
+async function waitForNativeStartup(file, since, enabled, deadline = Date.now() + 5000) {
+  let ready = false, failed = false;
   let offset, partial = '';
   while (enabled()) {
     let handle;
@@ -21,19 +24,30 @@ async function startupPanelTimeout(file, since, enabled, deadline = since + 1200
         const lines = (partial + data.toString('utf8', 0, bytesRead)).split('\n');
         partial = lines.pop().slice(-2048);
         for (const line of lines) {
-          if (!line.includes('[error] [CodexWebviewProvider]') ||
-              !/\breason=renderer_ready_timeout\b/.test(line) || !/\brole=panel\b/.test(line)) continue;
           // Codex writes local wall-clock timestamps, including milliseconds.
           const time = Date.parse(line.slice(0, 23).replace(' ', 'T'));
-          if (time >= since && time <= deadline) return true;
+          if (!(time >= since && time <= deadline)) continue;
+          const event = line.slice(24).trimEnd();
+          if (event === '[info] [CodexMcpConnection] Spawning codex app-server') {
+            ready = false;
+          } else if (event === '[info] [CodexMcpConnection] Initialize received id=1') {
+            ready = true;
+            failed = false;
+          } else if (event.startsWith('[error] [CodexMcpConnection] Codex process fatal error')) {
+            ready = false;
+            failed = true;
+          }
         }
       }
     } catch { /* The official extension may not have opened its log yet. */ }
     finally { await handle?.close(); }
-    if (Date.now() >= deadline) break;
-    await delay(Math.min(1500, deadline - Date.now()));
+    // A failure later in the same batch invalidates an earlier initialize reply.
+    if (ready || Date.now() >= deadline) break;
+    await delay(Math.min(100, deadline - Date.now()));
   }
-  return false;
+  // A slow spawn alone is fine. Only a fatal error without a subsequent
+  // initialize reply suppresses last-chat restoration.
+  return !failed;
 }
 
-module.exports = { startupPanelTimeout };
+module.exports = { waitForNativeStartup };
