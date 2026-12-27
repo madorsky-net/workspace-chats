@@ -407,7 +407,7 @@ const input = (id = ids[0], cwd = project) => ({ id, cwd, name: 'Session', updat
   status: { type: 'notLoaded' } });
 const root = new Set([pathKey(project)]);
 const row = () => workspaceChat(input(), { revision: '1', firstUnread: null }, root, false);
-const vs = { Uri: { file: path => ({ fsPath: path }) }, ViewColumn: { Active: -1 }, window: {}, workspace: { getConfiguration: () => ({ get: () => false }) }, env: {} };
+const vs = { Uri: { file: path => ({ fsPath: path }) }, ViewColumn: { Active: -1 }, window: {}, workspace: { getConfiguration: () => ({ get: key => key === 'claude.syncGroups' }) }, env: {} };
 const resolver = Module._load;
 let Sidebar, workspaceScope, treeNodes, openChatIds, markerImages;
 try {
@@ -1645,6 +1645,7 @@ test('Linked group removal verifies moves, survives refresh and restores reused 
   const save = groups => db.prepare('INSERT OR REPLACE INTO ItemTable VALUES (?,?)').run('Anthropic.claude-code', Buffer.from(JSON.stringify({ [key]: groups })));
   save([{ id: ids[1], name: 'Claude work', collapsed: false, sessionIds: [ids[0]] }]);
   const m = Object.create(Sidebar.prototype);
+  m.claudeLocal = () => false;
   m.scope = { folders: [dir] };
   m.context = { globalStorageUri: { fsPath: path.join(dir, 'workspace-chats') } };
   m.preferences = { groups: [{ id: 'local', label: 'Claude work', nativeClaudeId: ids[1] }], assignments: { ['claude:' + ids[0]]: 'local' }, sectionMoves: {} };
@@ -2811,10 +2812,178 @@ test('First Provider defaults to Codex and tells the sidebar when Claude comes f
   let value = setting.default;
   vs.workspace = { getConfiguration: () => ({ get: key => key === 'firstProvider' ? value : undefined }) };
   const scope = { folders: [project] }, sent = [];
-  const view = Object.assign(Object.create(SidebarView.prototype), { model: { scope, providers: { codex: true, claude: true } }, claudeScope: scope,
+  const view = Object.assign(Object.create(SidebarView.prototype), { model: { scope, preferences: {}, providers: { codex: true, claude: true } }, claudeScope: scope,
     claudeRows: new Map(), claudeEnabled: () => true, codexMark: '', claudeMark: '', publish: (type, html, data) => sent.push(data.claudeFirst) });
   view.renderProviders();
   value = 'claude';
   view.renderProviders();
   assert.deepEqual(sent, [false, true]);
+});
+
+function claudeSyncFixture(t) {
+  const { SidebarView } = require('../src/sidebar');
+  const { workspace, window, ProgressLocation } = vs;
+  t.after(() => Object.assign(vs, { workspace, window, ProgressLocation }));
+  vs.ProgressLocation = { Notification: 15 };
+  const f = { on: false, answers: [], shown: [], moves: [], native: [], failed: false };
+  vs.workspace = { getConfiguration: () => ({ get: key => key === 'claude.syncGroups' ? f.on : undefined }) };
+  const ask = async message => { f.shown.push(message); return f.answers.shift(); };
+  vs.window = { ...window, state: { focused: true }, showInformationMessage: ask, showWarningMessage: ask,
+    withProgress: (_, run) => run({ report() {} }, f.token = { isCancellationRequested: false }) };
+  vs.commands ??= {};
+  const { executeCommand } = vs.commands;
+  vs.commands.executeCommand = async () => {};
+  t.after(() => { vs.commands.executeCommand = executeCommand; });
+  const m = f.model = Object.create(Sidebar.prototype);
+  m.scope = { folders: [project] };
+  m.providers = { codex: true, claude: true };
+  m.rows = new Map();
+  m.save = async () => {}; m.syncGroups = async () => {}; m.refresh = async () => f.view.refreshClaude(true);
+  m.context = { globalStorageUri: undefined };
+  const view = f.view = m.sessions = Object.create(SidebarView.prototype);
+  const chats = f.chats = ids.slice(0, 3).map(id => 'claude:' + id);
+  Object.assign(view, { model: m, claudeScope: m.scope, claudeCache: new Map(),
+    claudeRows: new Map(chats.map((id, i) => [id, { id, sessionId: ids[i], cwd: project, title: 'Chat ' + i, display: 'finished' }])),
+    renderChats() {}, renderProviders() {} });
+  Object.defineProperty(view, 'visible', { value: true });
+  view.refreshClaude = async () => { view.claudeFailed = f.failed; view.followClaudeGroups(); };
+  view.claudeGroupsNow = () => ({ native: f.busy ? undefined : f.native, busy: !!f.busy });
+  // Stands in for Claude's picker: moves the chat in Claude's own list.
+  view.moveClaudeChat = async (row, target) => {
+    const { recordMove } = require('../src/claudeGroups');
+    f.moves.push([row.id, target.label]);
+    f.native = f.native.map(g => ({ ...g, sessionIds: g.sessionIds.filter(s => s !== row.sessionId) }));
+    let group = f.native.find(g => g.name === target.label);
+    if (!group) f.native.push(group = { id: 'native-' + target.label, name: target.label, sessionIds: [] });
+    group.sessionIds.push(row.sessionId);
+    recordMove(m.preferences, row.id, row.sessionId, f.native);
+    f.afterMove?.();
+  };
+  m.preferences = { groups: [{ id: 'a', label: 'Alpha', nativeClaudeId: 'A' }, { id: 'b', label: 'Beta' }],
+    assignments: { [chats[0]]: 'a', [chats[1]]: 'a' }, claudeMembership: { [chats[0]]: 'A', [chats[1]]: 'A' }, sectionMoves: {}, pins: [] };
+  f.native = [{ id: 'A', name: 'Alpha', sessionIds: [ids[0], ids[1]] }];
+  return f;
+}
+
+test('Claude group sync is on by default and turning it off keeps moves and removals local', async t => {
+  const setting = require('../package.json').contributes.configuration.properties['workspaceChats.claude.syncGroups'];
+  assert.equal(setting.default, true);
+  const f = claudeSyncFixture(t), { model: m, view, chats } = f;
+  view.moveClaudeChats = async () => assert.fail('No Claude picker while sync is off');
+  await view.claudeSyncChanged();
+  assert.equal(m.preferences.claudeLocalGroups, true);
+  await m.assignChats([chats[0], chats[2]], 'b');
+  await m.assignChats([chats[1]], ':ungrouped');
+  // Claude Code's groups change meanwhile. Refreshes leave the local groups alone.
+  f.native.push({ id: 'C', name: 'Gamma', sessionIds: [] });
+  await view.refreshClaude();
+  assert.deepEqual(m.preferences.assignments, { [chats[0]]: 'b', [chats[2]]: 'b' });
+  assert.deepEqual(m.preferences.groups.map(g => g.label), ['Alpha', 'Beta']);
+  await m.assignChats([chats[1]], 'a');
+  await m.removeGroup({ id: 'a' });
+  assert.deepEqual(m.preferences.groups.map(g => g.label), ['Beta']);
+  assert.deepEqual(m.preferences.hiddenClaudeGroups, ['A']);
+  assert.deepEqual(view.unsyncedClaude(f.native), chats);
+});
+
+test('One-time Claude sync moves only chats changed here and can stop and continue', async t => {
+  const f = claudeSyncFixture(t), { model: m, view, chats } = f;
+  await view.claudeSyncChanged();
+  await view.syncClaudeNow();
+  assert.deepEqual(f.shown.splice(0), ['No Claude group changes to sync.']);
+  // Moved only in Claude Code: not ours to undo.
+  f.native = [{ id: 'A', name: 'Alpha', sessionIds: [ids[0]] }, { id: 'C', name: 'Gamma', sessionIds: [ids[1]] }];
+  await m.assignChats([chats[0]], ':ungrouped');
+  await m.assignChats([chats[2]], 'b');
+  assert.deepEqual(view.unsyncedClaude(f.native), [chats[0], chats[2]]);
+  f.busy = true;
+  await view.syncClaudeNow();
+  assert.match(f.shown.at(-1), /could not be read/);
+  f.busy = false;
+  await view.syncClaudeNow(); // dismissed
+  assert.deepEqual(f.moves, []);
+  f.answers = ['Sync'];
+  f.afterMove = () => { f.token.isCancellationRequested = true; };
+  await view.syncClaudeNow();
+  assert.deepEqual(f.moves.splice(0), [[chats[0], 'Ungrouped (Claude)']]);
+  assert.match(f.shown.at(-1), /stopped\. Chats left to sync: 1/);
+  f.afterMove = undefined;
+  view.claudeRows.get(chats[2]).display = 'running';
+  await view.syncClaudeNow();
+  assert.match(f.shown.at(-1), /Finish the running Claude turns/);
+  view.claudeRows.get(chats[2]).display = 'finished';
+  vs.window.state.focused = false;
+  f.answers = ['Sync'];
+  await view.syncClaudeNow();
+  assert.match(f.shown.at(-1), /lost focus.*left to sync: 1/);
+  assert.deepEqual(f.moves, []);
+  vs.window.state.focused = true;
+  f.answers = ['Sync'];
+  await view.syncClaudeNow();
+  assert.deepEqual(f.moves, [[chats[2], 'Beta']]);
+  assert.equal(f.shown.at(-1), 'Claude Code now has your groups.');
+  assert.equal(m.preferences.groups[1].nativeClaudeId, 'native-Beta');
+  assert.equal(m.preferences.claudeLocalGroups, true, 'the setting is still off');
+  assert.deepEqual([view.pendingClaudeMoves.size, view.syncingClaude], [0, false]);
+});
+
+test('Turning Claude sync back on keeps local groups until the user chooses', async t => {
+  const settle = () => new Promise(r => setImmediate(r));
+  for (const choice of [undefined, 'Update Claude Code', 'Use Claude Code’s Groups']) {
+    const f = claudeSyncFixture(t), { model: m, view, chats } = f;
+    await view.claudeSyncChanged();
+    await m.assignChats([chats[0]], 'b');
+    f.on = true;
+    f.failed = true;
+    await view.claudeSyncChanged();
+    assert.equal(f.shown.length, 0, 'an incomplete scan decides nothing');
+    f.failed = false;
+    f.busy = true;
+    await view.refreshClaude();
+    assert.equal(f.shown.length, 0, 'an unreadable list decides nothing');
+    f.busy = false;
+    f.answers = [choice, 'Sync'];
+    await view.refreshClaude();
+    await settle(); await settle();
+    assert.match(f.shown[0], /^1 Claude chat has a different group/);
+    await view.refreshClaude();
+    assert.equal(f.shown.filter(x => /different group/.test(x)).length, 1);
+    assert.equal(m.preferences.assignments[chats[0]], choice?.startsWith('Use') ? 'a' : 'b');
+    assert.deepEqual(f.moves, choice?.startsWith('Update') ? [[chats[0], 'Beta']] : []);
+    assert.equal(!!m.preferences.claudeLocalGroups, !choice);
+  }
+  // Without local changes, sync resumes silently and picks up Claude's own moves.
+  const f = claudeSyncFixture(t);
+  await f.view.claudeSyncChanged();
+  f.native = [{ id: 'A', name: 'Alpha', sessionIds: [ids[0]] }, { id: 'C', name: 'Gamma', sessionIds: [ids[1]] }];
+  f.on = true;
+  await f.view.claudeSyncChanged();
+  assert.deepEqual(f.shown, []);
+  assert.equal(f.model.preferences.claudeLocalGroups, undefined);
+  assert.equal(f.model.preferences.groups.find(g => g.id === f.model.preferences.assignments[f.chats[1]]).label, 'Gamma');
+});
+
+test('Moves already queued when Claude sync is turned off finish locally', async t => {
+  const f = claudeSyncFixture(t), { model: m, view, chats } = f;
+  f.on = true;
+  const moved = m.assignChats([chats[0], chats[1]], 'b');
+  f.on = false;
+  await moved;
+  assert.deepEqual(f.moves, []);
+  assert.deepEqual([m.preferences.assignments[chats[0]], m.preferences.assignments[chats[1]]], ['b', 'b']);
+});
+
+test('First-use setup saves the Claude sync choice before enabling Claude', async t => {
+  const { workspace, ConfigurationTarget } = vs;
+  t.after(() => Object.assign(vs, { workspace, ConfigurationTarget }));
+  vs.ConfigurationTarget = { Global: 1 };
+  const defaults = { enableCodex: true, enableClaude: false, autoTitleEmoji: false, syncWorkspaceGroups: false, 'claude.syncGroups': true };
+  for (const [claude, expected] of [[true, [['claude.syncGroups', false], ['enableClaude', true]]], [false, []]]) {
+    const writes = [];
+    vs.workspace = { getConfiguration: () => ({ inspect: key => ({ defaultValue: defaults[key] }), update: async (key, value) => writes.push([key, value]) }) };
+    const m = Object.create(Sidebar.prototype);
+    Object.assign(m, { scope: { folders: [project] }, context: { globalState: { get() {}, update: async () => {} } }, sessions: { renderFirstUse() {} }, refresh: async () => {} });
+    await m.saveFirstUse(false, false, true, claude, false);
+    assert.deepEqual(writes, expected);
+  }
 });

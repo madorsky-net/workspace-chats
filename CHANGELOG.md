@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Choose whether groups sync with Claude Code. Turn off **Claude: Sync Groups** in Settings or during setup to move Claude chats at once, without opening each one. Run **… → Sync Claude groups now** when you want Claude Code to match. On by default, as before. Local build 0.22.8, issue #163, PR #PRNUM.
+- Hide Model configuration and Codex sections in the … menu when Codex is off. Local build 0.22.8, issue #163, PR #PRNUM.
 - Show Claude five-hour and weekly limits again when Claude Code adds a multiplier such as **2x** to their headings. Local build 0.22.6, issue #158, PR #159.
 - Show **(auto)** beside the Codex reset countdown when automatic use is enabled. Local build 0.22.3, issue #154, PR #155.
 - Opt into **Auto Use Codex Reset** in User settings to use one banked reset in its last 10 minutes. Windows in the same profile coordinate a single attempt and skip overlapping expiries. Off by default. Local build 0.22.2, issue #154, PR #155.
