@@ -80,7 +80,7 @@
           "type": "boolean",
           "default": true,
           "scope": "window",
-          "description": "Keep groups in sync with Claude Code. Turn off to move Claude chats faster in Workspace Chats, without opening each chat or keeping the window focused. You can still choose Sync Claude Groups Now from the … menu."
+          "description": "Keep groups in sync with Claude Code, including archived chats. Turn off to move and archive Claude chats faster in Workspace Chats, without opening each chat or keeping the window focused. You can still choose Sync Claude Groups Now from the … menu."
         },
         "workspaceChats.autoTitleEmoji": {
           "type": "boolean",

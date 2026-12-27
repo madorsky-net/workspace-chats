@@ -226,7 +226,7 @@ test('Claude moves show progress in the row, run in order and confirm the intend
   const rows = new Map(['claude:1', 'claude:2'].map(id => [id, { id, title: id, archived: false }]));
   view.claudeRow = id => rows.get(id);
   const seen = [];
-  view.renderChats = () => seen.push(JSON.stringify([...(view.pendingClaudeMoves ?? new Map())]));
+  view.renderProviders = () => {}; view.renderChats = () => seen.push(JSON.stringify([...(view.pendingClaudeMoves ?? new Map())]));
   const order = [];
   view.runClaudeMoves = async ids => { order.push(ids); await new Promise(r => setImmediate(r)); };
   const info = [];
@@ -2502,7 +2502,7 @@ test('group archive confirms once, rechecks membership, skips busy chats and con
   assert.deepEqual(changes,[]);
   confirm = true;
   await m.archiveGroup('g');
-  assert.match(messages[0],/7 chats/);
+  assert.match(messages[0],/7 chats in “Planning”\?/);
   assert.deepEqual(synced,[['claude']]); // One batch, so Claude chats move together.
   assert.deepEqual(changes,[['ok',true],['claude',true]]);
   assert.match(messages.at(-1),/Archived 2 of 7 chats. Skipped 4.*Could not archive 1/);
@@ -3085,6 +3085,14 @@ test('Archiving a Claude chat moves it to the archive group without extra interf
   await view.archiveClaude(chats[0], false); // Otherwise Claude would archive it with the group.
   await settle();
   assert.deepEqual(f.moves.splice(0), [[chats[0], 'Alpha']]);
+  assert.deepEqual(view.unsyncedArchive(), []);
+  // Restored while the archive move was running: it goes back once that move ends.
+  const plain = view.moveClaudeChat;
+  view.moveClaudeChat = async (...args) => { view.moveClaudeChat = plain; await view.archiveClaude(chats[0], false); await plain(...args); };
+  await view.archiveClaude(chats[0], true);
+  await view.claudeMoveQueue;
+  await settle();
+  assert.deepEqual(f.moves.splice(0), [[chats[0], ARCHIVED], [chats[0], 'Alpha']]);
   assert.deepEqual(view.unsyncedArchive(), []);
   // Already archived in Claude Code: a local restore moves nothing.
   view.nativeArchive.add(ids[1]);

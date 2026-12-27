@@ -214,7 +214,7 @@ If you mostly use Claude, set **Workspace Chats → First Provider** to **Claude
 
 ## Sync groups with Claude Code
 
-**Claude: Sync Groups** is on by default. Groups you change here change in Claude Code, and the other way around. Each Claude move opens the chat briefly and needs the window focused.
+**Claude: Sync Groups** is on by default. Groups you change here change in Claude Code, and the other way around. Each Claude move, archive or restore opens the chat briefly and needs the window focused.
 
 Turn it off in Settings or during setup if you only organize chats here. Claude chats then move at once, and Workspace Chats leaves Claude Code’s groups alone. Changes made in Claude Code don’t appear here either.
 

@@ -1176,8 +1176,10 @@ class Sidebar {
     try {
       const action = 'Archive All Chats';
       const choice = await vscode.window.showWarningMessage(
-        'Archive ' + ids.length + (ids.length === 1 ? ' chat' : ' chats') + ' in ?' + (group?.label || 'Ungrouped') + '??',
-        { modal: true, detail: 'Includes filtered chats from enabled providers. Open, busy or locked chats are skipped. Claude chats are archived only in Workspace Chats. The group stays in place.' }, action);
+        'Archive ' + ids.length + (ids.length === 1 ? ' chat' : ' chats') + ' in “' + (group?.label || 'Ungrouped') + '”?',
+        { modal: true, detail: 'Includes filtered chats from enabled providers. Open, busy or locked chats are skipped. ' +
+          (this.claudeLocal() ? 'Claude chats are archived only in Workspace Chats.' :
+            'Each Claude chat opens briefly while it moves to “Archived (Claude)” in Claude Code. Keep this window focused.') + ' The group stays in place.' }, action);
       if (choice !== action || epoch !== this.epoch) return;
       let count = 0, failed = 0;
       const claude = [];

@@ -472,7 +472,9 @@ class SidebarView {
     const run = () => this.runClaudeMoves(queued, target).finally(() => {
       for (const id of queued) this.pendingClaudeMoves.delete(id);
       this.renderChats();
-      if (archived) this.renderProviders(); // Unfinished moves can be synced from the menu.
+      // A chat archived or restored while it moved belongs in another group now.
+      this.syncClaudeArchive(queued.filter(id => { const row = this.claudeRow(id); return row && row.archived !== archived; }));
+      this.renderProviders(); // Unfinished archive moves can be synced from the menu.
     });
     this.claudeMoveQueue = (this.claudeMoveQueue ?? Promise.resolve()).then(run, run);
     return this.claudeMoveQueue;
