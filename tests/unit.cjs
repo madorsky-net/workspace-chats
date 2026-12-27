@@ -48,6 +48,10 @@ test('orchestrator opens only when enabled and starts the bundled dashboard only
   await assert.rejects(launch({ ...options, check: () => 'occupied' }), /port 47631/);
   await launch({ ...options, check: () => { enabled = false; return 'ready'; } });
   assert.equal(events.length, 3);
+  enabled = true;
+  states.push('stale', 'ready');
+  await launch({ ...options, shutdown: () => events.push('stop') });
+  assert.deepEqual(events.slice(-3), ['stop', 'start', 'http://127.0.0.1:47631']);
 });
 
 test('orchestrator reports launch failure and startup timeout without opening a browser', async () => {
@@ -95,7 +99,7 @@ test('a handoff needs a focused matching editor and clears Claude unread only on
   const sidebar = { sessions: { changeClaude: async id => seen.push(id) },
     preferences: { claude: { [key]: { unread: true } } }, activeLastChat: () => key };
   const open = () => openAndConfirm(api, sidebar, req, async () => {}, () => true, async () => {});
-  assert.equal(await open(), 'unconfirmed');
+  assert.equal(await open(), 'unfocused');
   api.window.state.focused = true;
   sidebar.activeLastChat = () => 'other';
   assert.equal(await open(), 'unconfirmed');

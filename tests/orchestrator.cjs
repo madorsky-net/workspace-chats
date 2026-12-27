@@ -52,9 +52,14 @@ async function begin(vscode, candidate, context, fixture) {
   const actual = options(vscode, context);
   assert.ok(fs.existsSync(actual.editor));
   assert.ok(actual.codex);
+  assert.equal(actual.editorArgs[0], '--user-data-dir');
+  assert.equal(actual.editorArgs[1], fs.realpathSync.native(path.join(fixture.dir, 'vscode')));
+  assert.equal(actual.editorArgs[3], fs.realpathSync.native(path.join(fixture.dir, 'extensions')));
   const { config, isolated } = prepare(actual.editor, fixture);
   const check = addressCheck(probe, config.bus);
   await launch({ enabled: () => true, check, run: () => start(config, { ...process.env, ...isolated }), open: () => true });
+  assert.equal(await probe(config.bus, address(config.bus), config), 'ready');
+  assert.equal(await probe(config.bus, address(config.bus), { ...config, claude: 'updated' }), 'stale');
 }
 
 function addressCheck(probe, bus) {
@@ -112,15 +117,13 @@ async function run(fixture) {
       : await (await post('open', { key: row.key })).json();
     // Hidden CI windows can select a real tab but cannot take desktop focus.
     const receipt = path.join(dir, 'cold-result.json');
-    if (!fs.existsSync(receipt) && !result.ok && !/active tab/.test(result.error)) throw new Error(result.error);
+    if (!fs.existsSync(receipt) && !result.ok) throw new Error(result.error);
     await wait(() => fs.existsSync(receipt), 'No native editor receipt. ' + JSON.stringify(result));
     const report = JSON.parse(fs.readFileSync(receipt, 'utf8'));
     assert.equal(report.error, undefined);
     assert.equal(report.id, row.id);
-    if (!result.ok) {
-      assert.match(result.error, /active tab/);
-      assert.equal(report.focused, false);
-    }
+    assert.equal(result.ok, true, result.error);
+    assert.equal(typeof result.focused, 'boolean');
     console.log('Packaged Orchestrator started, verified access, listed both providers and opened a real Codex tab in the closed workspace.', report);
   } finally {
     fs.writeFileSync(path.join(dir, 'cold-finish'), '');

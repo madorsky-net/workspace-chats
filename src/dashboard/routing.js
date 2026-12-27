@@ -66,7 +66,7 @@ async function send(dir, window, row) {
       await delay(100);
       if (!fs.existsSync(reply)) continue;
       const result = fs.readFileSync(reply, 'utf8').trim();
-      if (result === 'ok' && window.confirmedOpens) return;
+      if (['ok', 'unfocused'].includes(result) && window.confirmedOpens) return result;
       if (result === 'missing') throw new Error('Enable the official ' + row.provider + ' extension in that profile.');
       if (result === 'unconfirmed') throw new Error('Chat requested. Could not confirm the active tab. Check the VS Code window.');
       throw new Error('VS Code could not confirm this chat.');
@@ -95,12 +95,11 @@ async function launch(config, row) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(VSCODE_|ELECTRON_|NODE_)/i.test(k)));
   // A different edition can have an active bridge. Never execute a file named by a mailbox.
   if (window && window.scheme !== scheme) {
-    await send(bus, window, row);
-    return;
+    return send(bus, window, row);
   }
   await new Promise((resolve, reject) => {
     const child = spawn(editor, args, { env, cwd: path.dirname(editor), detached: true,
-      shell: false, stdio: 'ignore', windowsHide: true });
+      shell: false, stdio: 'ignore' });
     child.once('error', () => reject(new Error('Could not start VS Code.')));
     child.once('spawn', () => { child.unref(); resolve(); });
   });
@@ -110,7 +109,7 @@ async function launch(config, row) {
     window = choose(row, windows(bus).filter(w => w.scheme === scheme));
   }
   if (!window) throw new Error('No bridge response. Check workspace trust and Enable Local Bridge in the target VS Code profile.');
-  await send(bus, window, row);
+  return send(bus, window, row);
 }
 
 module.exports = { launch, choose, windows, heartbeat, save, read, alive };

@@ -161,7 +161,7 @@ exports.run = async function () {
         const reply = path.join(dir, nonce + '.reply');
         await wait(() => fs.existsSync(reply), 'No bridge reply');
         const ack = fs.readFileSync(reply, 'utf8');
-        assert.equal(ack, vscode.window.state.focused ? 'ok' : 'unconfirmed');
+        assert.equal(ack, vscode.window.state.focused ? 'ok' : 'unfocused');
         if (ack === 'ok') assert.equal(sidebar.activeLastChat(), fixture.ids[0]);
         await wait(() => tabs().some(tab => tab.input.uri.path.endsWith(fixture.ids[0])), 'Missing native chat');
         await setting.update('enableLocalBridge', undefined, vscode.ConfigurationTarget.Global);

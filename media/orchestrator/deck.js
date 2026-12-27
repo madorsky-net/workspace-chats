@@ -1067,7 +1067,7 @@ async function launch(r){
  if(pending){toast('Another chat is still opening. Please wait.');return false}
  if(!$('offline').hidden){toast('Reconnect before opening a chat.',true);return false}
  pending=true;toast((r.window?'Focusing chat · ':'Opening workspace · ')+base(r.cwd)+'…',false,0);
- try{await api('open',{key:r.key});toast('Opened in VS Code');update();return true}
+ try{const result=await api('open',{key:r.key});toast(result.focused===false?'Chat selected. Switch to VS Code to see it.':'Opened in VS Code');update();return true}
  catch(e){toast(e.message,true,9500)}
  finally{pending=false}
 }

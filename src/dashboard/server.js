@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const { randomBytes, createHmac } = require('node:crypto');
+const { fingerprint } = require('./identity');
 const { history } = require('./sessions');
 const { profile, visibility, annotate, overlaps } = require('./profile');
 const { meters } = require('./meters');
@@ -66,8 +67,7 @@ function dashboard(config) {
         last = row.key;
       } else row = rows.find(item => item.key === key);
       if (!row || row.status === 'Archived') throw new Error('This chat is archived or unavailable.');
-      await launch(config, row);
-      return true;
+      return await launch(config, row);
     } finally { opening = false; }
   }
 
@@ -86,6 +86,7 @@ function dashboard(config) {
       if (!navigation && ![undefined,'same-origin','none'].includes(headers['sec-fetch-site'])) return reply(403);
       if (method === 'GET') {
         if (url === '/health') {
+          res.setHeader('X-Build', fingerprint(config));
           const nonce = headers['x-challenge'];
           if (/^[a-f0-9]{32}$/.test(nonce)) res.setHeader('X-Proof', createHmac('sha256', token).update(nonce).digest('hex'));
           res.setHeader('X-Workspace-Chat-Orchestrator', '1');
@@ -115,7 +116,7 @@ function dashboard(config) {
       }
       if (url === '/api/open') {
         if (!data.key || Object.keys(data).length !== 1) return reply(400);
-        return reply(200, { ok: await open(data.key, false) });
+        return reply(200, { ok: true, focused: await open(data.key, false) === 'ok' });
       }
       if (url === '/api/stop') {
         if (opening) return reply(409);

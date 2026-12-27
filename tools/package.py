@@ -63,7 +63,7 @@ runtime = ["package.json", "README.md", "CHANGELOG.md", "LICENSE.txt", "media/ch
            "src/extension.js", "src/markers.js", "src/rpc.js", "src/views.js", "src/usage.js", "src/usageDetails.js", "src/autoReset.js",
            "src/sidebar.js", "src/titleEmoji.js", "src/modelCatalog.js", "media/sidebar.css", "media/sidebar.js"]
 runtime.extend([icon, "src/bridge.js", "src/orchestrator.js", "src/claude.js", "src/claudeGroups.js", "src/claudePicker.js", "src/claudeUsage.js", "src/sections.js", "src/settings.js", "src/startupRecovery.js"])
-runtime.extend(["src/dashboard/" + name + ".js" for name in ("server", "routing", "sessions", "profile", "meters")])
+runtime.extend(["src/dashboard/" + name + ".js" for name in ("identity", "server", "routing", "sessions", "profile", "meters")])
 runtime.extend(["media/orchestrator/" + name for name in ("deck.js", "deck.css", "index.html")])
 readme = (root / "README.md").read_text(encoding="utf-8")
 # Pin screenshots to the source revision. Declaring each PNG as a separate

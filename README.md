@@ -221,7 +221,7 @@ The dashboard ships inside Workspace Chats. Desktop VS Code provides its runtime
 
 In VS Code **User** settings, search for `workspaceChats.enableLocalBridge` and select **Enable Local Bridge**. It is off by default. Only trusted local folders and saved local workspaces participate. Turn it off to disconnect without reloading VS Code.
 
-![Enable Local Bridge unchecked in VS Code User settings](docs/screenshots/v0.22.4/bridge-setting.png)
+![Enable Local Bridge unchecked in VS Code User settings](docs/screenshots/v0.23.0/bridge-setting.png)
 
 **Figure: Enable Local Bridge is off until you opt in on this machine.**
 
@@ -245,7 +245,7 @@ Opening a chat through the bridge also reveals Workspace Chats in its current lo
 
 Once started, the dashboard can list local chats after VS Code exits. Selecting a chat starts the same VS Code installation if necessary and waits for the bridge in the target workspace. Keep the bridge enabled there. Desktop focus and maximization depend on your window manager.
 
-The service listens on `127.0.0.1:47631` only. Use **Open Orchestrator** to connect a browser tab. The extension passes a temporary access key to the tab. Reopen from the menu after restarting the service. If you previously used the separate Windows preview, stop it first to free this port.
+The service listens on `127.0.0.1:47631` only. Use **Open Orchestrator** to connect a browser tab. The extension passes a temporary access key to the tab. Reopen from the menu after restarting the service. Opening it from an updated extension or a different profile restarts the service to pick up the new installation. If you previously used the separate Windows preview, stop it first to free this port.
 
 The dashboard reads both providers’ local history, message excerpts, project paths, groups and cached pricing. It uses installed provider extensions to check usage with your existing sign-ins. Bridge files in `~/.session-deck` contain the access key, workspace paths, open chat IDs and activity. Other programs running as your user can read these files and request a chat. Only enable this on a trusted machine. Opening a chat never approves a request or sends a prompt.
 

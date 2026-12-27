@@ -59,7 +59,7 @@ async function openAndConfirm(vscode, sidebar, req, openCodex, current, wait = d
       }
       await bounded(wait(200));
     }
-    return 'unconfirmed';
+    return valid() && sidebar.activeLastChat() === id ? 'unfocused' : 'unconfirmed';
   } catch (err) { return err.message === 'Expired' ? 'unconfirmed' : 'error'; }
   finally { clearTimeout(timer); }
 }
