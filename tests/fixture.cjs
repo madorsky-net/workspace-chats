@@ -9,7 +9,9 @@ const { DatabaseSync } = require('node:sqlite');
 const { Codex } = require('../src/rpc');
 
 async function makeFixture(parent, official, startup = false) {
-  const dir = fs.mkdtempSync(path.join(path.resolve(parent), 'host-'));
+  // macOS temp directories under /var resolve to /private/var in Codex.
+  // Store the same canonical path in the database, rollouts and VS Code URI.
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync.native(parent), 'host-'));
   const home = path.join(dir, 'codex-home');
   const folders = ['project', 'project-old'].map((name) => path.join(dir, name));
   for (const p of [home, ...folders, path.join(dir, 'extensions'), path.join(dir, 'vscode', 'User')]) fs.mkdirSync(p, { recursive: true });

@@ -15,7 +15,7 @@ Today, one sidebar shows just the chats for your open workspace, with usage mete
 ## Get started
 
 1. Install and sign in to [Codex](https://marketplace.visualstudio.com/items?itemName=openai.chatgpt), [Claude Code](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code), or both. Workspace Chats installs neither automatically.
-2. Install [Workspace Chats](https://marketplace.visualstudio.com/items?itemName=madorsky-net.workspace-chats) and use a trusted local window in desktop VS Code 1.140.0 or later.
+2. Install [Workspace Chats](https://marketplace.visualstudio.com/items?itemName=madorsky-net.workspace-chats) and use a trusted local window in desktop VS Code. Each build supports stable VS Code releases from the preceding two calendar months. Update VS Code if the newest extension requires a newer editor.
 3. Open **Workspace Chats** in the Activity Bar, select your providers and choose **Save choices**. Click **+** to start a chat. With both providers enabled, use the badge on each plus button to choose one.
 
 ![Workspace Chats setup with Codex and Claude Code selected and checkboxes for emojis and group sync](docs/screenshots/v0.22.8/setup.png)
@@ -264,7 +264,7 @@ In a window without folders, Workspace Chats reads the projectless thread IDs in
 
 Workspace Chats reads local history and activity for enabled providers and stores organization preferences in VS Code. For Windows network folders, it checks the local Codex index for matching chat IDs that the folder query missed. Codex must confirm those chats belong to the current account, and Workspace Chats checks the folder again. It uses your existing sign-ins to check account usage. It sends no chat prompts and collects no telemetry. Screenshots use sample data.
 
-Tested on Windows x64. macOS and Linux are unverified. Remote, WSL and untrusted workspaces are unsupported.
+Compatibility checks cover Windows x64, macOS on Apple silicon and Linux x64. Remote, WSL and untrusted workspaces are unsupported.
 
 ## Contributing
 
