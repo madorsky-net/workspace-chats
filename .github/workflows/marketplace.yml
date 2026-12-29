@@ -1,342 +1,43 @@
-name: Workspace Chats release
-run-name: "${{ inputs.operation || 'preview' }} · ${{ inputs.commit || github.sha }}"
+# Dispatch-only branch ci/mac-worker-v1. Keep in sync with tools/mac-worker.yml.
+name: Workspace Chats Mac worker
+run-name: Mac for run ${{ inputs.parent }} attempt ${{ inputs.attempt }}
 on:
-  pull_request:
-    branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
-      operation:
-        description: Release operation
-        type: choice
-        options: [check, preview, stable]
-        default: check
+      parent:
         required: true
+        type: string
+      attempt:
+        required: true
+        type: string
+      harness:
+        required: true
+        type: string
       commit:
-        description: Full merged commit SHA (defaults to the selected main revision)
+        required: true
         type: string
-      notes:
-        description: User-facing release notes for a stable release
+      editor:
+        required: true
         type: string
-
 permissions:
+  actions: read
   contents: read
-concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('workspace-chats-pr-{0}', github.event.pull_request.number) || 'workspace-chats-marketplace' }}
-  queue: max
-
 jobs:
-  build:
-    if: (github.event_name == 'pull_request' && !github.event.pull_request.draft) || (github.event_name != 'pull_request' && github.ref == 'refs/heads/main')
-    runs-on: windows-latest
-    outputs:
-      version: ${{ steps.build.outputs.version }}
-      commit: ${{ steps.build.outputs.commit }}
-      editors: ${{ steps.versions.outputs.editors }}
-      mac: ${{ steps.versions.outputs.mac }}
-      latest: ${{ steps.versions.outputs.latest }}
+  mac:
+    if: github.actor == 'github-actions[bot]' && github.ref == 'refs/heads/ci/mac-worker-v1'
+    runs-on: macos-15
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          ref: ${{ inputs.harness }}
+          path: harness
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - name: Test parent package
+        uses: ./harness/.github/actions/test-package
         with:
-          node-version: 24
-      - name: Select stable VS Code releases for this build
-        id: versions
-        shell: pwsh
-        env:
-          STAGE: ${{ inputs.operation == 'stable' && 'stable' || 'preview' }}
-        run: |
-          node --test tests/editor-versions.cjs tests/mac-capacity.cjs
-          if ($LASTEXITCODE) { throw 'Editor version selection tests failed.' }
-          $plan = node tools/editor-versions.cjs "--$env:STAGE"
-          if ($LASTEXITCODE) { throw 'Cannot determine the editor matrix.' }
-          Write-Host $plan
-          $plan = $plan | ConvertFrom-Json
-          $mac = @($plan.jobs | Where-Object os -eq 'macos')
-          if ($mac.Count -ne 1 -or $mac[0].editor -ne $plan.latest -or $mac[0].runner -ne 'macos-15') {
-            throw 'Expected one latest Apple silicon check.'
-          }
-          $others = @($plan.jobs | Where-Object os -ne 'macos')
-          "mac=$(ConvertTo-Json -InputObject $mac -Compress)" >> $env:GITHUB_OUTPUT
-          "editors=$(ConvertTo-Json -InputObject $others -Compress)" >> $env:GITHUB_OUTPUT
-          "minimum=$($plan.minimum)" >> $env:GITHUB_OUTPUT
-          "latest=$($plan.latest)" >> $env:GITHUB_OUTPUT
-      - name: Build the selected revision
-        id: build
-        shell: pwsh
-        env:
-          MINIMUM: ${{ steps.versions.outputs.minimum }}
-          SELECTED: ${{ inputs.commit || github.sha }}
-          OPERATION: ${{ inputs.operation || 'preview' }}
-          NOTES: ${{ inputs.notes }}
-        run: |
-          if ($env:SELECTED -cnotmatch '^[0-9a-f]{40}$') { throw 'Use a full commit SHA.' }
-          git merge-base --is-ancestor $env:SELECTED $env:GITHUB_SHA
-          if ($LASTEXITCODE) { throw 'The selected commit must be on main.' }
-          git checkout --detach $env:SELECTED
-          if ($LASTEXITCODE) { throw 'Checkout failed.' }
-          if ($env:OPERATION -eq 'stable' -and !$env:NOTES.Trim()) { throw 'Supply release notes.' }
-          $manifest = Get-Content package.json -Raw | ConvertFrom-Json
-          if ("$($manifest.publisher).$($manifest.name)" -cne 'madorsky-net.workspace-chats') { throw 'Unexpected extension ID.' }
-          $base = [version]$manifest.version
-          $version = "$($base.Major).$($base.Minor).$env:GITHUB_RUN_NUMBER"
-          if ($env:OPERATION -eq 'stable') {
-            $tagCommit = git rev-list -1 "refs/tags/v$version" -- 2>$null
-            if ($tagCommit -and $tagCommit -cne $env:SELECTED) { throw "Tag v$version belongs to another revision." }
-          }
-          $channel = if ($env:OPERATION -eq 'stable') { 'stable' } else { 'preview' }
-          $date = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTimeOffset]::UtcNow, 'AUS Eastern Standard Time').ToString('yyyy-MM-dd')
-          # Override the source snapshot only in the disposable packaging checkout.
-          npm pkg set "engines.vscode=^$env:MINIMUM"
-          if ($LASTEXITCODE -or (Get-Content package.json -Raw | ConvertFrom-Json).engines.vscode -cne "^$env:MINIMUM") {
-            throw 'Cannot set the package minimum.'
-          }
-          python tools/package.py candidate.vsix --version $version --channel $channel --release-date $date
-          if ($LASTEXITCODE) { throw 'Packaging failed.' }
-          "version=$version" >> $env:GITHUB_OUTPUT
-          "commit=$env:SELECTED" >> $env:GITHUB_OUTPUT
-      - uses: actions/upload-artifact@v4
-        with:
-          name: marketplace-vsix
-          path: candidate.vsix
-          if-no-files-found: error
-  compatibility:
-    name: Test VS Code ${{ matrix.editor }} (${{ matrix.os }})
-    needs: build
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.build.outputs.editors) }}
-    steps: &test-package
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.build.outputs.commit }}
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: Use the cross-platform launchers for earlier release commits
-        if: needs.build.outputs.commit != github.sha
-        shell: pwsh
-        run: |
-          git fetch --no-tags --depth=1 origin $env:GITHUB_SHA
-          if ($LASTEXITCODE) { throw 'Cannot load the workflow revision.' }
-          git checkout $env:GITHUB_SHA -- tests/run-workspace.ps1 tests/migration-driver/index.cjs tests/fixture.cjs
-      - uses: actions/download-artifact@v4
-        with:
-          name: marketplace-vsix
-      - name: Install the selected desktop VS Code and its compatible Codex extension
-        shell: pwsh
-        env:
-          EDITOR_VERSION: ${{ matrix.editor }}
-        run: |
-          $editor = Join-Path $env:RUNNER_TEMP 'workspace-chats-editor'
-          $base = "https://update.code.visualstudio.com/$env:EDITOR_VERSION"
-          if ($IsWindows) {
-            Invoke-WebRequest "$base/win32-x64-archive/stable" -OutFile "$editor.zip"
-            Expand-Archive -LiteralPath "$editor.zip" -DestinationPath $editor
-            $exe = Join-Path $editor 'Code.exe'
-            $cli = Join-Path $editor 'bin/code.cmd'
-          } elseif ($IsMacOS) {
-            Invoke-WebRequest "$base/darwin-arm64/stable" -OutFile "$editor.zip"
-            ditto -x -k "$editor.zip" $editor
-            $app = Join-Path $editor 'Visual Studio Code.app/Contents'
-            $binary = plutil -extract CFBundleExecutable raw "$app/Info.plist"
-            $exe = Join-Path $app "MacOS/$binary"
-            $cli = Join-Path $app 'Resources/app/bin/code'
-          } else {
-            # Use Microsoft's desktop package so Ubuntu sets up Electron's sandbox.
-            Invoke-WebRequest "$base/linux-deb-x64/stable" -OutFile "$editor.deb"
-            sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades "$editor.deb"
-            if ($LASTEXITCODE) { throw 'Cannot install the selected VS Code package.' }
-            $exe = '/usr/share/code/code'
-            $cli = '/usr/share/code/bin/code'
-          }
-          if (!(Test-Path -LiteralPath $exe) -or !(Test-Path -LiteralPath $cli)) {
-            throw 'Cannot locate the selected desktop VS Code executable or CLI.'
-          }
-          "WORKSPACE_CHATS_CODE_EXE=$exe" >> $env:GITHUB_ENV
-          "WORKSPACE_CHATS_CODE_CLI=$cli" >> $env:GITHUB_ENV
-          $actual = (& $cli --version | Select-Object -First 1).Trim()
-          if ($LASTEXITCODE -or $actual -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid VS Code version: $actual" }
-          if ($actual -ne $env:EDITOR_VERSION) {
-            throw "Expected VS Code $env:EDITOR_VERSION, downloaded $actual."
-          }
-          "WORKSPACE_CHATS_EXPECTED_VSCODE=$actual" >> $env:GITHUB_ENV
-          for ($attempt = 1; $attempt -le 3; $attempt++) {
-            $installLog = & $cli --install-extension openai.chatgpt 2>&1
-            $installExit = $LASTEXITCODE
-            $installLog | ForEach-Object { Write-Host $_ }
-            if ($installExit -eq 0) { break }
-            if (($installLog -join [Environment]::NewLine) -notmatch '(?i)\b(429|502|503|504|ETIMEDOUT|ECONNRESET)\b') { throw 'Codex installation failed without a retryable service error.' }
-            if ($attempt -eq 3) { throw 'Could not install the official extension after three attempts.' }
-            Write-Warning "Codex installation failed on attempt $attempt. Retrying."
-            Start-Sleep -Seconds (5 * $attempt)
-          }
-      - name: Repeat Windows writer check on previously failing runners
-        if: matrix.os == 'windows' && (matrix.editor == '1.144.1' || matrix.editor == '1.150.0')
-        shell: pwsh
-        run: |
-          1..2 | ForEach-Object {
-            node --test tests/writer.cjs
-            if ($LASTEXITCODE) { throw 'Repeated writer check failed.' }
-          }
-      - name: Prepare the Orchestrator browser test for this OS
-        if: matrix.editor == needs.build.outputs.latest && needs.build.outputs.commit == github.sha
-        shell: pwsh
-        run: |
-          npm ci --prefix tests/browser --ignore-scripts --no-audit --no-fund
-          if ($LASTEXITCODE) { throw 'Unable to prepare the browser test.' }
-          "WORKSPACE_CHATS_BROWSER_TEST=1" >> $env:GITHUB_ENV
-      - name: Test the exact VSIX and Orchestrator handoff in a disposable workspace
-        shell: pwsh
-        run: |
-          if ($IsLinux) { xvfb-run -a pwsh -File ./tests/run-workspace.ps1 -PackagePath ./candidate.vsix }
-          else { ./tests/run-workspace.ps1 -PackagePath ./candidate.vsix }
-      - name: Verify restored Codex tabs after 65 seconds
-        if: matrix.os == 'windows' && matrix.editor == needs.build.outputs.latest
-        shell: pwsh
-        run: ./tests/run-workspace.ps1 -PackagePath ./candidate.vsix -StartupOnly
-      - name: Verify publisher migration in a disposable profile
-        shell: pwsh
-        run: |
-          if ($IsLinux) { xvfb-run -a pwsh -File ./tests/run-workspace.ps1 -PackagePath ./candidate.vsix -MigrationOnly }
-          else { ./tests/run-workspace.ps1 -PackagePath ./candidate.vsix -MigrationOnly }
-  # The read-only assessment enforces the result, including actual test failures.
-  # Keep retries in this run so they use the same artifact and cannot trigger a release.
-  mac1:
-    name: Mac attempt 1 (${{ matrix.editor }})
-    needs: build
-    continue-on-error: true
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      matrix:
-        include: ${{ fromJSON(needs.build.outputs.mac) }}
-    steps: *test-package
-  assess1:
-    needs: mac1
-    if: "!cancelled() && needs.mac1.result != 'skipped'"
-    runs-on: ubuntu-latest
-    permissions: &read-checks
-      contents: read
-      actions: read
-      checks: read
-    outputs: &assessment
-      outcome: ${{ steps.policy.outputs.outcome }}
-    steps: &check-mac
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - id: policy
-        env:
-          GH_TOKEN: ${{ github.token }}
-          OPERATION: ${{ inputs.operation || 'preview' }}
-        run: ATTEMPT="${GITHUB_JOB#assess}" node tools/mac-capacity.cjs
-  mac2:
-    name: Mac attempt 2 (${{ matrix.editor }})
-    needs: [build, assess1]
-    if: "!cancelled() && needs.assess1.result == 'success' && needs.assess1.outputs.outcome == 'retry'"
-    continue-on-error: true
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      matrix:
-        include: ${{ fromJSON(needs.build.outputs.mac) }}
-    steps: *test-package
-  assess2:
-    needs: mac2
-    if: "!cancelled() && needs.mac2.result != 'skipped'"
-    runs-on: ubuntu-latest
-    permissions: *read-checks
-    outputs: *assessment
-    steps: *check-mac
-  mac3:
-    name: Mac attempt 3 (${{ matrix.editor }})
-    needs: [build, assess2]
-    if: "!cancelled() && needs.assess2.result == 'success' && needs.assess2.outputs.outcome == 'retry'"
-    continue-on-error: true
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      matrix:
-        include: ${{ fromJSON(needs.build.outputs.mac) }}
-    steps: *test-package
-  assess3:
-    needs: mac3
-    if: "!cancelled() && needs.mac3.result != 'skipped'"
-    runs-on: ubuntu-latest
-    permissions: *read-checks
-    outputs: *assessment
-    steps: *check-mac
-  mac4:
-    name: Mac attempt 4 (${{ matrix.editor }})
-    needs: [build, assess3]
-    if: "!cancelled() && needs.assess3.result == 'success' && needs.assess3.outputs.outcome == 'retry'"
-    continue-on-error: true
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      matrix:
-        include: ${{ fromJSON(needs.build.outputs.mac) }}
-    steps: *test-package
-  assess4:
-    needs: mac4
-    if: "!cancelled() && needs.mac4.result != 'skipped'"
-    runs-on: ubuntu-latest
-    permissions: *read-checks
-    outputs: *assessment
-    steps: *check-mac
-  mac-gate:
-    needs: [build, assess1, assess2, assess3, assess4]
-    if: "!cancelled() && needs.build.result == 'success'"
-    runs-on: ubuntu-latest
-    steps:
-      - name: Require a verified result
-        env:
-          OUTCOMES: ${{ format('{0},{1},{2},{3}', needs.assess1.outputs.outcome, needs.assess2.outputs.outcome, needs.assess3.outputs.outcome, needs.assess4.outputs.outcome) }}
-          OPERATION: ${{ inputs.operation || 'preview' }}
-        run: |
-          case "$OUTCOMES" in
-            passed,,,|retry,passed,,|retry,retry,passed,|retry,retry,retry,passed) exit 0 ;;
-            retry,retry,retry,waived) test "$OPERATION" = preview ;;
-            *) echo "::error::Missing or unsuccessful Mac assessment"; exit 1 ;;
-          esac
-  publish:
-    needs: [build, compatibility, mac-gate]
-    if: >-
-      !cancelled() && needs.build.result == 'success' && needs.compatibility.result == 'success' &&
-      needs.mac-gate.result == 'success' && vars.MARKETPLACE_PUBLISHING == 'enabled' && ((github.event_name == 'workflow_dispatch' && (inputs.operation == 'preview' || inputs.operation == 'stable')) || (github.event_name == 'push' && vars.MARKETPLACE_AUTO_PREVIEW == 'enabled'))
-    runs-on: ubuntu-latest
-    permissions:
-      id-token: write
-      contents: read
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: marketplace-vsix
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: Upload the tested package using Marketplace Trusted Publishing
-        run: npx --yes --package=@vscode/vsce@4.1.1 vsce publish --oidc --packagePath candidate.vsix
-  stable-notes:
-    if: "!cancelled() && needs.publish.result == 'success' && inputs.operation == 'stable'"
-    needs: [build, publish]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Record the stable release and source revision
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.build.outputs.version }}
-          COMMIT: ${{ needs.build.outputs.commit }}
-          NOTES: ${{ inputs.notes }}
-        run: |
-          printf '%s\n' "$NOTES" > "$RUNNER_TEMP/notes.md"
-          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$COMMIT" --title "Workspace Chats $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/v$VERSION" --jq .sha)" = "$COMMIT"
-
+          parent: ${{ inputs.parent }}
+          commit: ${{ inputs.commit }}
+          harness: ${{ inputs.harness }}
+          editor: ${{ inputs.editor }}
+          latest: ${{ inputs.editor }}
