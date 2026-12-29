@@ -35,6 +35,7 @@ jobs:
       version: ${{ steps.build.outputs.version }}
       commit: ${{ steps.build.outputs.commit }}
       editors: ${{ steps.versions.outputs.editors }}
+      mac: ${{ steps.versions.outputs.mac }}
       latest: ${{ steps.versions.outputs.latest }}
     steps:
       - uses: actions/checkout@v4
@@ -50,13 +51,19 @@ jobs:
         env:
           STAGE: ${{ inputs.operation == 'stable' && 'stable' || 'preview' }}
         run: |
-          node --test tests/editor-versions.cjs
+          node --test tests/editor-versions.cjs tests/mac-capacity.cjs
           if ($LASTEXITCODE) { throw 'Editor version selection tests failed.' }
           $plan = node tools/editor-versions.cjs "--$env:STAGE"
           if ($LASTEXITCODE) { throw 'Cannot determine the editor matrix.' }
           Write-Host $plan
           $plan = $plan | ConvertFrom-Json
-          "editors=$(ConvertTo-Json -InputObject $plan.jobs -Compress)" >> $env:GITHUB_OUTPUT
+          $mac = @($plan.jobs | Where-Object os -eq 'macos')
+          if ($mac.Count -ne 1 -or $mac[0].editor -ne $plan.latest -or $mac[0].runner -ne 'macos-15') {
+            throw 'Expected one latest Apple silicon check.'
+          }
+          $others = @($plan.jobs | Where-Object os -ne 'macos')
+          "mac=$(ConvertTo-Json -InputObject $mac -Compress)" >> $env:GITHUB_OUTPUT
+          "editors=$(ConvertTo-Json -InputObject $others -Compress)" >> $env:GITHUB_OUTPUT
           "minimum=$($plan.minimum)" >> $env:GITHUB_OUTPUT
           "latest=$($plan.latest)" >> $env:GITHUB_OUTPUT
       - name: Build the selected revision
@@ -106,7 +113,7 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.build.outputs.editors) }}
-    steps:
+    steps: &test-package
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.build.outputs.commit }}
@@ -201,9 +208,107 @@ jobs:
         run: |
           if ($IsLinux) { xvfb-run -a pwsh -File ./tests/run-workspace.ps1 -PackagePath ./candidate.vsix -MigrationOnly }
           else { ./tests/run-workspace.ps1 -PackagePath ./candidate.vsix -MigrationOnly }
+  # The read-only assessment enforces the result, including actual test failures.
+  # Keep retries in this run so they use the same artifact and cannot trigger a release.
+  mac1:
+    name: Mac attempt 1 (${{ matrix.editor }})
+    needs: build
+    continue-on-error: true
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.build.outputs.mac) }}
+    steps: *test-package
+  assess1:
+    needs: mac1
+    if: "!cancelled() && needs.mac1.result != 'skipped'"
+    runs-on: ubuntu-latest
+    permissions: &read-checks
+      contents: read
+      actions: read
+      checks: read
+    outputs: &assessment
+      outcome: ${{ steps.policy.outputs.outcome }}
+    steps: &check-mac
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPERATION: ${{ inputs.operation || 'preview' }}
+        run: ATTEMPT="${GITHUB_JOB#assess}" node tools/mac-capacity.cjs
+  mac2:
+    name: Mac attempt 2 (${{ matrix.editor }})
+    needs: [build, assess1]
+    if: "!cancelled() && needs.assess1.result == 'success' && needs.assess1.outputs.outcome == 'retry'"
+    continue-on-error: true
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.build.outputs.mac) }}
+    steps: *test-package
+  assess2:
+    needs: mac2
+    if: "!cancelled() && needs.mac2.result != 'skipped'"
+    runs-on: ubuntu-latest
+    permissions: *read-checks
+    outputs: *assessment
+    steps: *check-mac
+  mac3:
+    name: Mac attempt 3 (${{ matrix.editor }})
+    needs: [build, assess2]
+    if: "!cancelled() && needs.assess2.result == 'success' && needs.assess2.outputs.outcome == 'retry'"
+    continue-on-error: true
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.build.outputs.mac) }}
+    steps: *test-package
+  assess3:
+    needs: mac3
+    if: "!cancelled() && needs.mac3.result != 'skipped'"
+    runs-on: ubuntu-latest
+    permissions: *read-checks
+    outputs: *assessment
+    steps: *check-mac
+  mac4:
+    name: Mac attempt 4 (${{ matrix.editor }})
+    needs: [build, assess3]
+    if: "!cancelled() && needs.assess3.result == 'success' && needs.assess3.outputs.outcome == 'retry'"
+    continue-on-error: true
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.build.outputs.mac) }}
+    steps: *test-package
+  assess4:
+    needs: mac4
+    if: "!cancelled() && needs.mac4.result != 'skipped'"
+    runs-on: ubuntu-latest
+    permissions: *read-checks
+    outputs: *assessment
+    steps: *check-mac
+  mac-gate:
+    needs: [build, assess1, assess2, assess3, assess4]
+    if: "!cancelled() && needs.build.result == 'success'"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require a verified result
+        env:
+          OUTCOMES: ${{ format('{0},{1},{2},{3}', needs.assess1.outputs.outcome, needs.assess2.outputs.outcome, needs.assess3.outputs.outcome, needs.assess4.outputs.outcome) }}
+          OPERATION: ${{ inputs.operation || 'preview' }}
+        run: |
+          case "$OUTCOMES" in
+            passed,,,|retry,passed,,|retry,retry,passed,|retry,retry,retry,passed) exit 0 ;;
+            retry,retry,retry,waived) test "$OPERATION" = preview ;;
+            *) echo "::error::Missing or unsuccessful Mac assessment"; exit 1 ;;
+          esac
   publish:
-    needs: [build, compatibility]
-    if: vars.MARKETPLACE_PUBLISHING == 'enabled' && ((github.event_name == 'workflow_dispatch' && (inputs.operation == 'preview' || inputs.operation == 'stable')) || (github.event_name == 'push' && vars.MARKETPLACE_AUTO_PREVIEW == 'enabled'))
+    needs: [build, compatibility, mac-gate]
+    if: >-
+      !cancelled() && needs.build.result == 'success' && needs.compatibility.result == 'success' &&
+      needs.mac-gate.result == 'success' && vars.MARKETPLACE_PUBLISHING == 'enabled' && ((github.event_name == 'workflow_dispatch' && (inputs.operation == 'preview' || inputs.operation == 'stable')) || (github.event_name == 'push' && vars.MARKETPLACE_AUTO_PREVIEW == 'enabled'))
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -218,7 +323,7 @@ jobs:
       - name: Upload the tested package using Marketplace Trusted Publishing
         run: npx --yes --package=@vscode/vsce@4.1.1 vsce publish --oidc --packagePath candidate.vsix
   stable-notes:
-    if: inputs.operation == 'stable'
+    if: "!cancelled() && needs.publish.result == 'success' && inputs.operation == 'stable'"
     needs: [build, publish]
     runs-on: ubuntu-latest
     permissions:
