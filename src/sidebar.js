@@ -1188,7 +1188,7 @@ class SidebarView {
         const extension = vscode.extensions.getExtension('anthropic.claude-code');
         const svg = fs.readFileSync(path.join(extension.extensionPath, 'resources', 'claude-logo.svg'));
         this.claudeMark = '<img class="claude-mark" alt="Claude" data-tooltip="Claude" src="data:image/svg+xml;base64,' + svg.toString('base64') + '">';
-      } catch { this.claudeMark = '<span>Claude</span>'; }
+      } catch { this.claudeMark = '<span class="provider-name">Claude</span>'; }
     }
     return this.claudeMark;
   }
@@ -1391,6 +1391,8 @@ class SidebarView {
       const tip = hover ? '<template><div>' + esc(hover.title) + '</div><div>' + esc(hover.summary) +
         '</div>' + hover.html + '<div class="chat-footer">' + esc([hover.footer, archiveHint].filter(Boolean).join('\n')) +
         '</div></template>' : '';
+      const mark = chat && providerMark && !moving ? (claude ? this.claudeProviderMark() : providerMark) : '';
+      const summary = pin + esc(item.description);
       const row = '<div role="treeitem" tabindex="-1" aria-selected="false" aria-level="' + (group ? 2 : 1) +
         '" data-kind="' + node.kind + '" data-id="' + id + '" data-group="' + esc(group) +
         '"' + facets + ' data-commands="' + (moving ? '' : commands) + '" data-tooltip="' + esc([movingText || item.tooltip || item.label, archiveHint].filter(Boolean).join('\n')) +
@@ -1398,7 +1400,7 @@ class SidebarView {
         (preview ? ' aria-busy="true"' : isGroup ? ' aria-expanded="true"' + (item.contextValue === 'customGroup' ? ' data-reorder' : '') : chat?.archived ? '' : chat?.panelOnly ? ' data-claude="true"' : moving ? ' data-claude="true" data-claude-moving aria-busy="true"' :
           claude ? ' data-claude="true" data-movable="true"' : ' data-movable="true"') +
         '>' + (moving ? '' : tip) + icon + title + '<span class="meta">' + (moving ? '<span class="move-spinner" aria-hidden="true"></span>' + esc(movingText) :
-        pin + (claude && providerMark ? this.claudeProviderMark() : chat ? providerMark : '') + esc(item.description)) + '</span>' +
+        mark ? '<span class="chat-summary">' + summary + '</span>' + mark : summary) + '</span>' +
         (moving ? '' : item.contextValue === 'customGroup' ? groupButtons : chat && !chat.panelOnly ?
           (chat.archived ? (chat.nativeArchived ? nativeArchivedActions : archivedActions) : pending ? pendingActions : writer ? lockedActions : rowActions) : '') + '</div>';
       return isGroup ? '<div class="chat-group" role="presentation">' + row + '<div role="group">' +
