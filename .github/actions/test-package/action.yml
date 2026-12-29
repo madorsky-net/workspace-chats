@@ -1,0 +1,126 @@
+name: Test Workspace Chats package
+description: Exercise the original VSIX with one desktop editor in a disposable profile.
+inputs:
+  parent:
+    description: Run that uploaded marketplace-vsix
+    required: true
+  commit:
+    description: Exact packaged revision
+    required: true
+  harness:
+    description: Revision containing this test workflow
+    required: true
+  editor:
+    description: VS Code version under test
+    required: true
+  latest:
+    description: Newest editor in this plan
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ inputs.commit }}
+        path: candidate
+        persist-credentials: false
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+    - name: Use the cross-platform launchers for earlier release commits
+      if: inputs.commit != inputs.harness
+      shell: pwsh
+      working-directory: candidate
+      run: |
+        foreach ($file in 'tests/run-workspace.ps1','tests/migration-driver/index.cjs','tests/fixture.cjs') {
+          Copy-Item -LiteralPath "../harness/$file" -Destination $file
+        }
+    - uses: actions/download-artifact@v4
+      with:
+        name: marketplace-vsix
+        path: candidate
+        github-token: ${{ github.token }}
+        run-id: ${{ inputs.parent }}
+    - name: Install the selected desktop VS Code and its compatible Codex extension
+      shell: pwsh
+      working-directory: candidate
+      env:
+        EDITOR_VERSION: ${{ inputs.editor }}
+      run: |
+        $editor = Join-Path $env:RUNNER_TEMP 'workspace-chats-editor'
+        $base = "https://update.code.visualstudio.com/$env:EDITOR_VERSION"
+        if ($IsWindows) {
+          Invoke-WebRequest "$base/win32-x64-archive/stable" -OutFile "$editor.zip"
+          Expand-Archive -LiteralPath "$editor.zip" -DestinationPath $editor
+          $exe = Join-Path $editor 'Code.exe'
+          $cli = Join-Path $editor 'bin/code.cmd'
+        } elseif ($IsMacOS) {
+          Invoke-WebRequest "$base/darwin-arm64/stable" -OutFile "$editor.zip"
+          ditto -x -k "$editor.zip" $editor
+          $app = Join-Path $editor 'Visual Studio Code.app/Contents'
+          $binary = plutil -extract CFBundleExecutable raw "$app/Info.plist"
+          $exe = Join-Path $app "MacOS/$binary"
+          $cli = Join-Path $app 'Resources/app/bin/code'
+        } else {
+          # Use Microsoft's desktop package so Ubuntu sets up Electron's sandbox.
+          Invoke-WebRequest "$base/linux-deb-x64/stable" -OutFile "$editor.deb"
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades "$editor.deb"
+          if ($LASTEXITCODE) { throw 'Cannot install the selected VS Code package.' }
+          $exe = '/usr/share/code/code'
+          $cli = '/usr/share/code/bin/code'
+        }
+        if (!(Test-Path -LiteralPath $exe) -or !(Test-Path -LiteralPath $cli)) {
+          throw 'Cannot locate the selected desktop VS Code executable or CLI.'
+        }
+        "WORKSPACE_CHATS_CODE_EXE=$exe" >> $env:GITHUB_ENV
+        "WORKSPACE_CHATS_CODE_CLI=$cli" >> $env:GITHUB_ENV
+        $actual = (& $cli --version | Select-Object -First 1).Trim()
+        if ($LASTEXITCODE -or $actual -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid VS Code version: $actual" }
+        if ($actual -ne $env:EDITOR_VERSION) {
+          throw "Expected VS Code $env:EDITOR_VERSION, downloaded $actual."
+        }
+        "WORKSPACE_CHATS_EXPECTED_VSCODE=$actual" >> $env:GITHUB_ENV
+        for ($attempt = 1; $attempt -le 3; $attempt++) {
+          $installLog = & $cli --install-extension openai.chatgpt 2>&1
+          $installExit = $LASTEXITCODE
+          $installLog | ForEach-Object { Write-Host $_ }
+          if ($installExit -eq 0) { break }
+          if (($installLog -join [Environment]::NewLine) -notmatch '(?i)\b(429|502|503|504|ETIMEDOUT|ECONNRESET)\b') { throw 'Codex installation failed without a retryable service error.' }
+          if ($attempt -eq 3) { throw 'Could not install the official extension after three attempts.' }
+          Write-Warning "Codex installation failed on attempt $attempt. Retrying."
+          Start-Sleep -Seconds (5 * $attempt)
+        }
+    - name: Repeat Windows writer check on previously failing runners
+      if: runner.os == 'Windows' && (inputs.editor == '1.144.1' || inputs.editor == '1.150.0')
+      shell: pwsh
+      working-directory: candidate
+      run: |
+        1..2 | ForEach-Object {
+          node --test tests/writer.cjs
+          if ($LASTEXITCODE) { throw 'Repeated writer check failed.' }
+        }
+    - name: Prepare the Orchestrator browser test for this OS
+      if: inputs.editor == inputs.latest && inputs.commit == inputs.harness
+      shell: pwsh
+      working-directory: candidate
+      run: |
+        npm ci --prefix tests/browser --ignore-scripts --no-audit --no-fund
+        if ($LASTEXITCODE) { throw 'Unable to prepare the browser test.' }
+        "WORKSPACE_CHATS_BROWSER_TEST=1" >> $env:GITHUB_ENV
+    - name: Test the exact VSIX and Orchestrator handoff in a disposable workspace
+      shell: pwsh
+      working-directory: candidate
+      run: |
+        if ($IsLinux) { xvfb-run -a pwsh -File ./tests/run-workspace.ps1 -PackagePath ./candidate.vsix }
+        else { ./tests/run-workspace.ps1 -PackagePath ./candidate.vsix }
+    - name: Verify restored Codex tabs after 65 seconds
+      if: runner.os == 'Windows' && inputs.editor == inputs.latest
+      shell: pwsh
+      working-directory: candidate
+      run: ./tests/run-workspace.ps1 -PackagePath ./candidate.vsix -StartupOnly
+    - name: Verify publisher migration in a disposable profile
+      shell: pwsh
+      working-directory: candidate
+      run: |
+        if ($IsLinux) { xvfb-run -a pwsh -File ./tests/run-workspace.ps1 -PackagePath ./candidate.vsix -MigrationOnly }
+        else { ./tests/run-workspace.ps1 -PackagePath ./candidate.vsix -MigrationOnly }

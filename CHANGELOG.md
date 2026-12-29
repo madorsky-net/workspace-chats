@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Isolate hosted Mac attempts so a successful retry can leave the release green. Issue #194, PR #195.
+
 - Retry unavailable hosted Macs three times. PRs and previews can proceed with a warning after four missed allocations. Stable releases still require a Mac pass. Issue #192, PR #193.
 
 - With both providers enabled, Codex and Claude icons line up at the right edge after the age. In narrow sidebars each icon is centered between the two lines. Local build 0.24.0, issue #190, PR #191.
