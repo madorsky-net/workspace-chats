@@ -155,13 +155,17 @@ input.sidebar-checkbox:focus, #browse [role=checkbox]:focus { outline: none }
   border: 1px solid var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-editorHoverWidget-border, var(--vscode-widget-border, transparent)) 76%, currentColor));
   box-shadow: 0 2px 6px var(--vscode-widget-shadow) }
 :where(.stack-chat-rows) {
-  [role=treeitem][data-kind=chat] { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 2px 6px; height: auto; min-height: 40px; padding-block: 2px; align-content: center }
-  [role=treeitem][data-kind=chat]:has([data-action=refreshTabTitle]):not(.renaming) { grid-template-columns: 16px minmax(0, 1fr) auto }
+  [role=treeitem][data-kind=chat] { display: grid; grid-template-columns: 16px minmax(0, 1fr) var(--provider-track,); gap: 2px 6px; height: auto; min-height: 40px; padding-block: 2px; align-content: center }
+  [role=treeitem][data-kind=chat]:has([data-action=refreshTabTitle]):not(.renaming) { grid-template-columns: 16px minmax(0, 1fr) auto var(--provider-track,) }
+  /* Let the provider occupy the last column across both lines, including during title refresh. */
+  [data-kind=chat]:has(.chat-summary) { --provider-track: auto }
+  [data-kind=chat] .meta:has(.chat-summary) { display: contents }
+  .chat-summary { grid-column: 2 / -2; grid-row: 2; padding-inline-start: 10px }
+  .chat-summary + * { grid-column: -2; grid-row: 1 / 3; align-self: center }
   [data-kind=chat]:has([data-action=refreshTabTitle]) .meta { grid-column: 2 / -1 }
   [data-kind=chat] .meta { grid-column: 2; min-width: 0; max-width: 100%; padding-inline-start: 10px }
 }
 .meta { color: var(--vscode-descriptionForeground); font-size: .92em }
-/* Keep the provider at the trailing edge even when usage wraps onto a second line. */
 .meta:where(:has(.chat-summary)) { display: flex; align-items: center; gap: 5px }
 .chat-summary { overflow: hidden; text-overflow: ellipsis; margin-inline-end: auto }
 .meta :is(.provider-mark, .claude-mark) { width: 13.6px; height: 13.6px }

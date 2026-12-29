@@ -4,7 +4,7 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
-- With both providers enabled, Codex and Claude icons line up at the right edge of each chat row after the age. Local build 0.24.0, issue #190, PR #191.
+- With both providers enabled, Codex and Claude icons line up at the right edge after the age. In narrow sidebars each icon is centered between the two lines. Local build 0.24.0, issue #190, PR #191.
 
 - Open Workspace Chat Orchestrator from **… → Open Orchestrator** on Windows, macOS and Linux. Enable it in first-time setup or turn on **Enable Local Bridge** in User settings. It starts off and requires no separate Python or Node.js installation. Local build 0.24.0, issue #184, PR #157.
 - See Codex and Claude chats, usage and waiting requests across workspaces. Group chats by status, workspace or group, hide workspaces and use **Next waiting** to cycle through requests. The VS Code status bar shows the waiting count. Issue #156, PR #157.

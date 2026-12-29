@@ -277,7 +277,7 @@ Open **… → Settings**. Choose **User** for all projects or **Workspace** for
 
 ![Two-line chat rows with provider icons on the right](docs/screenshots/v0.24.0/narrow.png)
 
-**Figure: In a narrow sidebar, usage and age move below the title. The provider icons stay aligned on the right.**
+**Figure: In a narrow sidebar, usage and age move below the title. Each provider icon sits halfway between the two lines on the right.**
 
 Settings for one provider sit under **Codex** or **Claude**, and their names start with it. **General** holds the rest.
 
