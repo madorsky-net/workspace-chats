@@ -8,9 +8,9 @@ Claude Code support came later and follows the same approach. Select a chat and 
 
 Today, one sidebar shows just the chats for your open workspace, with usage meters for both providers. You can group chats by task, keep several open in separate tabs and see which ones need your attention.
 
-![Codex and Claude usage above grouped conversations with topic emojis, a pinned chat and an expanded archive](docs/screenshots/v0.20.19/overview.png)
+![Codex and Claude usage above grouped conversations with topic emojis, a pinned chat and an expanded archive](docs/screenshots/v0.24.0/overview.png)
 
-**Figure: The white Codex and orange Claude icons identify each chat. The pin keeps Prepare the next release at the top of its group.**
+**Figure: With both providers enabled, the white Codex and orange Claude icons line up at the right edge after each chat’s age. The pin keeps Prepare the next release at the top of its group.**
 
 ## Get started
 
@@ -274,6 +274,10 @@ The browser dashboard runs on your computer. These screenshots use sample worksp
 ## Customize your workspace
 
 Open **… → Settings**. Choose **User** for all projects or **Workspace** for just this one. You can switch providers, choose whether Codex or Claude comes first, add topic emojis, move usage below the list or adjust when chat rows wrap.
+
+![Two-line chat rows with provider icons on the right](docs/screenshots/v0.24.0/narrow.png)
+
+**Figure: In a narrow sidebar, usage and age move below the title. Each provider icon sits halfway between the two lines on the right.**
 
 Settings for one provider sit under **Codex** or **Claude**, and their names start with it. **General** holds the rest.
 

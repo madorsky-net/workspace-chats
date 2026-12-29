@@ -2131,6 +2131,34 @@ test('Linked group removal verifies moves, survives refresh and restores reused 
   assert.equal(m.preferences.groups[0].nativeClaudeId, 'replacement');
 });
 
+test('chat rows end with the provider only when both providers are enabled', t => {
+  const { SidebarView } = require('../src/sidebar');
+  const original = vs.window;
+  t.after(() => { vs.window = original; });
+  vs.window = { tabGroups: { all: [] } };
+  const chat = row();
+  const model = Object.assign(Object.create(Sidebar.prototype), {
+    preferences: { groups: [], assignments: {}, pins: [] }, scope: { folders: [project] },
+    providers: { codex: true, claude: true }, hasChatSnapshot: true, openIds: new Set(),
+    rows: new Map([[chat.id, chat]]),
+    tree: { getTreeItem: node => ({ label: node.label || chat.title, description: node.count ?? '12K · 2d', iconPath: 'icon' }) },
+  });
+  let html;
+  const view = Object.assign(Object.create(SidebarView.prototype), {
+    model, ready: true, view: { visible: true }, renderTitleRefresh() {}, publish: (_, value) => { html = value; },
+    codexMark: '<img alt="Codex">', claudeMark: '<img alt="Claude">',
+  });
+  for (const provider of ['Codex', 'Claude']) {
+    chat.provider = provider;
+    model.providers = { codex: true, claude: true };
+    view.renderChats();
+    assert.ok(html.includes('<span class="chat-summary">12K · 2d</span><img alt="' + provider + '"></span>'));
+    model.providers = { codex: provider === 'Codex', claude: provider === 'Claude' };
+    view.renderChats();
+    assert.ok(html.includes('<span class="meta">12K · 2d</span>'));
+  }
+});
+
 test('Codex archive and restore project one busy row across refreshes and roll back on failure', async t => {
   const { SidebarView } = require('../src/sidebar');
   const original = vs.window;
