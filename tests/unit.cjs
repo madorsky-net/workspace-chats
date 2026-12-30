@@ -3663,6 +3663,29 @@ test('First-use Orchestrator opt-in respects the User setting and trusted local 
   }
 });
 
+test('First-use setup can leave unregistered Claude sync off and retry an opt-in', async t => {
+  const { workspace, ConfigurationTarget, window } = vs;
+  t.after(() => Object.assign(vs, { workspace, ConfigurationTarget, window }));
+  const { properties } = require('../src/settings');
+  const writes = [], warnings = [];
+  vs.ConfigurationTarget = { Global: 1 };
+  vs.window = { showWarningMessage: message => warnings.push(message) };
+  vs.workspace = { getConfiguration: () => ({
+    inspect: key => key === 'claude.syncGroups' ? undefined : { defaultValue: properties['workspaceChats.' + key].default },
+    update: async (key, value) => writes.push([key, value]),
+  }) };
+  const m = Object.create(Sidebar.prototype);
+  const globalState = { get() {}, update: async (key, value) => writes.push([key, value]) };
+  Object.assign(m, { scope: { folders: [project] }, context: { globalState },
+    sessions: { renderFirstUse() {} }, refresh: async () => {} });
+  await m.saveFirstUse(false, false, true, true, true);
+  assert.deepEqual(writes, []);
+  assert.match(warnings[0], /reload/i);
+  await m.saveFirstUse(false, false, true, true, false);
+  assert.deepEqual(writes, [['claude.enabled', true], ['workspaceChats.setupComplete', true]]);
+  assert.equal(warnings.length, 1);
+});
+
 test('First-use setup saves the Claude sync choice before enabling Claude', async t => {
   const { workspace, ConfigurationTarget } = vs;
   t.after(() => Object.assign(vs, { workspace, ConfigurationTarget }));

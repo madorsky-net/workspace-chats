@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- First-time setup can save choices when VS Code has not registered Claude group sync and you leave it off. Local build 0.24.0, issue #200, PR #201.
+
 - Retry unavailable hosted Macs three times. PRs and previews can proceed with a warning after four missed allocations. Stable releases still require a Mac pass. Issue #192, PR #193.
 
 - With both providers enabled, Codex and Claude icons line up at the right edge after the age. In narrow sidebars each icon is centered between the two lines. Local build 0.24.0, issue #190, PR #191.

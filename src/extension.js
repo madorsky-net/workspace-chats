@@ -673,8 +673,15 @@ class Sidebar {
     if (claude && typeof claudeGroups === 'boolean') choices.unshift(['claude.syncGroups', claudeGroups]);
     if (codex) choices.push(['codex.syncGroups', sections]);
     if (typeof orchestrator === 'boolean' && bridgeWorkspace(vscode)) choices.push(['enableLocalBridge', orchestrator]);
-    for (const [key, value] of choices) {
-      if (value !== userSetting(key)) await settings.update(key, value, vscode.ConfigurationTarget.Global);
+    const changes = choices.filter(([key, value]) => value !== userSetting(key));
+    for (const [key] of changes) {
+      if (settings.inspect(key)?.defaultValue === undefined) {
+        void vscode.window.showWarningMessage(`VS Code hasn’t registered workspaceChats.${key} yet. Reload the window and save your choices again.`);
+        return;
+      }
+    }
+    for (const [key, value] of changes) {
+      await settings.update(key, value, vscode.ConfigurationTarget.Global);
     }
     await this.context.globalState.update('workspaceChats.setupComplete', true);
     this.sessions.renderFirstUse();

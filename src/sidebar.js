@@ -1050,7 +1050,7 @@ class SidebarView {
     const settings = vscode.workspace.getConfiguration('workspaceChats');
     const { codexInstalled, claudeInstalled } = this.model.providers;
     const suggestClaude = !codexInstalled &&
-      settings.inspect('claude.enabled').globalValue === undefined && settings.inspect('codex.enabled').globalValue === undefined;
+      settings.inspect('claude.enabled')?.globalValue === undefined && settings.inspect('codex.enabled')?.globalValue === undefined;
     this.publish('firstUse', '', { show: !this.model.context.globalState.get('workspaceChats.setupComplete'),
       codex: !suggestClaude && userSetting('codex.enabled'), claude: (suggestClaude && claudeInstalled) || userSetting('claude.enabled'),
       orchestrator: bridgeWorkspace(vscode) ? !!bridgeTarget(vscode) : undefined,

@@ -26,7 +26,9 @@ function readSetting(name) {
 // The User value in force, which first-time setup shows and saves over.
 function userSetting(name) {
   const values = vscode.workspace.getConfiguration('workspaceChats').inspect(name);
-  return values?.globalValue ?? earlier('globalValue', name) ?? values?.defaultValue;
+  // First-use setup can open before VS Code exposes every contributed default.
+  return values?.globalValue ?? earlier('globalValue', name) ?? values?.defaultValue ??
+    properties['workspaceChats.' + name]?.default;
 }
 
 // Settings have been renamed twice: codexChats.* became workspaceChats.* after
