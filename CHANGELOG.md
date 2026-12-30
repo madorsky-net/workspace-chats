@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Right-click a local file in Explorer and choose **Codex: Add to Chat** to attach it by path. Workspace Chats returns if Codex opens its sidebar over it. Local build 0.24.0, issue #196, PR #197.
+
 - Retry unavailable hosted Macs three times. PRs and previews can proceed with a warning after four missed allocations. Stable releases still require a Mac pass. Issue #192, PR #193.
 
 - With both providers enabled, Codex and Claude icons line up at the right edge after the age. In narrow sidebars each icon is centered between the two lines. Local build 0.24.0, issue #190, PR #191.
