@@ -22,6 +22,16 @@ Workspace Chats started as a way to find Codex chats for the current project wit
 
 **Figure: Start a Codex chat with the white badge or a Claude chat with the orange badge. Use the folder with a plus to create a group.**
 
+## Add a file to Codex from Explorer
+
+With Codex enabled, right-click a single local file in Explorer and choose **Codex: Add to Chat**. The command passes the selected path to the official Codex extension, so you can choose the right file even when several have the same name. It leaves sending the message to you.
+
+Codex briefly opens its sidebar to attach the file. If Workspace Chats was visible, it returns automatically.
+
+![Explorer file menu showing Codex: Add to Chat directly below Claude Code: Add to Chat](docs/screenshots/v0.24.0/explorer.png)
+
+**Figure: Right-clicking index.html in the dist folder targets that file without opening it.**
+
 ## Find and organize chats
 
 Chats start in **Ungrouped**. You can open them there without creating a group. If you use a mapped drive, Workspace Chats also looks for Codex chats saved under the folder’s network path when Windows can resolve it.

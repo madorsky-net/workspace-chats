@@ -780,6 +780,39 @@ try {
   ({ markerImages } = require('../src/markers'));
 } finally { Module._load = resolver; }
 
+test('Explorer sends the selected local file to Codex without falling back to the active editor', async () => {
+  const { commands, menus } = require('../package.json').contributes;
+  const command = 'workspaceChats.addToCodexChat';
+  assert.equal(commands.find(c => c.command === command).title, 'Codex: Add to Chat');
+  assert.equal(menus['explorer/context'].find(c => c.command === command).group, '5_chat@3');
+  const selected = { scheme: 'file', fsPath: path.join(project, 'dist', 'index.html') };
+  const sidebar = Object.create(Sidebar.prototype);
+  sidebar.providers = { codex: true };
+  sidebar.sessions = { visible: true };
+  const previous = vs.commands, calls = [];
+  vs.commands = { executeCommand: (...args) => calls.push(args) };
+  try {
+    await sidebar.addToCodexChat(selected);
+    assert.deepEqual(calls.splice(0), [
+      ['chatgpt.addFileToThread', selected], ['workspaceChats.sessions.focus', { preserveFocus: true }],
+    ]);
+    vs.commands.executeCommand = async name => {
+      if (name === 'chatgpt.addFileToThread') throw new Error('attachment failed');
+      calls.push(name);
+    };
+    await assert.rejects(sidebar.addToCodexChat(selected), /attachment failed/);
+    assert.deepEqual(calls.splice(0), ['workspaceChats.sessions.focus']);
+    vs.commands.executeCommand = (...args) => calls.push(args);
+    sidebar.sessions.visible = false;
+    await sidebar.addToCodexChat(selected);
+    await sidebar.addToCodexChat(undefined);
+    await sidebar.addToCodexChat({ scheme: 'untitled' });
+    sidebar.providers.codex = false;
+    await sidebar.addToCodexChat(selected);
+    assert.deepEqual(calls, [['chatgpt.addFileToThread', selected]]);
+  } finally { vs.commands = previous; }
+});
+
 test('provider selection respects settings and installed extensions independently', () => {
   const { providerSelection } = require('../src/extension');
   const options = values => ({ get: (key, fallback) => values[key] ?? fallback });
