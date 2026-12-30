@@ -4,6 +4,11 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Right-click one local file in Explorer and choose **Codex: Add to Chat** to attach it by path. Workspace Chats returns if Codex opens its sidebar over it. Local build 0.25.0, issue #196, PRs #197 and #201.
+- First-time setup can save choices when VS Code has not registered Claude group sync and you leave it off. Issue #200, PR #201.
+- The README explains when Codex uses a saved reset and how to turn automatic resets off. PRs #199 and #201.
+- Hosted Mac tests run separately so a successful retry can leave the release green. Issue #194, PRs #195 and #201.
+
 ## 0.24.278 — Stable — 2026-12-31
 
 - Codex and Claude icons now line up at the far right of each chat. The optional Workspace Chat Orchestrator lets you find waiting requests across local workspaces. It is off by default. This release includes previews 0.24.267 and 0.24.274.
