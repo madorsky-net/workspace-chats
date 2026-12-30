@@ -1,12 +1,8 @@
 # Workspace Chats for Codex and Claude
 
-Workspace Chats started as a way to make Codex easier to use in VS Code while preserving the **official Codex agent harness and native editor**.
+Workspace Chats started as a way to find Codex chats for the current project without leaving the official Codex editor. Today, one VS Code sidebar groups Codex and Claude Code chats by task, shows usage and flags conversations that need a reply. Select a chat to open it in its provider’s editor.
 
-Back then, finding a chat for the open workspace meant sifting through conversations from every other project. It was hard to group related chats or keep several sessions open at once. You couldn’t tell at a glance which sessions were still running, which needed a reply or how close you were to your usage limits.
-
-Claude Code support came later and follows the same approach. Select a chat and it opens in the official Codex or Claude Code extension, where you send prompts, review changes and approve actions as usual.
-
-Today, one sidebar shows just the chats for your open workspace, with usage meters for both providers. You can group chats by task, keep several open in separate tabs and see which ones need your attention.
+[Get started](#get-started) · [Chat status](#what-do-the-dots-mean) · [Usage](#check-usage) · [Orchestrator](#open-workspace-chat-orchestrator-on-windows-macos-and-linux) · [Release notes](CHANGELOG.md)
 
 ![Codex and Claude usage above grouped conversations with topic emojis, a pinned chat and an expanded archive](docs/screenshots/v0.24.0/overview.png)
 
@@ -101,10 +97,6 @@ If chats are missing, run **Workspace Chats: Check Claude Archive** from the Com
 
 **Figure: The check reports counts without showing chat names or paths.**
 
-![Open Claude tab highlighted in Planning with the archive collapsed](docs/screenshots/v0.20.25/native-archive.png)
-
-**Figure: The active conversation is selected in Planning. Archived shows one conversation.**
-
 When a saved Claude tab has a unique session binding, Workspace Chats can highlight it even before its transcript becomes available. Chat actions and token totals become available once the transcript loads.
 
 Chats appear as each provider finishes loading. A message above the list names the provider still loading. If a scan fails, select **Retry**.
@@ -115,11 +107,9 @@ Chats appear as each provider finishes loading. A message above the list names t
 
 **No folder open?** Workspace Chats shows conversations started in your home directory and chats Codex marks as projectless. Unassigned chats appear under **Ungrouped**. Opening a folder switches the list back to that project.
 
-While the sidebar is visible, Codex and Claude check account limits about every 90 seconds. Both footers show the account when available and the time of the last successful report. Claude Code supplies its email through `auth status --json`. Windows signed into the same Claude account and organization in the same profile share a fresh Claude report until the next reset or for up to 90 seconds. The local report contains the check time and usage figures only. Workspace Chats also remembers the last folder where the usage check succeeded. If limits are unavailable in an empty window, select **Claude usage ? View details ? Refresh** and choose a folder Claude Code already trusts. This keeps your chat list unchanged.
-
 **Missing a chat?** Open the folder where you started it and clear the search and filters. A separate Git worktree has its own history. If a Codex tab fails to load, copy any draft and save attachments before choosing **Reopen Chat Editor**.
 
-On Windows, when restoring Codex chats, Workspace Chats checks the current window’s local Codex log for an initialization reply before starting its own history and usage process. Activation and the log check share a five-second limit. Slow startup alone still allows restoration. If activation fails or Codex logs a fatal error without a new initialization, Workspace Chats skips opening the last saved Codex chat. Restored tabs stay in place even if a background panel times out. Workspace Chats cannot restart a failed native server.
+On Windows, Workspace Chats skips reopening the last Codex chat if the native server fails to start. Slow startup alone does not prevent restoration.
 
 ### What do the dots mean?
 
@@ -145,15 +135,13 @@ While pricing is enabled, Workspace Chats checks [Models.dev](https://models.dev
 
 **Figure: Fable’s two efforts add up to 85%. Sonnet’s single effort shows its share and cost once.**
 
-![Compact chat hover with one model and one effort](docs/screenshots/v0.20.20/chat-usage-single.png)
-
-**Figure: A single effort fits beside the model name, with input and output counts on the right.**
-
 ### Account limits
 
 ![Usage above two ungrouped chats in an empty VS Code window](docs/screenshots/v0.20.21/no-folder.png)
 
 **Figure: Usage countdowns stay on one line above the Ungrouped chats.**
+
+While the sidebar is visible, Workspace Chats checks account limits about every 90 seconds. The footer shows the account and last successful check when available. If Claude limits are missing in an empty window, choose **Claude usage → View details → Refresh** and select a folder Claude Code already trusts. Your chat list stays the same.
 
 Hover over a countdown for the local reset time. Choose **View details** to see the numbers behind a meter.
 
@@ -181,7 +169,7 @@ Select the countdown or **View details** to see the deadline in local time. To u
 
 #### Automatically use an expiring reset
 
-During setup, select **Enable Workspace Chat Orchestrator** and choose **Save choices**. To enable it later, open VS Code **User** settings, search for `workspaceChats.codex.autoUseReset`. This setting is off by default. Turning it on allows Workspace Chats to use a banked reset **without asking for confirmation**. It applies across projects in this local profile. A workspace cannot turn it on.
+In VS Code **User** settings, search for `workspaceChats.codex.autoUseReset` and select **Codex: Auto Use Reset**. This setting is off by default. Turning it on allows Workspace Chats to use a banked reset **without asking for confirmation**. It applies across projects in this local profile. A workspace cannot turn it on.
 
 ![Codex: Auto Use Reset checked in VS Code User settings](docs/screenshots/v0.22.11/auto-reset-setting.png)
 
@@ -194,10 +182,6 @@ When automatic use is on, the countdown ends with **(auto)**. Hover over it or f
 **Figure: The countdown shows that automatic use is on even when the usage meters are collapsed.**
 
 Keep at least one trusted local VS Code window open with Codex enabled. The sidebar can be hidden. Workspace Chats schedules the earliest available credit for 10 minutes before its deadline. If the computer wakes or VS Code starts inside that window, the next successful check can still use the credit before it expires. Using a reset restores eligible allowances and restarts their refresh schedules.
-
-![The usage report identifies a banked credit and shows that automatic use is on](docs/screenshots/v0.22.2/auto-reset-details.png)
-
-**Figure: The highlighted deadline includes the automatic use status.**
 
 Windows in the same profile share one attempt per account for overlapping ten-minute windows. For example, after an attempt for a credit expiring at 3:30 pm, a credit expiring at 3:35 pm is skipped. A separate credit expiring at 4 pm is eligible at 3:50 pm. Automatic use stays on until you turn it off.
 
@@ -230,10 +214,6 @@ Choose **… → Open Orchestrator** in Workspace Chats. The first menu item ope
 ![Open Orchestrator at the top of the compact three-dot menu](docs/screenshots/v0.22.5/orchestrator-compact.png)
 
 **Figure: In a narrow sidebar, Open Orchestrator comes before Create group.**
-
-![Open Orchestrator above Sort chats in the wide sidebar](docs/screenshots/v0.22.5/orchestrator-wide.png)
-
-**Figure: In a wide sidebar, Create group stays on the toolbar and Open Orchestrator is still first.**
 
 When the Orchestrator reports pending approvals, questions or failures, click the waiting count in the VS Code status bar to open the next chat in its original workspace. Questions and approvals come first. Resolve requests in the native editor. Hidden workspaces are excluded. The indicator disappears when the queue is empty or the service stops.
 
@@ -335,6 +315,8 @@ Claude Code lets other extensions move a chat only into a group. These Claude ac
 
 ## Privacy and compatibility
 
+Claude Code supplies its account email through `auth status --json`. Windows in the same profile can reuse usage figures for the same Claude account and organization for up to 90 seconds or until the next reset, whichever comes first. The local report contains only the check time and usage figures. Workspace Chats also remembers the last folder where the check succeeded.
+
 In a window without folders, Workspace Chats reads the projectless thread IDs in local Codex state and filters current-account history against those IDs and your home directory. It checks only the home project in Claude Code.
 
 Workspace Chats reads local history and activity for enabled providers and stores organization preferences in VS Code. For Windows network folders, it checks the local Codex index for matching chat IDs that the folder query missed. Codex must confirm those chats belong to the current account, and Workspace Chats checks the folder again. It uses your existing sign-ins to check account usage. It sends no chat prompts and collects no telemetry. Screenshots use sample data.
@@ -343,14 +325,10 @@ Compatibility checks cover Windows x64, macOS on Apple silicon and Linux x64. Re
 
 ## Contributing
 
-[Report a problem](https://github.com/madorsky-net/workspace-chats/issues) with your VS Code version, provider and steps to reproduce it. Use sample data in screenshots. See the [contributor guide](https://github.com/madorsky-net/workspace-chats/blob/main/CONTRIBUTING.md) for local builds, migration and pull requests.
-
-## Running the tests
-
-Building the VSIX requires Node.js and Python. From the repository root on Windows, run `node --test tests/unit.cjs tests/writer.cjs` for fast checks. Run `.\tests\run-workspace.ps1` in PowerShell to test the packaged extension in a disposable VS Code profile. The packaged test starts the local service, checks access controls and both providers’ sample histories, and asks the service to open a closed workspace. A separate VS Code host verifies the requested Codex tab. CI uses Chrome for the latest editor on each OS. To include the browser click locally, run `npm ci --prefix tests/browser --ignore-scripts` and set `WORKSPACE_CHATS_BROWSER_TEST=1` before running the packaged test.
+[Report a problem](https://github.com/madorsky-net/workspace-chats/issues) with your VS Code version, provider and steps to reproduce it. Use sample data in screenshots. See the [contributor guide](https://github.com/madorsky-net/workspace-chats/blob/main/CONTRIBUTING.md) for local builds, migration, tests and pull requests.
 
 ## License
 
 Workspace Chats is independent software under the [MIT License](LICENSE.txt). The provider extensions have their own terms.
 
-[Release notes](CHANGELOG.md) · [Source code](https://github.com/madorsky-net/workspace-chats)
+[Source code](https://github.com/madorsky-net/workspace-chats)
