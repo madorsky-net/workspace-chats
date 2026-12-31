@@ -14,6 +14,8 @@ Workspace Chats started as a way to find Codex chats for the current project wit
 2. Install [Workspace Chats](https://marketplace.visualstudio.com/items?itemName=madorsky-net.workspace-chats) and use a trusted local window in desktop VS Code. Each build supports stable VS Code releases from the preceding two calendar months. Update VS Code if the newest extension requires a newer editor.
 3. Open **Workspace Chats** in the Activity Bar, select your providers and optionally check **Enable Workspace Chat Orchestrator**. Choose **Save choices**. Click **+** to start a chat. With both providers enabled, use the badge on each plus button to choose one.
 
+With a Codex or Claude Code editor focused, press **Ctrl+N** (**Cmd+N** on macOS) to open another tab with the same provider. Enable that provider in Workspace Chats first. If Claude takes over the shortcut, turn off **Claude Code: Enable New Conversation Shortcut** in VS Code settings. User keybindings take priority.
+
 ![First-time setup with both providers selected and the optional Orchestrator unchecked](docs/screenshots/v0.23.0/setup.png)
 
 **Figure: Group sync and Workspace Chat Orchestrator start unchecked. Saving your choices leaves the browser closed.**

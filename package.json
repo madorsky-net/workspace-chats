@@ -187,6 +187,22 @@
       { "command": "workspaceChats.archiveGroup", "category": "Workspace Chats", "title": "Archive All Chats" },
       { "command": "workspaceChats.removeGroup", "category": "Workspace Chats", "title": "Remove Group" }
     ],
+    "keybindings": [
+      {
+        "command": "workspaceChats.new",
+        "key": "ctrl+n",
+        "mac": "cmd+n",
+        "args": { "provider": "claude" },
+        "when": "workspaceChats.claudeEnabled && editorAreaFocus && activeWebviewPanelId == 'claudeVSCodePanel'"
+      },
+      {
+        "command": "workspaceChats.new",
+        "key": "ctrl+n",
+        "mac": "cmd+n",
+        "args": { "provider": "codex" },
+        "when": "workspaceChats.codexEnabled && editorAreaFocus && activeCustomEditorId == 'chatgpt.conversationEditor'"
+      }
+    ],
     "menus": {
       "explorer/context": [
         { "command": "workspaceChats.addToCodexChat", "when": "workspaceChats.codexEnabled && resourceScheme == file && !explorerResourceIsFolder && !listMultiSelection", "group": "5_chat@3" }

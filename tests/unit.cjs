@@ -834,6 +834,30 @@ test('provider selection respects settings and installed extensions independentl
   }
 });
 
+test('new chat shortcuts target the focused provider even when both are enabled', async () => {
+  const bindings = require('../package.json').contributes.keybindings.filter(b => b.command === 'workspaceChats.new');
+  const model = Object.create(Sidebar.prototype);
+  const actions = [];
+  model.providers = { codex: true, claude: true };
+  model.sessions = { handleAction: message => actions.push(message) };
+  model.scope = { folders: [], message: 'Codex folder required' };
+  for (const [provider, context] of Object.entries({
+    codex: "activeCustomEditorId == 'chatgpt.conversationEditor'",
+    claude: "activeWebviewPanelId == 'claudeVSCodePanel'",
+  })) {
+    const binding = bindings.find(b => b.args.provider === provider);
+    assert.equal(binding.key, 'ctrl+n');
+    assert.equal(binding.mac, 'cmd+n');
+    assert.equal(binding.when, 'workspaceChats.' + provider + 'Enabled && editorAreaFocus && ' + context);
+    const result = model.newChat(undefined, binding.args.provider);
+    if (provider === 'codex') await assert.rejects(result, /Codex folder required/);
+    else await result;
+  }
+  model.providers.codex = false;
+  await model.newChat(undefined, 'codex');
+  assert.deepEqual(actions, [{ type: 'toolbar', command: 'newClaude' }]);
+});
+
 test('Claude-only bypasses Codex usage, history, pending archives, group sync and new drafts', async () => {
   const model = Object.create(Sidebar.prototype);
   const calls = [];
