@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- New Codex Desktop chats, including those started from a phone, scroll into view in the matching workspace and expand their group. Local build 0.26.0, issue #215, PR #216.
+
 - Dismiss the Codex reset countdown across local VS Code windows with **×**. A dismissed warning returns once below one hour. Local build 0.26.0, issue #206, PR #207.
 
 - Right-click one local file in Explorer and choose **Codex: Add to Chat** to attach it by path. Workspace Chats returns if Codex opens its sidebar over it. Local build 0.25.0, issue #196, PRs #197 and #201.
