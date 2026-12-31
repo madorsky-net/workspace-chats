@@ -294,6 +294,7 @@ class Sidebar {
     this.providers = providers();
     const { codex, claude } = this.providers;
     void vscode.commands.executeCommand('setContext', 'workspaceChats.codexEnabled', codex);
+    void vscode.commands.executeCommand('setContext', 'workspaceChats.claudeEnabled', claude);
     this.scope = workspaceScope(codex);
     this.openIds = codex ? openChatIds(vscode.window.tabGroups.all) : new Set();
     this.editorChatId = codex ? activeChat(false) : undefined;
@@ -853,8 +854,9 @@ class Sidebar {
     } finally { this.refreshingTitle = false; }
   }
 
-  async newChat(groupId) {
-    if (this.providers?.codex === false) {
+  async newChat(groupId, provider) {
+    if (provider === 'codex' && !this.providers.codex) return;
+    if (provider === 'claude' || this.providers?.codex === false) {
       if (!this.providers.claude) throw new Error('Choose a chat provider in Workspace Chats settings.');
       return this.sessions.handleAction(groupId === undefined ? { type: 'toolbar', command: 'newClaude' } :
         { type: 'newGroupClaude', id: groupId });
@@ -1441,7 +1443,7 @@ async function activate(context) {
     stopOrchestrator: () => require('./orchestrator').stop(),
     nextWaiting: () => bridge.next(),
     modelDefaults: () => sidebar.chooseModelDefaults(),
-    new: () => sidebar.newChat(), open: (n) => sidebar.open(n), find: () => sidebar.find(), refresh: () => sidebar.refresh(true),
+    new: (args) => sidebar.newChat(undefined, args?.provider), open: (n) => sidebar.open(n), find: () => sidebar.find(), refresh: () => sidebar.refresh(true),
     usageDetails: () => sidebar.usageDetails(), statusKey: () => showStatusKey(sidebar.icons),
     archiveGroup: (n) => sidebar.archiveGroup(n?.id),
     newGroup: () => sidebar.sessions.createGroup(), renameGroup: (n) => sidebar.sessions.beginRename(n?.id), removeGroup: (n) => sidebar.removeGroup(n),

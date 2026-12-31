@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Press Ctrl+N (Cmd+N on macOS) in a Codex or Claude Code editor to open a new tab with the same provider. Local build 0.26.0, issue #212, PR #213.
+
 - Dismiss the Codex reset countdown across local VS Code windows with **×**. A dismissed warning returns once below one hour. Local build 0.26.0, issue #206, PR #207.
 
 - Right-click one local file in Explorer and choose **Codex: Add to Chat** to attach it by path. Workspace Chats returns if Codex opens its sidebar over it. Local build 0.25.0, issue #196, PRs #197 and #201.
