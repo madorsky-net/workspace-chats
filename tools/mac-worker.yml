@@ -1,0 +1,43 @@
+# Dispatch-only branch ci/mac-worker-v1. Keep in sync with tools/mac-worker.yml.
+name: Workspace Chats Mac worker
+run-name: Mac for run ${{ inputs.parent }} attempt ${{ inputs.attempt }}
+on:
+  workflow_dispatch:
+    inputs:
+      parent:
+        required: true
+        type: string
+      attempt:
+        required: true
+        type: string
+      harness:
+        required: true
+        type: string
+      commit:
+        required: true
+        type: string
+      editor:
+        required: true
+        type: string
+permissions:
+  actions: read
+  contents: read
+jobs:
+  mac:
+    if: github.actor == 'github-actions[bot]' && github.ref == 'refs/heads/ci/mac-worker-v1'
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.harness }}
+          path: harness
+          persist-credentials: false
+      - name: Test parent package
+        uses: ./harness/.github/actions/test-package
+        with:
+          parent: ${{ inputs.parent }}
+          commit: ${{ inputs.commit }}
+          harness: ${{ inputs.harness }}
+          editor: ${{ inputs.editor }}
+          latest: ${{ inputs.editor }}
