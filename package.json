@@ -159,6 +159,7 @@
       ]
     },
     "commands": [
+      { "command": "workspaceChats.addToCodexChat", "title": "Codex: Add to Chat" },
       { "command": "workspaceChats.stopOrchestrator", "category": "Workspace Chats", "title": "Stop Orchestrator" },
       { "command": "workspaceChats.modelDefaults", "category": "Workspace Chats", "title": "Model Configuration", "icon": "$(settings-gear)" },
       { "command": "workspaceChats.new", "category": "Workspace Chats", "title": "New Chat in Editor", "icon": "$(add)" },
@@ -187,7 +188,11 @@
       { "command": "workspaceChats.removeGroup", "category": "Workspace Chats", "title": "Remove Group" }
     ],
     "menus": {
+      "explorer/context": [
+        { "command": "workspaceChats.addToCodexChat", "when": "workspaceChats.codexEnabled && resourceScheme == file && !explorerResourceIsFolder && !listMultiSelection", "group": "5_chat@3" }
+      ],
       "commandPalette": [
+        { "command": "workspaceChats.addToCodexChat", "when": "false" },
         { "command": "workspaceChats.modelDefaults", "when": "workspaceChats.codexEnabled" },
         { "command": "workspaceChats.rename", "when": "false" },
         { "command": "workspaceChats.markUnread", "when": "false" },

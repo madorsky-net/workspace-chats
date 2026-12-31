@@ -934,6 +934,17 @@ class Sidebar {
     return id;
   }
 
+  async addToCodexChat(uri) {
+    if (!this.providers.codex || uri?.scheme !== 'file') return;
+    // The native command explicitly reveals Codex before attaching the file.
+    const restore = this.sessions.visible;
+    try {
+      await vscode.commands.executeCommand('chatgpt.addFileToThread', uri);
+    } finally {
+      if (restore) await vscode.commands.executeCommand('workspaceChats.sessions.focus', { preserveFocus: true });
+    }
+  }
+
   async chooseModelDefaults() {
     if (this.providers?.codex === false) return;
     if (!this.scope.folders.length) throw new Error(this.scope.message);
@@ -1419,6 +1430,7 @@ async function activate(context) {
   const bridge = localBridge(vscode, sidebar, id => openEditor(sessionUri(id)));
   context.subscriptions.push(bridge);
   const handlers = {
+    addToCodexChat: (uri) => sidebar.addToCodexChat(uri),
     stopOrchestrator: () => require('./orchestrator').stop(),
     nextWaiting: () => bridge.next(),
     modelDefaults: () => sidebar.chooseModelDefaults(),
