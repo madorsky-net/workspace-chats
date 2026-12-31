@@ -105,6 +105,9 @@ async function run(fixture, bridgeHome) {
     assert.ok(row, 'Expected the neighboring chat. Warnings ' + JSON.stringify(state.warnings));
     assert.equal(row.provider, 'Codex');
     assert.equal((await post('open', { key: row.key, path: dir })).status, 400);
+    const preview = await (await post('visibility', { action: 'preview', patterns: '**' })).json();
+    assert.ok(!preview.rows.some(r => r.key === row.key));
+    assert.ok((await (await post('list')).json()).rows.some(r => r.key === row.key));
     const hide = action => post('visibility', { path: row.cwd, action }).then(r => r.json());
     assert.ok(!(await hide('hide')).rows.some(r => r.key === row.key));
     assert.equal((await post('open', { key: row.key })).status, 400);

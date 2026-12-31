@@ -340,4 +340,4 @@ class Codex extends EventEmitter {
   }
 }
 
-module.exports = { Codex, executableAt };
+module.exports = { Codex, executableAt, projectlessIds };

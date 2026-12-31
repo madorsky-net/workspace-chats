@@ -8,6 +8,60 @@ const { awaitingArchive } = require('../claudeGroups');
 const { query, entries } = require('./sessions');
 const { read, save, choose } = require('./routing');
 
+const { noFolder } = require('../bridge');
+
+const workspaceKey = folder => folder === noFolder ? noFolder : pathKey(folder);
+
+// Match complete path components without compiling user input into a regexp.
+function components(value) {
+  return (process.platform === 'win32' ? value.toLowerCase() : value)
+    .replaceAll('\\', '/').replace(/\/+$/, '').split('/');
+}
+
+function patterns(text) {
+  if (typeof text !== 'string') throw new Error('Enter one pattern per line.');
+  const lines = text.split('\n').map(line => line.trim()).filter(Boolean);
+  if (text.length > 1500 || lines.length > 30) throw new Error('Use up to 30 patterns and 1,500 characters.');
+  const rules = lines.map(line => {
+    const parts = components(line);
+    if (parts.some(part => part !== '**' && part.includes('**')) || /[\0\r]/.test(line))
+      throw new Error('Use ** as a whole path segment, for example **/scratch/**.');
+    return parts;
+  });
+  return folder => {
+    if (!folder || folder === noFolder || !rules.length) return false;
+    const names = components(folder);
+    return rules.some(parts => {
+      let positions = new Set([0]);
+      for (const [index, part] of parts.entries()) {
+        if (part === '**') {
+          // A trailing globstar requires a descendant, keeping the root visible.
+          if (index === parts.length - 1) return [...positions].some(i => i < names.length);
+          const start = Math.min(...positions);
+          for (let i = start; i < names.length; i++) positions.add(i);
+        } else {
+          const next = new Set();
+          for (const i of positions) if (i < names.length && segment(part, names[i])) next.add(i + 1);
+          if (!next.size) return false;
+          positions = next;
+        }
+      }
+      return positions.has(names.length);
+    });
+  };
+}
+
+function segment(pattern, name) {
+  let i = 0, j = 0, star = -1, retry = 0;
+  while (j < name.length) {
+    if (pattern[i] === '*') { star = i++; retry = j; }
+    else if (pattern[i] === '?' || pattern[i] === name[j]) { i++; j++; }
+    else if (star >= 0) { i = star + 1; j = ++retry; }
+    else return false;
+  }
+  return i === pattern.length || pattern.slice(i) === '*';
+}
+
 const categories = { test: 'Workspace Chats tests', codex: 'Dated Codex folders',
   scratch: 'Claude scratch workspaces', temporary: 'Temporary folders', local: 'Other workspaces' };
 
@@ -15,7 +69,7 @@ function category(folder) {
   const name = folder.replaceAll('\\', '/').toLowerCase();
   if (/\/workspace-chats-(?:live-)?[a-f0-9-]{32,36}\/(?:host-[^/]+\/)?project$|\/(?:tmp|temp)\/chatnaming-[\w-]+$/.test(name)) return 'test';
   if (/\/documents\/codex\/\d{4}-\d\d-\d\d\/[^/]+$/.test(name)) return 'codex';
-  if (/\/claude-data\/.*\/scratch-workspaces\//.test(name)) return 'scratch';
+  if (/\/claude\/s\/\d+\/scratchpad(?:\/|$)/.test(name) || /\/claude-data\/.*\/scratch-workspaces\//.test(name)) return 'scratch';
   if (name.startsWith(os.tmpdir().replaceAll('\\', '/').toLowerCase() + '/') || /^\/(?:private\/)?tmp\//.test(name)) return 'temporary';
   return 'local';
 }
@@ -24,26 +78,34 @@ function visibility(dir, rows, update) {
   const name = 'workspace-visibility.json';
   const prefs = read(path.join(dir, name));
   const groups = new Set(prefs.groups), hidden = new Set(prefs.hidden), shown = new Set(prefs.shown);
-  if (update) {
+  const editing = ['patterns', 'preview'].includes(update?.action);
+  const text = editing ? update.patterns : prefs.patterns || '';
+  const matches = patterns(text);
+  // Retain explicitly hidden directories until the user restores them.
+  const scope = row => row.noFolder && !hidden.has(pathKey(row.cwd)) ? noFolder : row.cwd;
+  if (update && !editing) {
     const { action, path: folder, group } = update;
     if (!['hide','show'].includes(action)) throw new Error('Choose Hide or Show.');
     const hide = action === 'hide';
-    const key = pathKey(folder);
+    const key = workspaceKey(folder);
     if (group && !folder && Object.hasOwn(categories, group) && group !== 'local') {
       if (hide) groups.add(group); else groups.delete(group);
       for (const set of [hidden, shown]) for (const item of set) if (category(item) === group) set.delete(item);
-    } else if (key && !group && rows.some(row => pathKey(row.cwd) === key)) {
+    } else if (key && !group && rows.some(row => workspaceKey(scope(row)) === key)) {
       hidden.delete(key);
       shown.delete(key);
-      if (hide !== groups.has(category(folder))) (hide ? hidden : shown).add(key);
+      if (hide) hidden.add(key);
+      else if (groups.has(category(folder)) || matches(folder)) shown.add(key);
     } else throw new Error('Workspace is no longer listed.');
-    save(dir, name, JSON.stringify({ groups: [...groups], hidden: [...hidden], shown: [...shown] }));
+  }
+  if (update && update.action !== 'preview') {
+    save(dir, name, JSON.stringify({ patterns: text, groups: [...groups], hidden: [...hidden], shown: [...shown] }));
   }
   const folders = new Map();
   const visible = rows.filter(row => {
-    const key = pathKey(row.cwd), kind = category(row.cwd);
-    if (!folders.has(key)) folders.set(key, { path: row.cwd, kind, source: categories[kind],
-      hidden: hidden.has(key) || (groups.has(kind) && !shown.has(key)), count: 0, archived: 0,
+    const folderPath = scope(row), key = workspaceKey(folderPath), kind = category(folderPath);
+    if (!folders.has(key)) folders.set(key, { path: folderPath, kind, source: categories[kind],
+      hidden: hidden.has(key) || ((groups.has(kind) || matches(folderPath)) && !shown.has(key)), count: 0, archived: 0,
       clients: [], providers: {}, connected: false });
     const folder = folders.get(key);
     folder[row.status === 'Archived' ? 'archived' : 'count']++;
@@ -52,7 +114,7 @@ function visibility(dir, rows, update) {
     if (row.client && !folder.clients.includes(row.client)) folder.clients.push(row.client);
     return !folder.hidden;
   });
-  return { workspaces: [...folders.values()], hiddenGroups: [...groups], rows: visible };
+  return { patterns: text, workspaces: [...folders.values()], hiddenGroups: [...groups], rows: visible };
 }
 
 function settings(user) {

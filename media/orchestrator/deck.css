@@ -112,6 +112,16 @@ p{color:var(--muted);font-size:13px;margin:9px 0}
 #toast.error{background:#ac3442;color:white}
 .fact{justify-content:space-between;margin:12px 0 4px}
 .fact strong{font-weight:600}
+#rules{font-size:13px;margin:14px 0}
+#rules summary{cursor:pointer;color:var(--green);font-weight:600}
+#rules label{display:block;color:var(--muted);margin:10px 0 6px}
+#patterns{display:block;width:100%;background:transparent;color:inherit;border:1px solid var(--line);border-radius:8px;padding:9px;resize:vertical;font:13px/1.45 monospace}
+.ruleActions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:9px}
+.ruleActions button{border:1px solid var(--line);border-radius:7px;padding:7px 10px;color:var(--green);font-weight:600}
+.ruleActions button:disabled{opacity:.5;cursor:default}
+#manager .ruleChange{color:var(--green)}
+#ruleResult{color:var(--muted)}
+#rules[open]~#manageList{max-height:29dvh}
 #manager{width:min(800px,94vw)}
 .windowSetting{display:flex;align-items:flex-start;gap:10px;margin:12px 0 16px;cursor:pointer;font-weight:600}
 .windowSetting input{width:16px;height:16px;margin:2px 0;accent-color:var(--green)}

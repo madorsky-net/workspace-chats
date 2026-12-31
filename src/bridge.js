@@ -8,10 +8,14 @@ const http = require('node:http');
 const { setTimeout: delay } = require('node:timers/promises');
 const { validId } = require('./catalog');
 
+// A non-path target distinguishes an empty window from a home-folder project.
+const noFolder = 'No folder';
+
 function bridgeWorkspace({ workspace, env }, platform = process.platform) {
   if (!['win32', 'darwin', 'linux'].includes(platform) || !workspace.isTrusted || env.remoteName) return;
   const roots = workspace.workspaceFolders;
-  if (!roots?.length || roots.some(f => f.uri.scheme !== 'file')) return;
+  if (!roots?.length) return workspace.workspaceFile ? undefined : noFolder;
+  if (roots.some(f => f.uri.scheme !== 'file')) return;
   const uri = workspace.workspaceFile ?? roots[0].uri;
   if (uri.scheme === 'file') return uri.fsPath;
 }
@@ -143,7 +147,7 @@ function localBridge(vscode, sidebar, openCodex, dir = path.join(os.homedir(), '
               states[row.id] = row.display;
           }
           const info = { target: folder, scheme: env.uriScheme, version: vscode.version, pid: process.pid,
-            focused: window.state.focused, roots: workspace.workspaceFolders.map(f => f.uri.fsPath),
+            focused: window.state.focused, roots: (workspace.workspaceFolders || []).map(f => f.uri.fsPath),
             tabs: [...sidebar.openIds].filter(validId), states, observed, confirmedOpens: true,
             claudeTabs: [...sidebar.sessions.claudeTabs(true).values()].map(id => id.slice(7)).filter(validId) };
           await fs.writeFile(file('.tmp'), JSON.stringify(info), { flag: 'wx', mode: 0o600 });
@@ -211,4 +215,4 @@ function localBridge(vscode, sidebar, openCodex, dir = path.join(os.homedir(), '
   };
 }
 
-module.exports = { localBridge, bridgeWorkspace, bridgeTarget, openAndConfirm };
+module.exports = { noFolder, localBridge, bridgeWorkspace, bridgeTarget, openAndConfirm };

@@ -49,6 +49,13 @@
 <h2>Manage workspaces</h2>
 <label class="windowSetting"><input id="maximizeNew" type="checkbox" checked disabled>
 <span>Maximize new VS Code windows<small>Turn off to use VS Code’s saved window size. Existing windows keep their size.</small></span></label>
+<details id="rules">
+<summary>Hide workspaces by pattern</summary>
+<label for="patterns">One full path per line. Use * within a name, ? for one character and ** for nested folders.</label>
+<textarea id="patterns" rows="3" maxlength="1500" spellcheck="false" placeholder="**/scratch/**"></textarea>
+<div class="ruleActions"><button id="previewRules">Preview</button><button id="saveRules" disabled>Save patterns</button>
+<span id="ruleResult" role="status"></span></div>
+</details>
 <div class="manageTabs" role="group" aria-label="Workspace view">
 <button id="orderedView" aria-pressed="true">Workspaces</button><button id="sourceView" aria-pressed="false">By source</button>
 </div>

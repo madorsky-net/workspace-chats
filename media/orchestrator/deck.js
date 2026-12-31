@@ -426,11 +426,39 @@ maximizeNew.onchange=async()=>{
    maximizeNew.disabled=false;saving=false;
  }
 };
+let previewRevision=0;
+const previewChanges=new Map();
+function resetPreview(){
+ previewRevision++;
+ if(previewChanges.size){previewChanges.clear();manageList()}
+ $('saveRules').disabled=true;
+ $('ruleResult').textContent='';
+}
+$('patterns').oninput=resetPreview;
+$('previewRules').onclick=async()=>{
+ resetPreview();
+ const revision=previewRevision;
+ try{
+   const result=await api('visibility',{action:'preview',patterns:$('patterns').value});
+   if(revision!==previewRevision)return;
+   const before=new Map(data.workspaces.map(w=>[workspaceKey(w.path),w.hidden]));
+   const changed=result.workspaces.filter(w=>before.get(workspaceKey(w.path))!==w.hidden);
+   const count=changed.reduce((n,w)=>n+w.count+w.archived,0);
+   for(const w of changed)previewChanges.set(workspaceKey(w.path),w.hidden?'Will hide':'Will show');
+   manageList();
+   const hide=changed.filter(w=>w.hidden).length;
+   $('ruleResult').textContent='Hide '+hide+' · Show '+(changed.length-hide)+' · '+count+' chats affected';
+   $('saveRules').disabled=false;
+ }catch(e){if(revision===previewRevision)$('ruleResult').textContent=e.message}
+};
+$('saveRules').onclick=()=>visibility('patterns',{patterns:$('patterns').value});
 async function visibility(action,scope){
  if(saving)return;
  saving=true;generation++;$('manageError').textContent='';
  try{
    data=await api('visibility',{action,...scope});
+   resetPreview();
+   if(action==='patterns')$('ruleResult').textContent='Patterns saved';
    if(folder&&!data.rows.some(r=>same(r.cwd,folder)))folder='';
    render();
    if($('manager').open)manageList();
@@ -451,7 +479,9 @@ function manageEntry(w,ordered){
    if(workspaceSort==='custom')reorderable(row,w.path);
    desc.append(el('strong','',base(w.path)));
  }
- desc.append(el('div','',w.path),el('small','',[w.hidden?'Hidden':'Visible',...clients,...providers].join(' · ')));
+ if(!ordered||w.path!=='No folder')desc.append(el('div','',w.path));
+ const change=previewChanges.get(workspaceKey(w.path));
+ desc.append(el('small',change?'ruleChange':'',[change||(w.hidden?'Hidden':'Visible'),...clients,...providers].join(' · ')));
  const toggle=button((w.hidden?'Show ':'Hide ')+w.path,()=>visibility(w.hidden?'show':'hide',{path:w.path}));
  toggle.textContent=w.hidden?'Show':'Hide';
  row.append(desc,toggle);
@@ -543,6 +573,9 @@ $('allWorkspaces').onclick=()=>selectWorkspace('');
 $('manage').onclick=()=>{
  closePicker(true);
  $('lookup').value='';$('manageError').textContent='';
+ $('rules').open=false;
+ $('patterns').value=data.patterns||'';
+ resetPreview();
  manageView(false);
  $('manager').showModal();
 };

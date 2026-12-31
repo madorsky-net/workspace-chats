@@ -5,6 +5,7 @@ const path = require('node:path');
 const readline = require('node:readline');
 const { DatabaseSync } = require('node:sqlite');
 const { validId, pathKey, plain } = require('../catalog');
+const { projectlessIds } = require('../rpc');
 const { Activity } = require('../activity');
 const { claudeSamples, readCodex } = require('../chatUsage');
 const { read, alive } = require('./routing');
@@ -225,9 +226,12 @@ function history(config) {
     const rows = [];
     try { rows.push(...codex(owner, warnings)); } catch { warnings.add('Codex index unavailable. Check the local profile.'); }
     try { rows.push(...await claude(directory, cache, warnings)); } catch { warnings.add('Claude history unavailable.'); }
+    const extra = await projectlessIds(owner);
+    const home = pathKey(config.home);
     rows.sort((a,b) => b.updated - a.updated);
     for (const row of rows) {
       const { file, id, updated, tokens } = row;
+      if ((home && pathKey(row.cwd) === home) || (row.provider === 'Codex' && extra.has(id))) row.noFolder = true;
       delete row.file;
       if (!tokens || !file) continue;
       const stamp = JSON.stringify([file, updated, tokens]);
