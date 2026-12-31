@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const { randomBytes, createHmac } = require('node:crypto');
+const { noFolder } = require('../bridge');
 const { fingerprint } = require('./identity');
 const { history } = require('./sessions');
 const { profile, visibility, annotate, overlaps } = require('./profile');
@@ -49,7 +50,9 @@ function dashboard(config) {
     for (const row of rows) annotate(row, live, ctx);
     const state = visibility(bus, rows, update);
     overlaps(state.rows);
-    if (!stopped) save(bus, 'attention.json', JSON.stringify({ key: next, time: Date.now(), count: waiting(state.rows).length }));
+    // Resolve edits against the real cwd before presenting the logical workspace.
+    for (const row of state.rows) if (row.noFolder) row.cwd = noFolder;
+    if (!stopped && update?.action !== 'preview') save(bus, 'attention.json', JSON.stringify({ key: next, time: Date.now(), count: waiting(state.rows).length }));
     return { ...state, ...ctx.view, warnings: result.warnings, connected: live.length,
       maximizeNew: maximize(), meters: usage(manual, ctx.baseline) };
   }

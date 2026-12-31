@@ -8,6 +8,8 @@ const { spawn } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 const { validId, pathKey } = require('../catalog');
 
+const { noFolder } = require('../bridge');
+
 function read(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')) || {}; } catch { return {}; }
 }
@@ -42,16 +44,20 @@ function windows(dir) {
     const stat = fs.statSync(file, { throwIfNoEntry: false });
     if (!stat || Math.abs(Date.now() - stat.mtimeMs) > 9000) continue;
     const info = read(file);
-    if (pathKey(info.target) && alive(info.pid) && Array.isArray(info.roots)) found.push({ ...info, instance });
+    if ((info.target === noFolder || pathKey(info.target)) && alive(info.pid) && Array.isArray(info.roots)) found.push({ ...info, instance });
   }
   return found.sort((a, b) => Number(b.focused) - Number(a.focused));
 }
 
 function choose(row, live) {
+  const field = row.provider === 'Claude' ? 'claudeTabs' : 'tabs';
+  if (row.noFolder) {
+    const empty = live.filter(w => w.target === noFolder);
+    return empty.find(w => w[field]?.includes(row.id)) || empty[0];
+  }
   const folder = pathKey(row.cwd);
   if (!folder) return;
   const matches = live.filter(w => pathKey(w.target) === folder || w.roots.some(root => pathKey(root) === folder));
-  const field = row.provider === 'Claude' ? 'claudeTabs' : 'tabs';
   return matches.find(w => w[field]?.includes(row.id)) || matches.find(w => pathKey(w.target) === folder) || matches[0];
 }
 
@@ -80,18 +86,22 @@ async function send(dir, window, row) {
 async function launch(config, row) {
   const { bus, editor, scheme } = config;
   let window = choose(row, windows(bus));
-  const target = window?.target || row.cwd;
-  if (!path.isAbsolute(target) || /[\0\r\n]/.test(target) ||
-      (process.platform === 'win32' && !/^[a-z]:[\\/]/i.test(target))) throw new Error('This chat has no local folder.');
-  const stat = fs.statSync(target, { throwIfNoEntry: false });
-  if (!stat?.isDirectory() && !(stat?.isFile() && target.endsWith('.code-workspace')))
-    throw new Error('The original workspace is unavailable. Check the folder or drive.');
+  // Empty windows have no URI to focus. Dispatch directly or launch a blank window.
+  if (row.noFolder && window) return send(bus, window, row);
   const args = [...(config.editorArgs || [])];
   if (!window) {
     args.push('--new-window');
     if (read(path.join(bus, 'window-settings.json')).maximize !== false) args.push('--start-maximized');
   }
-  args.push(stat.isDirectory() ? '--folder-uri' : '--file-uri', pathToFileURL(target).href);
+  if (!row.noFolder) {
+    const target = window?.target || row.cwd;
+    if (!path.isAbsolute(target) || /[\0\r\n]/.test(target) ||
+        (process.platform === 'win32' && !/^[a-z]:[\\/]/i.test(target))) throw new Error('This chat has no local folder.');
+    const stat = fs.statSync(target, { throwIfNoEntry: false });
+    if (!stat?.isDirectory() && !(stat?.isFile() && target.endsWith('.code-workspace')))
+      throw new Error('The original workspace is unavailable. Check the folder or drive.');
+    args.push(stat.isDirectory() ? '--folder-uri' : '--file-uri', pathToFileURL(target).href);
+  }
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(VSCODE_|ELECTRON_|NODE_)/i.test(k)));
   // A different edition can have an active bridge. Never execute a file named by a mailbox.
   if (window && window.scheme !== scheme) {

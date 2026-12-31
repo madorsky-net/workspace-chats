@@ -215,7 +215,7 @@ With both providers enabled, open **… → Model configuration (Codex)**. With 
 
 The dashboard ships inside Workspace Chats. Desktop VS Code provides its runtime. No separate companion, Python or system Node.js installation is required. Install and sign in to the official Codex or Claude Code extension for each provider you use.
 
-In VS Code **User** settings, search for `workspaceChats.enableLocalBridge` and select **Enable Local Bridge**. It is off by default. Only trusted local folders and saved local workspaces participate. Turn it off to disconnect without reloading VS Code.
+In VS Code **User** settings, search for `workspaceChats.enableLocalBridge` and select **Enable Local Bridge**. It is off by default. Trusted local windows can participate with a folder, a saved workspace or no folder open. Turn it off to disconnect without reloading VS Code.
 
 ![Enable Local Bridge unchecked in VS Code User settings](docs/screenshots/v0.23.0/bridge-setting.png)
 
@@ -255,9 +255,19 @@ The browser dashboard runs on your computer. These screenshots use sample worksp
 
 **Figure: On a portrait screen the filters move to the top. Each workspace has its own section for chats older than seven days.**
 
-![Manage workspaces with custom order selected and the maximize option checked](docs/screenshots/v0.22.13/orchestrator-manage.png)
+**No folder** collects home-directory chats and chats Codex marks as projectless. Selecting one reuses a connected empty window or opens a new one. Dated folder exclusions and path patterns leave this group visible. You can hide it separately.
 
-**Figure: Hide workspaces, drag them into a custom order or choose whether to maximize new VS Code windows.**
+In **Manage → By source**, hide **Claude scratch workspaces** to include generated scratchpads used by either provider. To hide other locations, expand **Hide workspaces by pattern**, enter one full path pattern per line and select **Preview**. Check the counts and labels, then select **Save patterns**.
+
+- `D:\Temp\**` hides descendants and keeps the folder itself visible.
+- `**/sandbox-*/**` hides descendants of any folder whose name starts with `sandbox-`.
+- Use `*` within one name, `?` for one character and `**` for multiple path segments. Either slash works. Matching ignores case on Windows.
+
+Rules apply to future workspaces too. Choose **Hidden only → Show** for an exception. Clear the patterns, preview and save to remove the rules. Hidden chats stay in provider history and leave the waiting queue.
+
+![Manage workspaces showing two pending exclusions and a visible No folder group](docs/screenshots/v0.26.0/orchestrator-patterns.png)
+
+**Figure: Preview marks two workspaces for hiding and keeps No folder visible.**
 
 ![Codex chat usage showing token share and estimated cost for two models](docs/screenshots/v0.22.13/orchestrator-usage.png)
 

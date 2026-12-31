@@ -186,6 +186,13 @@ test('local bridge requires user opt-in, targets one trusted window and stops on
   await until(() => !files().length);
   await tick();
   assert.equal(files().length, 0);
+  enabled = true;
+  workspace.workspaceFolders = undefined;
+  onChange();
+  await until(() => files().length === 1);
+  const [empty] = require('../src/dashboard/routing').windows(dir);
+  assert.equal(empty.target, 'No folder');
+  assert.deepEqual(empty.roots, []);
 });
 
 // Serves settings.json values by scope, like VS Code's own configuration.
@@ -3890,6 +3897,52 @@ test('Orchestrator routes only matching roots and prefers a matching tab over a 
   assert.equal(choose(row, [unrelated, { target: folder, roots: [folder] }, multi]), multi);
   assert.equal(choose(row, [unrelated]), undefined);
   if (process.platform !== 'win32') assert.equal(choose({ ...row, cwd: folder.toLowerCase() }, [multi]), undefined);
+});
+
+test('No folder routes to the owning empty window without opening a home project', () => {
+  const { choose } = require('../src/dashboard/routing');
+  const { bridgeTarget } = require('../src/bridge');
+  const workspace = { isTrusted: true, getConfiguration: () => ({ inspect: () => ({ globalValue: true }) }) };
+  assert.equal(bridgeTarget({ workspace, env: {} }), 'No folder');
+  assert.equal(bridgeTarget({ workspace, env: { remoteName: 'ssh' } }), undefined);
+  workspace.workspaceFile = { scheme: 'untitled' };
+  assert.equal(bridgeTarget({ workspace, env: {} }), undefined);
+  const id = randomUUID(), cwd = os.homedir();
+  const project = { target: cwd, roots: [cwd], tabs: [id] };
+  const empty = { target: 'No folder', roots: [], tabs: [id], claudeTabs: [id] };
+  for (const provider of ['Codex','Claude']) {
+    const row = { id, cwd, provider, noFolder: true };
+    assert.equal(choose(row, [project]), undefined);
+    assert.equal(choose(row, [project, { target: 'No folder', roots: [] }, empty]), empty);
+    assert.equal(choose({ ...row, noFolder: false }, [empty, project]), project);
+  }
+});
+
+test('Orchestrator previews and persists path globs with exceptions and logical scopes', t => {
+  const { visibility, category } = require('../src/dashboard/profile');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rules-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const root = path.join(dir, 'Temp');
+  const rows = ['', 'job', 'job/deep', '../Temp2', '../work/build-1', '../work/build-10',
+    '../Documents/Codex/2026-12-31/sample'].map((part, i) =>
+    ({ provider: i % 2 ? 'Claude' : 'Codex', cwd: path.join(root, part), noFolder: i === 6 }));
+  const state = update => visibility(dir, rows, update);
+  const patterns = root.replaceAll('/', '\\') + '\\**\n**/bu*ld-?\n**/Codex/**';
+  const expected = [rows[0], rows[3], rows[5], rows[6]];
+  assert.equal(state({ action: 'preview', patterns: root.toUpperCase() + '/**' }).rows.includes(rows[1]),
+    process.platform !== 'win32');
+  assert.deepEqual(state({ action: 'preview', patterns }).rows, expected);
+  assert.deepEqual(state().rows, rows);
+  assert.throws(() => state({ action: 'patterns', patterns: 'a**b' }), /whole path/);
+  state({ action: 'patterns', patterns });
+  assert.deepEqual(state().rows, expected);
+  assert.equal(state().workspaces.at(-1).path, 'No folder');
+  state({ action: 'show', path: rows[1].cwd });
+  rows.push({ cwd: path.join(root, 'future'), provider: 'Claude' });
+  assert.deepEqual(state().rows, [rows[0], rows[1], ...expected.slice(1)]);
+  assert.equal(state({ action: 'hide', path: 'No folder' }).rows.includes(rows[6]), false);
+  assert.equal(category('D:\\Temp\\claude\\s\\123\\scratchpad\\one'), 'scratch');
+  assert.equal(category('/work/claude/s/123/scratchpad-old'), 'local');
 });
 
 test('Orchestrator workspace group exclusions apply to new folders and permit individual restores', t => {
