@@ -690,6 +690,11 @@ dialog.addEventListener('click', (event) => {
   if (event.target.id === 'redeem-reset') api.postMessage({ type: 'redeemReset' });
 });
 document.addEventListener('click', (event) => {
+  if (event.target.matches('.dismiss-reset')) {
+    event.preventDefault();
+    api.postMessage({ type: 'dismissReset', key: event.target.dataset.key });
+    return;
+  }
   if (editingTitle && !editingTitle.saving && !event.target.closest('.rename-editor, [data-action=rename]')) finishRename(false);
 });
 
@@ -896,7 +901,10 @@ window.addEventListener('message', ({ data }) => {
     updateChats(data);
   } else if (data.type === 'usage') {
     const warning = document.getElementById('reset-warning');
-    warning.hidden = !data.warning;
+    const close = warning.nextElementSibling;
+    close.hidden = warning.hidden = !data.warning;
+    close.dataset.key = data.warning?.key || '';
+    close.title = 'Dismiss reset reminder';
     warning.textContent = data.warning?.label || '';
     if (data.warning) warning.setAttribute('aria-description', data.warning.description);
     else warning.removeAttribute('aria-description');

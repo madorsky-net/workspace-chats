@@ -60,7 +60,7 @@ publisher = package["publisher"]
 version = package["version"]
 icon = package["icon"]
 runtime = ["package.json", "README.md", "CHANGELOG.md", "LICENSE.txt", "media/chats.svg", "src/activity.js", "src/chatUsage.js", "src/dailyRates.js", "src/chatHover.js", "src/catalog.js", "src/lockOwners.js", "src/lockOwners.ps1",
-           "src/extension.js", "src/markers.js", "src/rpc.js", "src/views.js", "src/usage.js", "src/usageDetails.js", "src/autoReset.js",
+           "src/extension.js", "src/markers.js", "src/rpc.js", "src/views.js", "src/usage.js", "src/usageDetails.js", "src/autoReset.js", "src/resetReminder.js",
            "src/sidebar.js", "src/titleEmoji.js", "src/modelCatalog.js", "media/sidebar.css", "media/sidebar.js"]
 runtime.extend([icon, "src/bridge.js", "src/orchestrator.js", "src/claude.js", "src/claudeGroups.js", "src/claudePicker.js", "src/claudeUsage.js", "src/sections.js", "src/settings.js", "src/startupRecovery.js"])
 runtime.extend(["src/dashboard/" + name + ".js" for name in ("identity", "server", "routing", "sessions", "profile", "meters")])

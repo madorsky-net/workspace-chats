@@ -3919,3 +3919,46 @@ test('Dashboard history excludes injected context, tool results and files outsid
   assert.equal(rollout(dir, safe, id), fs.realpathSync.native(safe + '.zst'));
   assert.equal(rollout(dir, safe, randomUUID()), undefined);
 });
+
+test('independent windows share dismissals, with one more reminder strictly below one hour', { timeout: 10000 }, async t => {
+  const { reminder, dismiss, watch } = require('../src/resetReminder');
+  const { detailsHtml, resetExpiry } = require('../src/usageDetails');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reset-reminders-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const expiry = Math.ceil(Date.now() / 1000) * 1000 + 86400000;
+  const credit = { id: 'sample-offer', resetType: 'codexRateLimits', status: 'available', expiresAt: expiry / 1000 };
+  const limits = { accountId: 'sample-user', rateLimitResetCredits: { availableCount: 1, credits: [credit] } };
+  const read = (left, provider = 'codex', account = limits.accountId, offer = credit) =>
+    reminder(provider, account, offer, expiry - left, dir);
+  assert.equal(read(86400001), undefined);
+  const first = read(86400000);
+  const html = left => detailsHtml({ limits, reminder: read(left), autoReset: true }, expiry - left);
+  assert.match(html(86400000), /dismiss-reset/);
+  const observed = new Promise(resolve => {
+    const stop = watch(read(7200000), resolve);
+    t.after(stop);
+  });
+  const worker = require('node:child_process').spawnSync(process.execPath, ['-e',
+    "require('./src/resetReminder').dismiss(JSON.parse(process.argv[1]))", JSON.stringify(first)],
+    { cwd: path.resolve(__dirname, '..'), windowsHide: true });
+  assert.equal(worker.status, 0, worker.stderr.toString());
+  await observed;
+  dismiss(first);
+  assert.equal(read(3600000).hidden, true);
+  assert.equal(read(3600000).nextPhase, 1);
+  assert.doesNotMatch(html(3600000), /reset-warning|dismiss-reset/);
+  assert.match(html(3600000), /Auto-use is on.*Use one reset/);
+  assert.equal(resetExpiry(credit, expiry - 3600000).delay, 1);
+  const final = read(3599999);
+  assert.notEqual(first.key, final.key);
+  assert.equal(final.hidden, false);
+  assert.match(html(3599999), /reset-warning/);
+  dismiss(final);
+  assert.equal(read(1).hidden, true);
+  assert.equal(read(1).nextPhase, 1);
+  assert.equal(read(0), undefined);
+  assert.equal(read(1, 'claude').hidden, false);
+  assert.equal(read(1, 'codex', 'other').hidden, false);
+  assert.equal(read(1, 'codex', limits.accountId, { ...credit, id: 'new' }).hidden, false);
+  assert.doesNotMatch(fs.readdirSync(dir).join(), /sample/);
+});

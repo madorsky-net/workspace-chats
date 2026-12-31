@@ -142,7 +142,7 @@ function activityHtml(activity, rows, now, period) {
     (facts.length ? '<p>Both figures cover the account’s recorded Codex history. Codex supplies no subscription start date with these totals.</p>' : '');
 }
 
-function detailsHtml({ limits, activity, baseline, checked, loading, notice, busy, period, autoReset }, now = Date.now()) {
+function detailsHtml({ limits, activity, baseline, checked, loading, notice, busy, period, autoReset, reminder }, now = Date.now()) {
   if (loading) return '<p role="status">Checking account usage…</p>';
   const rows = usageRows(limits);
   const windows = rows.map((r) => {
@@ -176,10 +176,12 @@ function detailsHtml({ limits, activity, baseline, checked, loading, notice, bus
     count = Math.max(0, count - expired.length);
   }
   const credit = availableReset(limits, now);
-  const { warning } = resetExpiry(credit, now);
+  const warning = !reminder?.hidden && resetExpiry(credit, now).warning;
+  const close = reminder ? '<button class="dismiss-reset" data-key="' + esc(reminder.key) +
+    '" aria-label="Dismiss reset reminder" title="Dismiss reset reminder">&times;</button>' : '';
   const balanceText = Number.isSafeInteger(count) ? count + (count === 1 ? ' reset available.' : ' resets available.') :
     'Check available resets on the usage dashboard.';
-  const banked = (warning ? '<section class="reset-warning"><h3>Banked reset expires in ' + esc(warning.remaining) + '</h3><p>' +
+  const banked = (warning ? '<section class="reset-warning">' + close + '<h3>Banked reset expires in ' + esc(warning.remaining) + '</h3><p>' +
     esc(warning.deadline) + '</p><p>' + balanceText + '</p>' :
     '<section><h3>Banked resets</h3><p>' + balanceText +
     (credit?.expiresAt ? ' Next credit expires ' + esc(date(credit.expiresAt * 1000)) + '.' : '') + '</p>') +
