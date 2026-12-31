@@ -957,6 +957,14 @@ function updateChats(data) {
     }
     tree.scrollTop = scroll;
     if (followEditor) { activeRow?.scrollIntoView({ block: 'nearest' }); save(); }
+    if (data.desktopArrival && !followEditor && !query.value.trim() && !gesture && !revealArchive) {
+      const incoming = rows().find(row => row.dataset.id === data.desktopArrival);
+      if (incoming) {
+        if (collapsed.delete(incoming.dataset.group)) paint();
+        incoming.scrollIntoView({ block: 'nearest' });
+        save();
+      }
+    }
     if (revealArchive && data.showArchived) {
       revealArchive = false;
       const archive = tree.querySelector('[data-id=":archived"], [data-group=":archived"]');

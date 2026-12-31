@@ -1438,7 +1438,25 @@ class SidebarView {
     };
     const active = [...rows.values()].find(row => row.provider === 'Claude' && row.active && !row.archived)?.id ?? this.model.editorChatId;
     const { sort } = this.model.preferences;
+    // A phone driving the native app reports the same origin as a desktop chat.
+    // Seed on first display so old history and restores don't move the viewport.
+    if (this.desktopScope !== this.model.scope) {
+      this.desktopScope = this.model.scope;
+      this.desktopSince = undefined;
+      this.desktopIds = new Set();
+    }
+    let arrival;
+    if (codex && this.model.hasChatSnapshot) {
+      for (const row of this.model.rows.values()) {
+        if (!row.desktop || this.desktopIds.has(row.id)) continue;
+        this.desktopIds.add(row.id);
+        if (!row.archived && row.created >= this.desktopSince && !this.model.openIds.has(row.id) &&
+            (!arrival || row.created > arrival.created)) arrival = row;
+      }
+      this.desktopSince ??= Math.floor(Date.now() / 1000);
+    }
     this.publish('chats', children().map((node) => render(node)).join(''), {
+      desktopArrival: arrival?.id,
       history: state || historyState(this.model, this.claudeScope, this.claudeFailed, rows.size),
       title: this.title, activeChatId: rows.has(active) ? active : null,
       sortLabel: (sortOptions.find((option) => option.sort === sort) || sortOptions[0]).label,

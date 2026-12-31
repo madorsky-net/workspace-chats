@@ -2164,6 +2164,32 @@ test('Linked group removal verifies moves, survives refresh and restores reused 
   assert.equal(m.preferences.groups[0].nativeClaudeId, 'replacement');
 });
 
+test('a phone-started Codex Desktop chat is revealed once after the first workspace snapshot', () => {
+  const { SidebarView } = require('../src/sidebar');
+  const model = {
+    preferences: { groups: [], assignments: {}, pins: [] }, scope: { folders: [project] },
+    providers: { codex: true }, hasChatSnapshot: true, openIds: new Set(), rows: new Map(),
+    tree: { getTreeItem: node => ({ label: node.label || 'Session', description: node.count, iconPath: 'icon' }) },
+  };
+  const messages = [];
+  const view = Object.assign(Object.create(SidebarView.prototype), {
+    model, ready: true, view: { visible: true }, renderTitleRefresh() {},
+    publish: (_, html, data) => messages.push(data.desktopArrival),
+  });
+  const add = (id, originator = 'Codex Desktop', createdAt = Math.floor(Date.now() / 1000)) => {
+    model.rows.set(id, workspaceChat({ ...input(id), source: 'vscode', originator, createdAt }, null, root, false));
+    view.renderChats();
+  };
+  add(ids[0]);
+  add(ids[1], 'codex_vscode');
+  add(randomUUID(), 'Codex Desktop', 100);
+  add(ids[2]);
+  view.renderChats();
+  model.scope = { folders: [project] };
+  view.renderChats();
+  assert.deepEqual(messages, [undefined, undefined, undefined, ids[2], undefined, undefined]);
+});
+
 test('chat rows end with the provider only when both providers are enabled', t => {
   const { SidebarView } = require('../src/sidebar');
   const original = vs.window;
