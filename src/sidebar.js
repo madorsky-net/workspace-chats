@@ -9,6 +9,7 @@ const { escapeHtml: esc, checkedTime, usageHtml } = require('./usage');
 const { availableReset, resetExpiry, detailsHtml, dashboard } = require('./usageDetails');
 const { sortChats, sortOptions, compactTokens, plain, pathKey } = require('./catalog');
 const { Codex } = require('./rpc');
+const reminders = require('./resetReminder');
 const claudeUsage = require('./claudeUsage');
 const { pickerPlan, landedGroup, landedOnTarget, driveGroupPicker, driveRenameBox } = require('./claudePicker');
 const { UNGROUPED, ARCHIVED, awaitingArchive, syncOn, localClaude, localGroup, needsSync, recordMove, readGroups, importGroups, readPanels, matchPanels, readArchived, includeOpenPanels } = require('./claudeGroups');
@@ -177,6 +178,7 @@ class SidebarView {
         }
       }),
       view.onDidChangeVisibility(() => {
+        this.renderUsage();
         if (view.visible) {
           this.renderStartup();
           this.renderDetails();
@@ -189,7 +191,12 @@ class SidebarView {
     ];
     view.onDidDispose(() => {
       for (const listener of listeners) listener.dispose();
-      if (this.view === view) { this.view = undefined; this.ready = false; }
+      if (this.view === view) {
+        this.stopReminder?.();
+        clearTimeout(this.resetTimer);
+        this.view = undefined;
+        this.ready = false;
+      }
     });
     const rowMenu = this.model.context.extension.packageJSON.contributes.commands
       .filter(entry => Object.hasOwn(menuIcons, entry.command.split('.')[1]))
@@ -247,7 +254,7 @@ class SidebarView {
       </div>
       <div id="no-matches" role="status" hidden>No matching chats</div>
       <div id="chats" role="tree" tabindex="0" aria-label="Workspace chats" aria-multiselectable="true"></div>
-      <details id="usage" open><summary>Codex usage <a id="reset-warning" class="reset-warning" href="command:workspaceChats.usageDetails" hidden></a></summary><div id="meters"></div></details>
+      <details id="usage" open><summary>Codex usage <span class="reset-warning" hidden><a id="reset-warning" href="command:workspaceChats.usageDetails"></a><button class="dismiss-reset" aria-label="Dismiss reset reminder">&times;</button></span></summary><div id="meters"></div></details>
       <dialog id="section-dialog" aria-labelledby="section-title">
         <form id="section-form">
           <h2 id="section-title">Codex sections</h2>
@@ -906,6 +913,18 @@ class SidebarView {
     }
     if (message.type === 'closeDetails') return this.model.closeDetails();
     if (message.type === 'refreshDetails' && this.model.details && !this.model.detailsBusy) return this.model.loadDetails();
+    if (message.type === 'dismissReset') {
+      const now = Date.now();
+      for (const limits of [this.model.resetLimits, this.model.details?.limits]) {
+        const item = reminders.reminder('codex', limits?.accountId, availableReset(limits, now), now);
+        if (!item || item.key !== message.key) continue;
+        reminders.dismiss(item);
+        this.renderUsage();
+        this.renderDetails();
+        break;
+      }
+      return;
+    }
     if (message.type === 'redeemReset') return this.model.redeemReset();
     if (message.type === 'newGroupChat' && typeof message.id === 'string') return this.model.newChat(message.id);
     if (message.type === 'saveRename' || message.type === 'saveGroupRename' || message.type === 'createGroup') {
@@ -1017,32 +1036,43 @@ class SidebarView {
   renderDetails() {
     if (!this.ready || !this.visible) return;
     const details = this.model.details;
+    const now = Date.now();
+    const limits = details?.limits;
+    const reminder = reminders.reminder('codex', limits?.accountId, availableReset(limits, now), now);
     this.publish('details', details ? detailsHtml({ ...details, busy: this.model.detailsBusy, period: this.usagePeriod,
-      autoReset: this.model.autoResetEnabled?.() }) : '', {
+      reminder, autoReset: this.model.autoResetEnabled?.() }, now) : '', {
       open: !!details, busy: !!(details?.loading || this.model.detailsBusy),
     });
   }
 
   renderUsage() {
+    this.stopReminder?.();
+    this.stopReminder = undefined;
     clearTimeout(this.resetTimer);
     if (!this.ready || !this.visible) return;
     const { scope, usageRows, accountLabel, resetLimits } = this.model;
     const enabled = scope.folders.length > 0;
     const now = Date.now();
     const credit = enabled && availableReset(resetLimits, now);
+    const item = reminders.reminder('codex', resetLimits?.accountId, credit, now);
     const { warning, delay } = resetExpiry(credit, now);
+    this.stopReminder = reminders.watch(item, () => {
+      this.renderUsage();
+      this.renderDetails();
+    });
     if (warning) {
       const auto = this.model.autoResetEnabled?.();
+      warning.key = item.key;
       warning.label = 'Reset expires in ' + warning.remaining + (auto ? ' (auto)' : '');
       warning.description = warning.deadline + (auto ? '. Auto-use is on for the final 10 minutes' : '') + '. View usage details';
     }
     this.publish('usage', usageHtml(enabled ? usageRows : [{ label: scope.message }], accountLabel, enabled, now, this.model.usageChecked),
-      { warning, top: vscode.workspace.getConfiguration('workspaceChats').get('usagePosition') === 'top' });
+      { warning: item?.hidden ? undefined : warning, top: vscode.workspace.getConfiguration('workspaceChats').get('usagePosition') === 'top' });
     if (delay) {
       this.resetTimer = setTimeout(() => {
         this.renderUsage();
         if (this.model.details) this.renderDetails();
-      }, delay);
+      }, item?.hidden ? item.nextPhase : delay);
     }
   }
 
@@ -1416,7 +1446,7 @@ class SidebarView {
     });
   }
 
-  dispose() { clearTimeout(this.resetTimer); this.usageCheck?.abort(); this.view = undefined; this.ready = false; }
+  dispose() { this.stopReminder?.(); clearTimeout(this.resetTimer); this.usageCheck?.abort(); this.view = undefined; this.ready = false; }
 
   renderTitleRefresh() {
     if (this.ready && this.visible) this.publish('titleRefresh', '', { target: this.model.titleRefreshTarget() ?? null });

@@ -167,13 +167,15 @@ Hover over a countdown for the local reset time. Choose **View details** to see 
 
 When a banked reset has 24 hours or less left, **Codex usage** shows a countdown even when collapsed. The countdown tracks the first available reset to expire. The timers beside the 5-hour and weekly limits still show when those limits refresh automatically.
 
-![Codex usage with a compact reset expiry countdown beside the heading](docs/screenshots/v0.22.1/reset-countdown.png)
+![Codex usage with a compact reset expiry countdown beside the heading](docs/screenshots/v0.26.0/reset-countdown.png)
 
 **Figure: The banked reset expires in 3 hours and 16 minutes.**
 
+Select **×** beside the countdown or in usage details to dismiss the warning across VS Code windows and profiles for this local user. It returns once when less than one hour remains. Dismiss it then to hide it until expiry. Automatic use stays unchanged, and you can still use the reset manually.
+
 Select the countdown or **View details** to see the deadline in local time. To use the reset, select **Use one reset…** and confirm.
 
-![Highlighted reset with the local deadline and Use one reset button](docs/screenshots/v0.22.1/reset-details.png)
+![Highlighted reset with the local deadline and Use one reset button](docs/screenshots/v0.26.0/reset-details.png)
 
 **Figure: Usage details shows the expiry time and available reset count at the top.**
 

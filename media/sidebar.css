@@ -194,12 +194,21 @@ summary { cursor: pointer; height: 22px; line-height: 22px; font-weight: 600; us
   border-radius: 4px; font-variant-numeric: tabular-nums;
 }
 #usage summary { height: auto }
-#reset-warning:not([hidden]) { display: inline-block; margin-left: 4px; padding: 0 6px; line-height: 18px;
-  color: var(--vscode-foreground); text-decoration: none; border-left: 3px solid var(--warning-color); font-size: .92em;
-  max-width: calc(100% - 4px); white-space: normal }
+#usage summary .dismiss-reset, #usage-report .dismiss-reset {
+  background: transparent; color: inherit; border: none; padding: 0; margin: 0 0 0 2px;
+  width: 18px; height: 18px; line-height: 16px; font-size: 16px; vertical-align: middle; cursor: pointer;
+}
+#usage-report .dismiss-reset { float: right }
+#usage summary .dismiss-reset:hover, #usage-report .dismiss-reset:hover { background: var(--vscode-toolbar-hoverBackground) }
+#usage summary .reset-warning:not([hidden]) {
+  display: inline-flex; align-items: center; vertical-align: middle; margin-left: 4px;
+  border-left: 3px solid var(--warning-color); max-width: calc(100% - 4px); font-size: .92em;
+}
+#usage summary .dismiss-reset { flex: none; margin: 0; border-radius: 3px }
+#reset-warning { padding-left: 5px; line-height: 18px; white-space: normal; color: var(--vscode-foreground); text-decoration: none }
 #reset-warning:is(:hover, :focus-visible) { text-decoration: underline }
 @media (max-width: 310px) {
-  #reset-warning:not([hidden]) { margin-inline: 0 -5px; padding-inline: 4px; font-size: .88em }
+  #usage summary .reset-warning:not([hidden]) { margin-left: 0; font-size: .88em }
 }
 #usage-report .reset-warning { padding: 8px 10px; border-left: 3px solid var(--warning-color); margin: 6px 0 }
 #usage-report .reset-warning h3 { margin: 0 }

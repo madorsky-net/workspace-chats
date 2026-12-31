@@ -4,6 +4,8 @@ Marketplace releases are listed newest first. Dates use Sydney time. The develop
 
 ## Unreleased
 
+- Dismiss the Codex reset countdown across local VS Code windows with **×**. A dismissed warning returns once below one hour. Local build 0.26.0, issue #206, PR #207.
+
 - Right-click one local file in Explorer and choose **Codex: Add to Chat** to attach it by path. Workspace Chats returns if Codex opens its sidebar over it. Local build 0.25.0, issue #196, PRs #197 and #201.
 - First-time setup can save choices when VS Code has not registered Claude group sync and you leave it off. Issue #200, PR #201.
 - The README explains when Codex uses a saved reset and how to turn automatic resets off. PRs #199 and #201.
