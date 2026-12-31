@@ -254,7 +254,7 @@ class SidebarView {
       </div>
       <div id="no-matches" role="status" hidden>No matching chats</div>
       <div id="chats" role="tree" tabindex="0" aria-label="Workspace chats" aria-multiselectable="true"></div>
-      <details id="usage" open><summary>Codex usage <a id="reset-warning" class="reset-warning" href="command:workspaceChats.usageDetails" hidden></a><button class="dismiss-reset" hidden aria-label="Dismiss reset reminder">&times;</button></summary><div id="meters"></div></details>
+      <details id="usage" open><summary>Codex usage <span class="reset-warning" hidden><a id="reset-warning" href="command:workspaceChats.usageDetails"></a><button class="dismiss-reset" aria-label="Dismiss reset reminder">&times;</button></span></summary><div id="meters"></div></details>
       <dialog id="section-dialog" aria-labelledby="section-title">
         <form id="section-form">
           <h2 id="section-title">Codex sections</h2>

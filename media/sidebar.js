@@ -902,7 +902,7 @@ window.addEventListener('message', ({ data }) => {
   } else if (data.type === 'usage') {
     const warning = document.getElementById('reset-warning');
     const close = warning.nextElementSibling;
-    close.hidden = warning.hidden = !data.warning;
+    warning.parentElement.hidden = !data.warning;
     close.dataset.key = data.warning?.key || '';
     close.title = 'Dismiss reset reminder';
     warning.textContent = data.warning?.label || '';
